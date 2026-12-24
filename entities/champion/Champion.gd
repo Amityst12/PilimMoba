@@ -728,6 +728,12 @@ func _play_attack_animation() -> void:
 			model_node.trigger_attack(attack_range > 3.0, windup_dur)
 
 
+func play_ability_animation(ability: AbilityData) -> void:
+	var model_node := visual.get_node_or_null("Model") as RiggedChampionModel if visual else null
+	if model_node:
+		model_node.trigger_ability(ability)
+
+
 func _on_took_damage(_amount: float, source: Entity, _damage_type: int, _is_ability: bool) -> void:
 	if Game.current == null:
 		return

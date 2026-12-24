@@ -1,6 +1,7 @@
 extends Node
 ## Dev tool: renders fixed camera shots of a practice match and measures frame rate.
 ## Usage: godot --path . -- --visual-shots=<dir> [--shot-list=lineup,base,...] [--window-mode=0 --resolution=3]
+## Network check: run one copy with --wait-client and a second one with --join=127.0.0.1 (both with --visual-shots).
 ## Must run windowed: headless mode skips decorations and effects.
 
 const DEFAULT_SHOTS: String = "lineup,mid,base,tower,edge,combat"
@@ -21,9 +22,21 @@ func _wait(seconds: float) -> void:
 
 func _run() -> void:
 	await _wait(0.4)
-	NetworkManager.start_practice("Shots")
+	if NetworkManager.launch_options.has("join"):
+		await _observe()
+		return
+	var with_client: bool = NetworkManager.launch_options.has("wait-client")
+	if with_client:
+		NetworkManager.host(GameConst.DEFAULT_PORT, "Shots")
+	else:
+		NetworkManager.start_practice("Shots")
 	while get_tree().current_scene == null or get_tree().current_scene.name != "Lobby":
 		await _wait(0.1)
+	await _wait(0.3)
+	var patience: float = 20.0
+	while with_client and NetworkManager.players.size() < 2 and patience > 0.0:
+		await _wait(0.2)
+		patience -= 0.2
 	await _wait(0.3)
 	NetworkManager.start_match()
 	var left: float = 25.0
@@ -85,6 +98,9 @@ func _run() -> void:
 				await _save("units_front")
 				for u: Node3D in units:
 					u.get_parent().get_parent().queue_free()
+			"story":
+				hud.visible = true
+				await _story(game, rig)
 			"soak":
 				# Two and a half minutes of a real bot match, to surface script errors in the log.
 				hud.visible = true
@@ -151,7 +167,107 @@ func _run() -> void:
 			RenderingServer.get_current_rendering_method(), get_viewport().get_visible_rect().size])
 	for line: String in _results:
 		print(line)
+	if with_client:
+		await _wait(4.0)  # The observer prints its findings before the host disappears.
 	get_tree().quit()
+
+
+## Runs on a joined client: records which animations and reactions arrive over the network.
+func _observe() -> void:
+	var left: float = 40.0
+	while left > 0.0 and (Game.current == null or Game.current.phase != Game.Phase.PLAYING):
+		await _wait(0.1)
+		left -= 0.1
+	if Game.current == null:
+		print("OBSERVE failed: no match")
+		get_tree().quit(1)
+		return
+	var game: Game = Game.current
+	var clips: Dictionary = {}
+	var hurt: float = 0.0
+	var squash: float = 0.0
+	var shots: int = 0
+	var end: int = Time.get_ticks_msec() + 9000
+	var joined: bool = game.local_champion != null
+	while Time.get_ticks_msec() < end and is_instance_valid(game):
+		await get_tree().process_frame
+		hurt = maxf(hurt, game.get_node("HUD")._hurt)
+		for champion: Champion in game.champions:
+			squash = maxf(squash, champion._squash)
+			var model := champion.visual.get_node_or_null("Model") as RiggedChampionModel
+			if model == null or model.anim == null:
+				continue
+			var seen: Dictionary = clips.get_or_add(champion.name, {})
+			var clip: String = model.anim.assigned_animation
+			if not seen.has(clip):
+				seen[clip] = true
+				if clip in ["cast", "death"] and shots < 4:
+					shots += 1
+					await _wait(0.15)
+					await _save("client_%d_%s" % [shots, clip])
+	for champion_name: String in clips:
+		print("OBSERVE %s: %s" % [champion_name, ", ".join(clips[champion_name].keys())])
+	print("OBSERVE local champion %s, max hurt %.2f, max squash %.2f" % [joined, hurt, squash])
+	get_tree().quit()
+
+
+## Walks the local champion through a whole fight and checks what a headless test cannot see.
+func _story(game: Game, rig: CameraRig) -> void:
+	var hero: Champion = game.local_champion
+	var foe: Champion = null
+	for champion: Champion in game.champions:
+		if champion.team != hero.team:
+			foe = champion
+			break
+	var model := hero.visual.get_node("Model") as RiggedChampionModel
+	hero.global_position = Vector3(-1.2, 0.0, 0.0)
+	foe.global_position = Vector3(1.2, 0.0, 0.0)
+	hero.ability_ranks = PackedInt32Array([1, 1, 1, 1])
+	await _look(rig, Vector3.ZERO, 14.0)
+	for slot: int in range(4):
+		foe.health = foe.max_health
+		hero.health = hero.max_health
+		hero.mana = hero.max_mana
+		hero.global_position = Vector3(-1.2, 0.0, 0.0)
+		foe.global_position = Vector3(1.2, 0.0, 0.0)
+		hero.order_attack(foe)
+		await _wait(0.12)
+		var ability: AbilityData = hero.get_ability(slot)
+		var answer: String = hero.try_cast(slot, foe.global_position, foe.net_id)
+		await _wait(0.12)
+		_results.append("STORY cast %d %s -> clip %s speed %.2f %s" % [slot, ability.get_script().get_global_name(),
+				model.anim.current_animation, model.anim.speed_scale, answer])
+		await _save("story_cast%d" % slot)
+		hero.order_stop()
+		await _wait(1.0)
+	hero.global_position = Vector3(-1.2, 0.0, 0.0)
+	hero.take_damage(hero.health - hero.max_health * 0.12, GameConst.DamageType.TRUE, foe)
+	await _wait(0.12)
+	await _save("story_low")
+	model.trigger_attack(false, 0.1)
+	await _wait(0.12)
+	hero.die(foe)
+	await _wait(0.9)
+	_results.append("STORY death clip %s speed %.2f scale %s" % [model.anim.assigned_animation, model.anim.speed_scale, hero.visual.scale])
+	await _save("story_death")
+	hero.respawn()
+	await _wait(0.8)
+	_results.append("STORY respawn clip %s visible %s scale %s" % [model.anim.assigned_animation, hero.visual.visible, hero.visual.scale])
+	for structure: Entity in game.structures:
+		if structure is Tower and structure.team == GameConst.TEAM_RED:
+			await _look(rig, structure.global_position, 20.0)
+			structure.die(hero)
+			await _wait(0.16)
+			await _save("story_tower")
+			await _wait(1.2)
+			await _save("story_rubble")
+			break
+	var missing: PackedStringArray = []
+	for sound: String in ["announce", "blink", "buff", "cast", "click", "dash", "death", "explosion", "heal", "hit", "horn",
+			"hover", "impact", "levelup", "minion_death", "powerup", "shoot", "slash", "spell", "victory", "defeat", "gold", "buy", "level_ability"]:
+		if Sfx._get_stream(sound) == null:
+			missing.append(sound)
+	_results.append("STORY missing sounds: %s" % [missing])
 
 
 func _look(rig: CameraRig, point: Vector3, dist: float) -> void:

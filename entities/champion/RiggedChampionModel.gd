@@ -12,7 +12,6 @@ const RUN_REFERENCE_SPEED: float = 4.8
 
 var anim: AnimationPlayer
 var _entity: Entity
-var _was_casting: bool = false
 var _busy_left: float = 0.0
 var _busy_locks_run: float = 0.0
 var _second_swing: bool = false
@@ -41,27 +40,52 @@ func has_death_animation() -> bool:
 
 ## `duration` is the wind-up: the swing connects exactly when the damage lands.
 func trigger_attack(ranged: bool = false, duration: float = 0.26) -> void:
+	_second_swing = not _second_swing
+	var windup: float = clampf(duration, 0.1, 0.6)
+	_strike("attack" if _second_swing else "attack2", windup, windup)
+	if not ranged:
+		_contact_left = windup
+
+
+## Each kind of ability has its own move: a lunging strike for dashes, the weapon swing or shot for
+## projectiles and beams, a blow around the champion for physical bursts, raised arms for the rest.
+func trigger_ability(ability: AbilityData) -> void:
+	var area := ability as AreaAbility
+	var beam := ability as BeamAbility
+	if ability is DashAbility:
+		_strike("attack2", clampf(ability.cast_time, 0.2, 0.6), 0.5)
+	elif ability is ProjectileAbility or beam != null:
+		var windup: float = ability.cast_time + (beam.charge_time if beam != null else 0.0)
+		_strike("attack", clampf(windup, 0.12, 0.9), clampf(windup, 0.12, 0.9))
+	elif area != null and area.center == AreaAbility.Center.SELF and area.damage_type == GameConst.DamageType.PHYSICAL:
+		_strike("attack2", clampf(ability.cast_time, 0.16, 0.6), 0.3)
+	else:
+		_reset_swing()
+		if anim:
+			anim.stop(true)
+			anim.play("cast", 0.06, 1.35)
+			_busy_left = 0.52
+			_busy_locks_run = maxf(0.24, ability.cast_time)
+
+
+## Plays a weapon clip so that it connects after `windup`; running cannot interrupt it for `lock` seconds.
+func _strike(clip: String, windup: float, lock: float) -> void:
+	_reset_swing()
 	if anim == null:
 		return
-	var windup: float = clampf(duration, 0.1, 0.6)
-	_second_swing = not _second_swing
 	var speed: float = CONTACT / windup
 	anim.stop(true)
-	anim.play("attack" if _second_swing else "attack2", 0.06, speed)
-	anim.speed_scale = 1.0
+	anim.play(clip, 0.06, speed)
 	_busy_left = 0.92 / speed
-	_busy_locks_run = windup
-	_contact_left = -1.0 if ranged else windup
+	_busy_locks_run = lock
 
 
-func trigger_cast() -> void:
-	if anim == null:
-		return
-	anim.stop(true)
-	anim.play("cast", 0.06, 1.35)
-	anim.speed_scale = 1.0
-	_busy_left = 0.52
-	_busy_locks_run = 0.24
+## Forgets a swing in progress, so its pause on contact cannot leak into the next animation.
+func _reset_swing() -> void:
+	_contact_left = -1.0
+	_freeze_left = 0.0
+	if anim:
+		anim.speed_scale = 1.0
 
 
 func _process(delta: float) -> void:
@@ -69,15 +93,12 @@ func _process(delta: float) -> void:
 		return
 	if _entity != null and _entity.dead:
 		if anim.current_animation != "death" and anim.assigned_animation != "death":
+			_reset_swing()
 			anim.play("death", 0.08, 1.1)
 		return
 	if anim.assigned_animation == "death":
 		anim.stop()
 		_busy_left = 0.0
-	var casting: bool = _entity != null and (_entity.status_flags & GameConst.FLAG_CASTING) != 0
-	if casting and not _was_casting:
-		trigger_cast()
-	_was_casting = casting
 	# A melee swing sticks for a few frames when it connects, which gives the blow its weight.
 	if _contact_left > 0.0:
 		_contact_left -= delta

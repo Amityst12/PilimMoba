@@ -13,6 +13,14 @@ static var _decal_shader: Shader
 static var _materials: Dictionary = {}
 static var _sphere_mesh: SphereMesh
 static var _quad_mesh: QuadMesh
+## Kept loaded for the whole match: reloading a shader between two effects would stall a frame.
+const FX_SHADERS: Dictionary = {
+	"fx_slash": preload("res://assets/shaders/fx_slash.gdshader"),
+	"fx_flash": preload("res://assets/shaders/fx_flash.gdshader"),
+	"fx_comet": preload("res://assets/shaders/fx_comet.gdshader"),
+	"fx_pillar": preload("res://assets/shaders/fx_pillar.gdshader"),
+}
+
 static var _soft_texture: GradientTexture2D
 static var _shrink: Curve
 static var _slash_mesh: PlaneMesh
@@ -260,7 +268,7 @@ static func _timed(parent: Node, mesh: Mesh, shader_name: String, color: Color, 
 
 static func fx_material(shader_name: String, color: Color) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
-	material.shader = load("res://assets/shaders/%s.gdshader" % shader_name) as Shader
+	material.shader = FX_SHADERS[shader_name]
 	material.set_shader_parameter("tint", color)
 	if shader_name in ["fx_comet", "fx_pillar"]:
 		material.set_shader_parameter("noise_tex", ModelLib.NOISE)

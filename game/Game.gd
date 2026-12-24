@@ -495,7 +495,7 @@ func on_healed(target: Entity, amount: float) -> void:
 func on_ability_cast(champion: Champion, slot: int) -> void:
 	var ability: AbilityData = champion.get_ability(slot)
 	if ability:
-		_rpc_sound.rpc(String(ability.cast_sound), champion.global_position)
+		_rpc_ability_cast.rpc(champion.net_id, slot, champion.global_position)
 
 
 func on_entity_killed(victim: Entity, killer: Entity) -> void:
@@ -916,6 +916,17 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 			Sfx.play_at("buff", pos, -6.0)
 		"sparkle":
 			Sfx.play_at("shoot", pos, -12.0)
+
+
+## Plays the sound and the matching animation of an ability on every client.
+@rpc("authority", "call_local", "reliable")
+func _rpc_ability_cast(champion_id: int, slot: int, pos: Vector3) -> void:
+	var champion := get_entity(champion_id) as Champion
+	var ability: AbilityData = champion.get_ability(slot) if champion else null
+	if ability == null:
+		return
+	Sfx.play_at("spell" if ability.is_ultimate else String(ability.cast_sound), pos)
+	champion.play_ability_animation(ability)
 
 
 @rpc("authority", "call_local", "unreliable")

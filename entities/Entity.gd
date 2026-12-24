@@ -438,6 +438,8 @@ func _has_death_animation() -> bool:
 func _on_dead_changed() -> void:
 	if visual == null:
 		return
+	_squash = 0.0
+	visual.scale = Vector3.ONE
 	if dead:
 		_death_anim = 0.0 if is_inside_tree() and Game.current and Game.current.is_playing() else 1.0
 		if _death_anim >= 1.0:
@@ -458,7 +460,7 @@ static func _get_flash_material() -> StandardMaterial3D:
 	if _flash_material == null:
 		_flash_material = StandardMaterial3D.new()
 		_flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_flash_material.albedo_color = Color(1.0, 1.0, 1.0, 0.55)
+		_flash_material.albedo_color = Color(1.0, 1.0, 1.0, 0.26)
 		_flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_flash_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	return _flash_material
