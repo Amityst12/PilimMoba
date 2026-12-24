@@ -69,6 +69,11 @@ func compute_damage(caster: Champion, rank: int) -> float:
 	return rank_value(base_damage, rank) + caster.attack_damage * ad_ratio + caster.ability_power * ap_ratio
 
 
+## Key of the ability's look in AbilityFx / FxStyles.
+func style_id() -> String:
+	return String(fx_style if fx_style != &"" else id)
+
+
 ## Deals this ability's damage and target effects to one enemy (server only).
 func hit_target(caster: Champion, target: Entity, rank: int, damage: float, multiplier: float = 1.0) -> void:
 	if not is_instance_valid(target) or target.dead:

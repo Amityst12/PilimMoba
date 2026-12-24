@@ -72,6 +72,23 @@ var _gold_accumulator: float = 0.0
 
 @onready var nav_agent: NavigationAgent3D = $NavigationAgent3D
 
+# --- Presentation (every client) ---------------------------------------------------------------
+const DASH_FX_SPEED: float = 12.0
+
+var dash_style: String = ""
+var dash_color: Color = Color(0.7, 0.85, 1.0)
+var shield_style: String = ""
+var shield_color: Color = Color(0.55, 0.8, 1.0)
+var _dash_ribbon: Node3D
+var _dash_linger: float = 0.0
+var _ghost_left: float = 0.0
+var _bubble: MeshInstance3D
+var _seen_shield: float = 0.0
+var _shield_hit: float = 0.0
+var _seen_flags: int = 0
+var _status_fx: Dictionary = {}
+var _transparency: float = 0.0
+
 
 func _ready() -> void:
 	data = ChampionDB.get_champion(StringName(champion_id))
@@ -819,6 +836,79 @@ func is_targetable_by(other_team: int) -> bool:
 func _process(delta: float) -> void:
 	super._process(delta)
 	_update_stealth_visuals()
+	if visual and Game.current and not Fx.is_headless():
+		_update_dash_fx(delta)
+		_update_shield_fx(delta)
+		_update_status_fx()
+
+
+## A dash leaves afterimages and a streak of light, and lands with its own effect.
+func _update_dash_fx(delta: float) -> void:
+	if not dead and Vector2(net_velocity.x, net_velocity.z).length() > DASH_FX_SPEED:
+		if _dash_ribbon == null:
+			_dash_ribbon = Node3D.new()
+			visual.add_child(_dash_ribbon)
+			_dash_ribbon.position = Vector3(0.0, 0.95, -0.2)
+			FxStyles._comet(_dash_ribbon, 1.5, 3.8, dash_color * 0.55)
+			_ghost_left = 0.0
+		_dash_linger = 0.05
+		_ghost_left -= delta
+		if _ghost_left <= 0.0:
+			_ghost_left = 0.09 if Settings.effective_quality() == Settings.Quality.LOW else 0.045
+			AbilityFx.afterimage(self, dash_color)
+			Fx.snow_puff(Game.current.local_fx_root(), display_position() + Vector3(0.0, 0.2, 0.0), 4, 1.6, 0.6)
+	elif _dash_ribbon != null:
+		_dash_linger -= delta
+		if _dash_linger <= 0.0:
+			_dash_ribbon.queue_free()
+			_dash_ribbon = null
+			if not dead:
+				AbilityFx.dash_landing(self, dash_style, dash_color)
+
+
+## A new shield ability replaces the look of the previous one.
+func renew_bubble() -> void:
+	if _bubble != null:
+		_bubble.queue_free()
+		_bubble = null
+
+
+func _update_shield_fx(delta: float) -> void:
+	if shield > 0.0 and not dead:
+		if _bubble == null:
+			var pavilion: bool = shield_style == "dazzling_pavilion"
+			_bubble = AbilityFx.bubble(visual, 2.7 if pavilion else 1.35, shield_color,
+					AbilityFx.Shell.FACETS if pavilion else AbilityFx.Shell.BUBBLE)
+			var full: Vector3 = _bubble.scale
+			_bubble.scale = full * 0.3
+			_bubble.create_tween().tween_property(_bubble, "scale", full, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_shield_hit = 1.0
+		elif shield < _seen_shield - 1.0:
+			_shield_hit = 1.0
+		_shield_hit = maxf(0.0, _shield_hit - delta * 4.0)
+		(_bubble.material_override as ShaderMaterial).set_shader_parameter("hit", _shield_hit)
+	elif _bubble != null:
+		var popped := _bubble
+		_bubble = null
+		var tween: Tween = popped.create_tween()
+		tween.tween_property(popped, "scale", popped.scale * 1.35, 0.2).set_ease(Tween.EASE_OUT)
+		tween.parallel().tween_property(popped.material_override, "shader_parameter/fade", 0.0, 0.2).from(1.4)
+		tween.tween_callback(popped.queue_free)
+		Fx.shards(Game.current.local_fx_root(), display_position() + Vector3(0.0, 1.0, 0.0), shield_color.lightened(0.4), 9, 5.5, 0.13)
+	_seen_shield = shield
+
+
+func _update_status_fx() -> void:
+	var flags: int = 0 if dead else status_flags & AbilityFx.STATUS_FLAGS
+	if flags == _seen_flags:
+		return
+	for flag: int in [GameConst.FLAG_STUNNED, GameConst.FLAG_ROOTED, GameConst.FLAG_SLOWED, GameConst.FLAG_HASTED]:
+		if flags & flag and not _status_fx.has(flag):
+			_status_fx[flag] = AbilityFx.status(self, flag)
+		elif not (flags & flag) and _status_fx.has(flag):
+			AbilityFx.end_status(_status_fx[flag])
+			_status_fx.erase(flag)
+	_seen_flags = flags
 
 
 func _update_stealth_visuals() -> void:
@@ -840,6 +930,7 @@ func _update_stealth_visuals() -> void:
 
 
 func _set_model_transparency(t: float) -> void:
-	if visual:
+	if visual and t != _transparency:
+		_transparency = t
 		for child: Node in visual.find_children("*", "GeometryInstance3D", true, false):
 			(child as GeometryInstance3D).transparency = t

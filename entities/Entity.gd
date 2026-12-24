@@ -68,6 +68,11 @@ var _seen_health: float = -1.0
 var _squash: float = 0.0
 var _lunge: float = 0.0
 var _death_anim: float = 0.0
+## The host moves units on physics steps. Between two steps the visual slides from one position to the
+## next, so movement is as smooth as the monitor allows. Clients already interpolate the root itself.
+var _step_from: Vector3 = Vector3.ZERO
+var _step_to: Vector3 = Vector3.ZERO
+var _smooth: Vector3 = Vector3.ZERO
 
 @onready var visual: Node3D = get_node_or_null("Visual") as Node3D
 @onready var synchronizer: MultiplayerSynchronizer = get_node_or_null("Sync") as MultiplayerSynchronizer
@@ -87,6 +92,8 @@ func _ready() -> void:
 			synchronizer.synchronized.connect(_on_synchronized)
 	if visual:
 		visual.rotation.y = net_yaw
+	_step_from = global_position
+	_step_to = global_position
 	if Game.current:
 		Game.current.register_entity(self)
 	_on_dead_changed()
@@ -100,6 +107,14 @@ func _exit_tree() -> void:
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		return
+	_simulate(delta)
+	_step_from = _step_to
+	_step_to = global_position
+	if _step_from.distance_squared_to(_step_to) > 4.0:
+		_step_from = _step_to  # Teleported.
+
+
+func _simulate(delta: float) -> void:
 	var game := Game.current
 	if game == null or not game.is_playing():
 		return
@@ -125,6 +140,11 @@ func _process(delta: float) -> void:
 		if visual:
 			visual.rotation.y = lerp_angle(visual.rotation.y, net_yaw, 1.0 - exp(-delta * 14.0))
 	_update_presentation(delta)
+
+
+## Where the unit is seen on screen. Camera, health bars and rings follow this position.
+func display_position() -> Vector3:
+	return global_position + _smooth
 
 
 func _on_synchronized() -> void:
@@ -401,6 +421,10 @@ func _on_health_lost(_fraction: float) -> void:
 func _update_presentation(delta: float) -> void:
 	if visual == null:
 		return
+	_smooth = Vector3.ZERO
+	if mobile and multiplayer.is_server():
+		_smooth = _step_from.lerp(_step_to, Engine.get_physics_interpolation_fraction()) - global_position
+	var offset: Vector3 = _smooth
 	_watch_health()
 	if _squash > 0.0 and not dead:
 		_squash = maxf(0.0, _squash - delta * 6.0)
@@ -413,18 +437,20 @@ func _update_presentation(delta: float) -> void:
 	if _lunge > 0.0:
 		_lunge = maxf(0.0, _lunge - delta * 5.0)
 		var s: float = sin(_lunge * PI)
-		visual.position = Vector3(0.0, 0.0, -0.25 * s).rotated(Vector3.UP, visual.rotation.y)
+		offset += Vector3(0.0, 0.0, -0.25 * s).rotated(Vector3.UP, visual.rotation.y)
 	if dead and _death_anim < 1.0:
 		if _has_death_animation():
 			# The model plays its own fall; the body then sinks into the snow.
 			_death_anim = minf(1.0, _death_anim + delta * 0.5)
-			visual.position.y = -maxf(0.0, _death_anim - 0.75) * 3.2
+			offset.y -= maxf(0.0, _death_anim - 0.75) * 3.2
 		else:
 			_death_anim = minf(1.0, _death_anim + delta * 1.6)
-			visual.position.y = -_death_anim * 1.2
+			offset.y -= _death_anim * 1.2
 			visual.scale = Vector3.ONE * maxf(0.05, 1.0 - _death_anim * 0.6)
 		if _death_anim >= 1.0:
 			visual.visible = false
+	if mobile or dead or _lunge > 0.0:
+		visual.position = offset
 
 
 func _play_attack_animation() -> void:

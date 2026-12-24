@@ -44,6 +44,7 @@ func _ready() -> void:
 	_telegraph_material = _telegraph.material_override as ShaderMaterial
 	_telegraph_material.set_shader_parameter("fill_alpha", 0.12)
 	_telegraph_material.set_shader_parameter("progress_alpha", 0.3)
+	AbilityFx.area_begin(self)
 	if ticks > 1:
 		_field = Fx.ground_decal(self, radius, Fx.SHAPE_DISC, Color(tint, 0.35))
 		_field.visible = false
@@ -88,10 +89,9 @@ func _play_tick_visual(index: int) -> void:
 		return
 	var parent: Node = Game.current.local_fx_root() if Game.current else get_parent()
 	var world_pos: Vector3 = global_position
-	match style:
-		"arrow_storm":
-			Fx.arrow_rain(parent, world_pos, radius, tint)
-		_:
-			Fx.shockwave(parent, world_pos, radius, tint)
+	if style == "arrow_storm":
+		Fx.arrow_rain(parent, world_pos, radius, tint)
+	elif not AbilityFx.area_hit(style, parent, world_pos, radius, tint):
+		Fx.shockwave(parent, world_pos, radius, tint)
 	if index == 0 and Game.current:
 		Game.current.shake_camera_at(world_pos, 0.25 if radius < 4.0 else 0.4)

@@ -1,0 +1,190 @@
+"""Signature props of the abilities: spirit wolves, giant fists, a chess king, a banquet table...
+Every prop is one mesh, faces +Y and stands on z = 0. vfx/AbilityFx.gd animates them.
+Run: blender --background --factory-startup --python tools/blender/build_fx.py"""
+import sys, os
+sys.path.insert(0, os.path.dirname(__file__))
+from common import *
+
+reset()
+rng = random.Random(5)
+WHITE, BLACK = (1, 1, 1), hexc("#14141c")
+STEEL, IRON, GOLD = hexc("#c4ccd8"), hexc("#3a3f4e"), hexc("#e2ae48")
+WOOD, WOOD_D, IVORY = hexc("#8a5a34"), hexc("#5c3a20"), hexc("#efe6d2")
+
+
+def ring(n, r, off=0.0):
+    return [(math.cos(off + math.tau * i / n) * r, math.sin(off + math.tau * i / n) * r, math.degrees(off + math.tau * i / n)) for i in range(n)]
+
+
+def hoop(r, thick, z=0, n=24, segs=7):
+    return tube([(math.cos(math.tau * i / n) * r, math.sin(math.tau * i / n) * r, z) for i in range(n + 1)], [thick] * (n + 1), segs, caps=False)
+
+
+# --- Spirit wolf in full gallop ---------------------------------------------------------------
+b = Builder("wolf")
+b.add(ball(.17, .40, .19, 14, 10), T(0, 0, .58), WHITE, "cloth")
+b.add(ball(.21, .24, .25, 14, 10), T(0, .24, .60), WHITE, "cloth")
+b.add(tube([(0, .32, .66), (0, .50, .80), (0, .62, .86)], [.19, .16, .13], 10), None, WHITE, "cloth")
+b.add(ball(.135, .17, .13, 12, 9), T(0, .68, .88), WHITE, "cloth")
+b.add(tube([(0, .76, .86), (0, .98, .80)], [.085, .05], 9), None, WHITE, "cloth")
+b.add(tube([(0, .76, .77), (0, .92, .69)], [.055, .03], 7), None, WHITE, "cloth")
+for k in (-1, 1):
+    b.add(lathe([(.065, 0), (.05, .1), (0, .25)], 5), T(.085 * k, .60, .97) @ R('X', 38) @ R('Y', 12 * k), WHITE, "cloth", angle=20)
+    b.add(ball(.03), T(.075 * k, .795, .92), WHITE, "glow")
+    b.add(tube([(.12 * k, .28, .52), (.13 * k, .54, .36), (.12 * k, .84, .22), (.12 * k, .96, .25)], [.085, .06, .04, .035], 7), None, WHITE, "cloth")
+    b.add(tube([(.12 * k, -.26, .56), (.14 * k, -.46, .42), (.12 * k, -.66, .40), (.12 * k, -.92, .20)], [.11, .08, .045, .035], 7), None, WHITE, "cloth")
+b.add(tube([(0, -.34, .64), (0, -.60, .74), (0, -.86, .72), (0, -1.12, .60)], [.05, .10, .09, .015], 8), None, WHITE, "cloth")
+for i in range(9):
+    b.add(lathe([(.05, 0), (0, .24)], 4), T(rng.uniform(-.1, .1), .50 - i * .085, .84 - i * .022) @ R('X', 62) @ R('Y', rng.uniform(-22, 22)), WHITE, "cloth", angle=10)
+b.object()
+
+# --- Sun ---
+b = Builder("sun")
+b.add(ball(.34, u=20, v=14), T(0, 0, 0), hexc("#fff1b0"), "glow")
+for i, (x, y, a) in enumerate(ring(12, .36)):
+    b.add(lathe([(.09, 0), (0, .34 if i % 2 else .52)], 4), T(x, y, 0) @ R('Z', a) @ R('Y', 90), GOLD, "armor", angle=20)
+b.object()
+
+# --- Lotus ---
+b = Builder("lotus")
+for n, r, tilt, size, col in ((9, .30, 62, 1.0, "#1f9e74"), (8, .22, 42, .95, "#38d69a"), (6, .12, 20, .85, "#a8ffd8")):
+    for x, y, a in ring(n, r, n * .3):
+        b.add(ball(.13, .045, .34, 10, 8), T(x, y, .10) @ R('Z', a - 90) @ R('X', -tilt) @ T(0, 0, .30) @ S(size), grad(hexc(col), WHITE, .05, .85), "cloth")
+b.add(ball(.16), T(0, 0, .34), hexc("#d8ffe9"), "glow")
+b.object()
+
+# --- Music: a pair of notes, a stage speaker and a goblet drum ---
+b = Builder("note")
+for x, z in ((-.2, 0), (.22, .06)):
+    b.add(ball(.15, .08, .11, 12, 8), T(x, 0, z + .1) @ R('Y', -20), WHITE, "glow")
+    b.add(box(.05, .06, .62, .01), T(x + .125, 0, z + .1), WHITE, "glow")
+b.add(box(.48, .07, .13, .01), T(.13, 0, .66) @ R('Y', -8), WHITE, "glow")
+b.object()
+
+b = Builder("speaker")
+b.add(box(1.0, .72, 1.75, .05, 2), None, hexc("#1d1b28"), "cloth")
+for w, z in ((1.06, .0), (1.06, 1.69)):
+    b.add(box(w, .78, .07, .02), T(0, 0, z), GOLD, "armor")
+for z, r in ((.58, .37), (1.28, .25)):
+    M = T(0, .36, z) @ R('X', -90)
+    b.add(lathe([(r, 0), (r * 1.04, .05), (r * .92, .07), (r * .3, -.08), (0, -.02)], 24), M, IRON, "cloth")
+    b.add(hoop(r * .98, .028, .06), M, hexc("#ff7ae0"), "glow")
+    b.add(ball(r * .30, u=12, v=8), M, hexc("#ffb8f0"), "glow")
+b.object()
+
+b = Builder("drum")
+b.add(lathe([(.34, 0), (.36, .05), (.20, .26), (.15, .46), (.24, .66), (.42, .92), (.44, 1.12), (.40, 1.14)], 24), None,
+      lambda p, n: GOLD if math.sin(math.atan2(p.y, p.x) * 8) * math.sin(p.z * 14) > .1 else hexc("#b0482a"), "armor")
+b.add(lathe([(.405, 0), (.38, .03), (0, .05)], 24), T(0, 0, 1.12), hexc("#fff0c0"), "glow")
+b.add(hoop(.42, .035, 1.11), None, GOLD, "armor")
+b.add(hoop(.155, .035, .46, 16), None, GOLD, "armor")
+b.object()
+
+# --- Chess king and hourglass ---
+b = Builder("king")
+b.add(lathe([(.50, 0), (.52, .10), (.44, .18), (.46, .26), (.30, .40), (.21, .80), (.19, 1.12), (.34, 1.20), (.34, 1.27), (.22, 1.32), (.33, 1.66), (.30, 1.72), (.10, 1.80), (.08, 1.86), (0, 1.86)], 28), None,
+      grad(hexc("#0c6b4c"), hexc("#7dffcf"), 0, 1.9), "armor")
+b.add(box(.11, .11, .40, .015), T(0, 0, 1.84), GOLD, "armor")
+b.add(box(.32, .11, .11, .015), T(0, 0, 2.00), GOLD, "armor")
+for z, r in ((.14, .50), (1.235, .345)):
+    b.add(hoop(r, .03, z), None, GOLD, "armor")
+b.object()
+
+b = Builder("hourglass")
+for z in (0, .92):
+    b.add(lathe([(.36, 0), (.38, .04), (.36, .09), (0, .09)], 20), T(0, 0, z), WOOD, "cloth")
+for x, y, a in ring(3, .30, .5):
+    b.add(tube([(x, y, .06), (x, y, .95)], [.028, .028], 7), None, GOLD, "armor")
+b.add(lathe([(.25, .09), (.26, .28), (.045, .50), (.26, .72), (.25, .91)], 20), None, hexc("#a8dcff"), "mirror")
+b.add(lathe([(.20, .10), (.15, .24), (0, .36)], 14), None, hexc("#ffd873"), "glow")
+b.add(lathe([(0, .52), (.19, .68), (.19, .72), (0, .72)], 14), None, hexc("#ffd873"), "glow")
+b.object()
+
+# --- Coffee mug ---
+b = Builder("mug")
+b.add(lathe([(.42, 0), (.46, .04), (.48, .92), (.44, .95), (.41, .90), (.40, .78), (0, .78)], 28), None, lambda p, n: hexc("#1f9a63") if .30 < p.z < .62 and p.x * p.x + p.y * p.y > .2 else IVORY, "cloth")
+b.add(lathe([(.41, 0), (0, .01)], 24), T(0, 0, .82), hexc("#5a2f12"), "mirror")
+b.add(tube([(.46, 0, .76), (.70, 0, .74), (.80, 0, .50), (.68, 0, .26), (.46, 0, .24)], [.065] * 5, 9), None, IVORY, "cloth")
+b.object()
+
+# --- Giant iron fist: curled fingers face the camera, the forearm rises towards the back ---
+b = Builder("fist")
+F = T(0, 0, .42) @ R('Z', 180) @ R('X', 48)
+LIGHT, HOT = hexc("#7d879e"), hexc("#ff5a1e")
+b.add(box(1.16, .80, .84, .16, 2), F @ T(0, -.02, -.30), hexc("#565e74"), "armor")
+b.add(box(1.02, .60, .50, .05), F @ T(0, .12, -.16), HOT, "glow")
+for i in range(4):
+    x = -.435 + i * .29
+    b.add(box(.262, .34, .56, .09, 2), F @ T(x, .40, -.22), LIGHT, "armor")
+    b.add(box(.262, .46, .26, .09, 2), F @ T(x, .22, -.44), LIGHT, "armor")
+    b.add(lathe([(.10, 0), (.085, .07), (0, .20)], 7), F @ T(x, .56, .18) @ R('X', -58), GOLD, "armor", angle=20)
+b.add(box(.74, .26, .28, .10, 2), F @ T(.16, .60, -.40) @ R('Y', -12), hexc("#949eb4"), "armor")
+b.add(lathe([(.44, 0), (.50, .10), (.60, .55), (.68, .64), (.64, .74), (.5, .76), (0, .74)], 22), F @ T(0, -.05, .46), hexc("#4a5166"), "armor")
+b.add(hoop(.60, .07, 1.04), F @ T(0, -.05, 0), GOLD, "armor")
+b.add(hoop(.50, .045, .60), F @ T(0, -.05, 0), HOT, "glow")
+for x, y, a in ring(6, .58):
+    b.add(lathe([(.10, 0), (0, .40)], 6), F @ T(x, y - .05, .84) @ R('Z', a) @ R('Y', 62), GOLD, "armor", angle=20)
+b.object()
+
+# --- Iron plate and mirror ---
+b = Builder("ironplate")
+b.add(plate([(-.26, .0), (-.32, .5), (-.2, .74), (.2, .74), (.32, .5), (.26, .0), (0, -.12)], .09, .03), None, IRON, "armor")
+b.add(ball(.11, .06, .11, 12, 8), T(0, .05, .36), GOLD, "armor")
+b.object()
+
+b = Builder("mirror")
+OUT_L = [(-.34, 0), (-.46, .5), (-.46, 1.15), (-.28, 1.5), (0, 1.72), (.28, 1.5), (.46, 1.15), (.46, .5), (.34, 0), (0, -.14)]
+b.add(plate(OUT_L, .10, .03), None, hexc("#f0b8a8"), "armor")
+b.add(plate([(x * .80, .76 + (z - .76) * .84) for x, z in OUT_L], .15, .02), None, hexc("#f4e6f4"), "mirror")
+b.add(crystal(.10, .34, 6, 3), T(0, 0, 1.62), hexc("#ff9ad0"), "glow")
+b.object()
+
+# --- Refreshments: can, pastry and the banquet table ---
+b = Builder("can")
+b.add(lathe([(.13, 0), (.17, .04), (.17, .50), (.135, .56), (.13, .57), (0, .55)], 20), T(0, 0, -.28), lambda p, n: STEEL if abs(p.z) > .235 else (WHITE if math.sin(math.atan2(p.y, p.x) * 2 + p.z * 9) > .55 else hexc("#19c860")), "armor")
+b.object()
+
+
+def pastry(b, M=None):
+    M = M or Matrix()
+    b.add(plate([(-.24, 0), (.24, 0), (0, .38)], .15, .05, 2), M @ R('X', 90), lambda p, n: mix(hexc("#e8a548"), hexc("#a85a1e"), n.z * -.5 + .3), "cloth")
+    for i in range(7):
+        b.add(ball(.017, .017, .012, 5, 4), M @ T(rng.uniform(-.1, .1), -rng.uniform(.05, .22), .08), hexc("#fff3d0"), "cloth")
+
+
+b = Builder("pastry")
+pastry(b, T(0, .18, 0))
+b.object()
+
+b = Builder("table")
+b.add(box(3.6, 1.5, .10, .03), T(0, 0, .92), WOOD, "cloth")
+b.add(box(3.66, 1.56, .52, .02, taper=.99), T(0, 0, .52), lambda p, n: WHITE if p.z > .66 else hexc("#22b46a"), "cloth")
+b.add(box(3.7, .62, .03, .01), T(0, 0, 1.02), hexc("#1d8a52"), "cloth")
+for sx in (-1.45, 1.45):
+    for sy in (-.5, .5):
+        b.add(lathe([(.10, 0), (.07, .1), (.09, .6), (0, .6)], 8), T(sx, sy, 0), WOOD_D, "cloth")
+b.add(lathe([(.52, 0), (.56, .05), (.4, .05), (0, .04)], 20), T(0, 0, 1.05), STEEL, "armor")
+b.add(ball(.36, .27, .24, 14, 10), T(0, 0, 1.28), hexc("#b5652a"), "cloth")
+for k in (-1, 1):
+    b.add(tube([(.25 * k, .1, 1.24), (.46 * k, .16, 1.36)], [.09, .04], 8), None, hexc("#c87a38"), "cloth")
+    b.add(lathe([(.10, 0), (.11, .3), (.045, .42), (.045, .56), (0, .56)], 12), T(.78 * k, .32, 1.05), hexc("#1f9a4d"), "armor")
+    b.add(lathe([(.10, 0), (.11, .3), (.045, .42), (.045, .56), (0, .56)], 12), T(1.0 * k, -.34, 1.05), hexc("#c23a3a"), "armor")
+    b.add(lathe([(.30, 0), (.33, .04), (0, .03)], 16), T(1.3 * k, .12, 1.05), WHITE, "cloth")
+    for i in range(4):
+        pastry(b, T(1.3 * k + math.cos(i * 1.6) * .12, .12 + math.sin(i * 1.6) * .1 + .16, 1.16 + i * .05) @ R('Z', i * 80) @ S(.62))
+    b.add(tube([(.55 * k, -.42, 1.05), (.55 * k, -.42, 1.34)], [.035, .035], 8), None, IVORY, "cloth")
+    b.add(ball(.045, .045, .09, 8, 6), T(.55 * k, -.42, 1.44), hexc("#ffc35a"), "glow")
+b.object()
+
+# --- Eruptions from the ground ---
+b = Builder("crystal")
+b.add(crystal(.20, 1.5, 6, 2, .35), None, grad(hexc("#c9c9e8"), WHITE, 0, 1.4), "mirror", angle=10)
+b.add(crystal(.12, .85, 6, 5, .35), T(.17, .05, 0) @ R('Y', 20), grad(hexc("#c9c9e8"), WHITE, 0, .8), "mirror", angle=10)
+b.add(crystal(.10, .7, 5, 8, .35), T(-.15, -.06, 0) @ R('Y', -24), grad(hexc("#c9c9e8"), WHITE, 0, .7), "mirror", angle=10)
+b.object()
+
+b = Builder("spike")
+b.add(crystal(.34, 1.35, 5, 4, .6), None, grad(hexc("#39404f"), hexc("#a3aebd"), 0, 1.3), "cloth", angle=10)
+b.add(crystal(.20, .75, 5, 9, .6), T(.26, .08, 0) @ R('Y', 26), grad(hexc("#39404f"), hexc("#8e99a8"), 0, .8), "cloth", angle=10)
+b.object()
+export("fx.glb")

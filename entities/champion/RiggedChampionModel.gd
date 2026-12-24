@@ -18,6 +18,11 @@ var _second_swing: bool = false
 var _contact_left: float = -1.0
 var _freeze_left: float = 0.0
 var _step_left: float = 0.0
+var _left_foot: bool = false
+var _yaw: float = 0.0
+var _speed: float = 0.0
+var _lean: Vector2 = Vector2.ZERO
+var _lean_speed: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -30,8 +35,46 @@ func _ready() -> void:
 	while node != null and not (node is Entity):
 		node = node.get_parent()
 	_entity = node as Entity
+	_yaw = (get_parent() as Node3D).global_rotation.y if get_parent() is Node3D else 0.0
+	_add_cloth(scene)
 	anim.play("idle")
 	anim.seek(randf() * 2.0)
+
+
+## Capes and skirts swing by themselves on top of the animation.
+func _add_cloth(scene: Node3D) -> void:
+	if Fx.is_headless():
+		return
+	for node: Node in scene.find_children("*", "Skeleton3D", true, false):
+		var skeleton := node as Skeleton3D
+		if skeleton.find_bone("cape1") < 0 or skeleton.find_bone("cape2") < 0:
+			continue
+		var cloth := SpringBoneSimulator3D.new()
+		skeleton.add_child(cloth)
+		cloth.setting_count = 1
+		cloth.set_root_bone_name(0, "cape1")
+		cloth.set_end_bone_name(0, "cape2")
+		cloth.set_extend_end_bone(0, true)
+		cloth.set_end_bone_length(0, 0.5)
+		cloth.set_stiffness(0, 2.2)
+		cloth.set_drag(0, 0.35)
+		cloth.set_gravity(0, 0.6)
+
+
+## The body turns a moment after the feet, leans into turns and rocks when it starts or stops.
+func _move_body(delta: float, speed: float) -> void:
+	var step: float = minf(delta, 0.033)
+	var facing: float = (get_parent() as Node3D).global_rotation.y
+	var turn: float = wrapf(facing - _yaw, -PI, PI)
+	_yaw = wrapf(_yaw + turn * (1.0 - exp(-step * 14.0)), -PI, PI)
+	rotation.y = wrapf(_yaw - facing, -PI, PI)
+	var push: float = clampf(speed - _speed, -6.0, 6.0)
+	_speed = lerpf(_speed, speed, 1.0 - exp(-step * 9.0))
+	var goal := Vector2(-0.06 * minf(speed / 5.0, 2.5) - push * 0.035, clampf(turn * 0.4, -0.3, 0.3) * minf(speed / 4.0, 1.0))
+	_lean_speed += ((goal - _lean) * 170.0 - _lean_speed * 17.0) * step
+	_lean += _lean_speed * step
+	rotation.x = _lean.x
+	rotation.z = _lean.y
 
 
 func has_death_animation() -> bool:
@@ -115,11 +158,16 @@ func _process(delta: float) -> void:
 	var speed: float = 0.0
 	if _entity != null:
 		speed = Vector2(_entity.net_velocity.x, _entity.net_velocity.z).length()
+	if _entity != null:
+		_move_body(delta, speed)
 	var running: bool = speed > 0.6
 	_step_left -= delta * speed
 	if running and _step_left <= 0.0 and Game.current:
 		_step_left = 1.7
-		Fx.snow_puff(Game.current.local_fx_root(), global_position + Vector3(0.0, 0.12, 0.0), 3, 0.7, 0.38)
+		_left_foot = not _left_foot
+		var side: Vector3 = global_basis.x * (0.2 if _left_foot else -0.2)
+		Fx.snow_puff(Game.current.local_fx_root(), global_position + side + Vector3(0.0, 0.12, 0.0), 3, 0.7, 0.38)
+		Fx.footprint(Game.current.local_fx_root(), global_position + side, _yaw)
 	if _busy_left > 0.0 and not (running and _busy_locks_run <= 0.0):
 		return
 	_busy_left = 0.0

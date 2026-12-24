@@ -927,6 +927,7 @@ func _rpc_ability_cast(champion_id: int, slot: int, pos: Vector3) -> void:
 		return
 	Sfx.play_at("spell" if ability.is_ultimate else String(ability.cast_sound), pos)
 	champion.play_ability_animation(ability)
+	AbilityFx.cast(champion, ability)
 
 
 @rpc("authority", "call_local", "unreliable")

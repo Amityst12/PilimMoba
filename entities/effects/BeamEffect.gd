@@ -73,6 +73,8 @@ func _ready() -> void:
 	_light.light_energy = 0.0
 	_light.position = Vector3(0.0, 1.5, -1.0)
 	add_child(_light)
+	if Game.current:
+		AbilityFx.beam_charge(self)
 
 
 func _physics_process(delta: float) -> void:
@@ -103,17 +105,16 @@ func _process(_delta: float) -> void:
 		_telegraph.visible = false
 		_beam.visible = fade > 0.0
 		_beam.scale = Vector3(fade * 0.7 + 0.3, fade * 0.7 + 0.3, 1.0)
-		_beam_material.set_shader_parameter("strength", fade * 1.6)
+		_beam.rotation.z = _elapsed * 9.0
+		_beam_material.set_shader_parameter("strength", fade * 1.05)
 		_light.light_energy = fade * 6.0
 
 
 func _play_fire_visual() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var parent: Node = Game.current.local_fx_root() if Game.current else get_parent()
-	var steps: int = int(length / 2.5)
-	for i: int in range(steps + 1):
-		var p: Vector3 = global_position + direction * (float(i) / float(maxi(steps, 1)) * length) + Vector3(0.0, 1.0, 0.0)
-		Fx.burst(parent, p, tint, 8, 5.0, 0.45, 0.18)
+	if Game.current == null:
+		return
+	AbilityFx.beam_fire(self)
 	if Game.current:
 		Game.current.shake_camera_at(global_position + direction * length * 0.3, 0.55)

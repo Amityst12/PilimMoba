@@ -27,6 +27,7 @@ var hits_structures: bool = false
 var _traveled: float = 0.0
 var _finished: bool = false
 var _last_target_point: Vector3
+var _body: Node3D
 
 
 func setup(data: Dictionary) -> void:
@@ -44,9 +45,21 @@ func setup(data: Dictionary) -> void:
 
 
 func _ready() -> void:
-	FxStyles.build_projectile_visual(self, style, tint, team)
+	_body = Node3D.new()
+	add_child(_body)
+	FxStyles.build_projectile_visual(_body, style, tint, team)
 	if direction.length_squared() > 0.001:
 		look_at(global_position + direction, Vector3.UP)
+
+
+## The simulation steps with physics; between two steps the visible part keeps flying.
+func _process(_delta: float) -> void:
+	_body.position.z = -speed * Engine.get_physics_interpolation_fraction() / float(Engine.physics_ticks_per_second)
+
+
+func _exit_tree() -> void:
+	if not Fx.is_headless() and Game.current and Game.current.is_playing():
+		AbilityFx.projectile_end(style, global_position, tint)
 
 
 func _physics_process(delta: float) -> void:

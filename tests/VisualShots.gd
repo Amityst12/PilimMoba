@@ -47,6 +47,8 @@ func _run() -> void:
 		await _wait(0.2)
 		patience -= 0.2
 	await _wait(0.3)
+	if "kits" in shot_list:
+		await _fill_lobby()
 	NetworkManager.start_match()
 	var left: float = 25.0
 	while left > 0.0 and (Game.current == null or Game.current.phase != Game.Phase.PLAYING):
@@ -130,6 +132,10 @@ func _run() -> void:
 				await _wait(1.2)
 				await _save("ui_victory")
 				hud._game_over_modal.visible = false
+			"kits":
+				await _kits(game, rig)
+			"portraits":
+				await _portraits()
 			"story":
 				hud.visible = true
 				await _story(game, rig)
@@ -244,6 +250,67 @@ func _observe() -> void:
 
 
 ## Walks the local champion through a whole fight and checks what a headless test cannot see.
+## Puts every champion of the roster into the match.
+func _fill_lobby() -> void:
+	while NetworkManager.players.size() < ChampionDB.IDS.size():
+		NetworkManager.request_add_bot(GameConst.TEAM_RED if NetworkManager.players.size() % 2 else GameConst.TEAM_BLUE)
+		await _wait(0.05)
+	var index: int = 0
+	for id: int in NetworkManager.players.keys():
+		if id == 1:
+			NetworkManager._rpc_request_champion(String(ChampionDB.IDS[index]))
+		else:
+			NetworkManager.request_bot_champion(id, String(ChampionDB.IDS[index]))
+		index += 1
+	await _wait(0.2)
+
+
+## Every ability of every champion at three moments (640x360 each), for contact sheets.
+func _kits(game: Game, rig: CameraRig) -> void:
+	var only: String = String(NetworkManager.launch_options.get("kit", ""))
+	for champion: Champion in game.champions:
+		champion.brain = null
+		champion.order_stop()
+		champion.global_position = Vector3(-40.0 + 2.0 * champion.net_id, 0.0, 9.0)
+		champion.max_health = 9000.0
+	await _look(rig, Vector3(0.0, 0.6, 0.0), 15.0)
+	for hero: Champion in game.champions:
+		var id: String = String(hero.data.id)
+		if only != "" and not only.contains(id):
+			continue
+		var foe: Champion = null
+		for other: Champion in game.champions:
+			if other.team != hero.team:
+				foe = other
+				break
+		hero.level = 11
+		hero.ability_ranks = PackedInt32Array([1, 1, 1, 1])
+		for slot: int in range(4):
+			hero.health = hero.max_health
+			foe.health = foe.max_health
+			hero.mana = hero.max_mana
+			hero.global_position = Vector3(-2.6, 0.0, 0.0)
+			foe.global_position = Vector3(1.4, 0.0, 0.0)
+			hero.visual.rotation.y = -PI * 0.5
+			await _wait(0.15)
+			var answer: String = hero.try_cast(slot, foe.global_position, foe.net_id)
+			if answer != "":
+				_results.append("KIT %s %d refused: %s" % [id, slot, answer])
+			var clock: int = Time.get_ticks_msec()
+			var moments: Array = [160, 480, 900] if slot < 3 else [220, 680, 1150]
+			for k: int in range(3):
+				while Time.get_ticks_msec() - clock < moments[k]:
+					await get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				var image: Image = get_viewport().get_texture().get_image()
+				image.resize(640, 360, Image.INTERPOLATE_BILINEAR)
+				image.save_jpg("%s/kit_%s_%d_%d.jpg" % [_dir, id, slot, k], 0.88)
+			await _wait(0.55)
+			hero.order_stop()
+		hero.global_position = Vector3(-40.0 + 2.0 * hero.net_id, 0.0, 9.0)
+		foe.global_position = Vector3(-40.0 + 2.0 * foe.net_id, 0.0, 9.0)
+
+
 func _story(game: Game, rig: CameraRig) -> void:
 	var hero: Champion = game.local_champion
 	var foe: Champion = null
@@ -333,6 +400,60 @@ func _measure(label: String, seconds: float = 3.0) -> void:
 			times[int(times.size() * 0.99)],
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+
+
+## Renders every champion on a transparent background: a head shot and a full body picture.
+## tools/make_portraits.py turns them into the framed portraits used by the interface.
+func _portraits() -> void:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	viewport.transparent_bg = true
+	viewport.msaa_3d = Viewport.MSAA_8X
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(viewport)
+	var world := WorldEnvironment.new()
+	world.environment = Environment.new()
+	world.environment.background_mode = Environment.BG_COLOR
+	world.environment.background_color = Color(0, 0, 0, 0)
+	world.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	world.environment.ambient_light_color = Color(0.62, 0.70, 0.95)
+	world.environment.ambient_light_energy = 0.42
+	world.environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	viewport.add_child(world)
+	var camera := Camera3D.new()
+	viewport.add_child(camera)
+	for spec: Array in [[Vector3(-38, 152, 0), Color(1.0, 0.93, 0.82), 1.35], [Vector3(-12, -28, 0), Color(0.5, 0.75, 1.0), 1.7], [Vector3(-10, 62, 0), Color(1.0, 0.72, 0.45), 0.9]]:
+		var light := DirectionalLight3D.new()
+		light.rotation_degrees = spec[0]
+		light.light_color = spec[1]
+		light.light_energy = spec[2]
+		light.shadow_enabled = is_equal_approx(spec[2], 1.35)
+		viewport.add_child(light)
+	for id: StringName in ChampionDB.IDS:
+		var model := ChampionDB.get_champion(id).model_scene.instantiate() as RiggedChampionModel
+		viewport.add_child(model)
+		await get_tree().process_frame
+		model.set_process(false)
+		model.anim.play("idle")
+		model.anim.seek(0.35, true)
+		model.anim.pause()
+		await get_tree().process_frame
+		var skeleton := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+		var head: Vector3 = (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("head"))).origin
+		for full: bool in [false, true]:
+			viewport.size = Vector2i(900, 1200) if full else Vector2i(768, 768)
+			camera.fov = 26.0
+			var target: Vector3 = Vector3(0.0, head.y * 0.70, 0.0) if full else head + Vector3(0.0, 0.30, 0.0)
+			var distance: float = head.y * 4.3 if full else head.y * 2.05
+			camera.global_position = target + Vector3(-0.42, 0.10, -0.90).normalized() * distance
+			camera.look_at(target)
+			for i: int in range(4):
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			viewport.get_texture().get_image().save_png("%s/%s_%s.png" % [_dir, id, "full" if full else "head"])
+		model.queue_free()
+		await get_tree().process_frame
+	viewport.queue_free()
 
 
 func _spawn_lineup(game: Game) -> Array[Node3D]:

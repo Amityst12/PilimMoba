@@ -90,7 +90,7 @@ func _draw() -> void:
 		if is_concealed and entity.team != local_team and entity.team != GameConst.TEAM_NONE:
 			continue
 
-		var head_pos: Vector3 = entity.global_position + Vector3(0.0, entity.bar_height, 0.0)
+		var head_pos: Vector3 = entity.display_position() + Vector3(0.0, entity.bar_height, 0.0)
 		if camera.is_position_behind(head_pos):
 			continue
 

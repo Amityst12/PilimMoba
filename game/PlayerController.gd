@@ -92,14 +92,14 @@ func _update_indicators(champion: Champion) -> void:
 	var has_champion: bool = champion != null and not champion.dead
 	_self_ring.visible = has_champion
 	if has_champion:
-		_self_ring.global_position = Vector3(champion.global_position.x, Fx.DECAL_HEIGHT, champion.global_position.z)
+		_self_ring.global_position = Vector3(champion.display_position().x, Fx.DECAL_HEIGHT, champion.display_position().z)
 		_self_ring.scale = Vector3.ONE * (champion.radius + 0.35)
 
 	# Hover highlight.
 	if hovered and has_champion:
 		var enemy: bool = hovered.team != champion.team
 		_hover_ring.visible = true
-		_hover_ring.global_position = Vector3(hovered.global_position.x, Fx.DECAL_HEIGHT, hovered.global_position.z)
+		_hover_ring.global_position = Vector3(hovered.display_position().x, Fx.DECAL_HEIGHT, hovered.display_position().z)
 		_hover_ring.scale = Vector3.ONE * (hovered.radius + 0.4)
 		(_hover_ring.material_override as ShaderMaterial).set_shader_parameter(
 				"color", Color(GameConst.COLOR_RED if enemy else GameConst.COLOR_BLUE, 0.9))
@@ -127,7 +127,7 @@ func _update_indicators(champion: Champion) -> void:
 	_aim_circle.visible = false
 	if not has_champion:
 		return
-	var origin := Vector3(champion.global_position.x, 0.0, champion.global_position.z)
+	var origin := Vector3(champion.display_position().x, 0.0, champion.display_position().z)
 	if mode == Mode.ATTACK_MOVE:
 		_show_range_ring(origin, champion.attack_range + champion.radius, Color(1.0, 0.45, 0.35, 0.6))
 	elif mode == Mode.AIMING:

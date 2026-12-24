@@ -1,0 +1,740 @@
+class_name AbilityFx
+extends RefCounted
+## The look of every ability, keyed by ability id. Purely cosmetic: each client plays it from replicated
+## events (a cast, a ground area, a beam, a projectile). Props come from tools/blender/build_fx.py.
+## Sizes follow the real hit areas, and enemies still see the red telegraph drawn by AreaEffect.
+
+enum Ground { RUNE, CRACKS, LIQUID, SOUND }
+enum Shell { BUBBLE, SPIRIT, WALL, FACETS }
+
+const GROUND_SHADER: Shader = preload("res://assets/shaders/fx_ground.gdshader")
+const SHELL_SHADER: Shader = preload("res://assets/shaders/fx_shell.gdshader")
+const STATUS_FLAGS: int = GameConst.FLAG_STUNNED | GameConst.FLAG_ROOTED | GameConst.FLAG_SLOWED | GameConst.FLAG_HASTED
+const STONE := Color(0.55, 0.62, 0.74)
+const PRISM := Color(1.0, 0.62, 0.86)
+
+static var _meshes: Dictionary = {}
+static var _tinted: Dictionary = {}
+static var _wall_mesh: CylinderMesh
+static var _dome_mesh: SphereMesh
+
+
+# --- Building blocks ------------------------------------------------------------------------------
+
+## Particle counts are halved on integrated graphics.
+static func amount(count: int) -> int:
+	return maxi(1, count / 2) if Settings.effective_quality() == Settings.Quality.LOW else count
+
+
+static func prop_mesh(prop_name: String) -> Mesh:
+	if not _meshes.has(prop_name):
+		var source: Mesh = ModelLib.mesh("fx", prop_name)
+		var mesh: Mesh = source.duplicate() as Mesh
+		for i: int in range(mesh.get_surface_count()):
+			mesh.surface_set_material(i, ModelLib.character_material(source.get_meta("mat_%d" % i, "cloth")))
+		_meshes[prop_name] = mesh
+	return _meshes[prop_name]
+
+
+static func shell_material(mode: Shell, color: Color) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = SHELL_SHADER
+	material.set_shader_parameter("mode", mode)
+	material.set_shader_parameter("tint", color)
+	material.set_shader_parameter("fade", 1.0)  # Tweens only find parameters that were set.
+	material.set_shader_parameter("hit", 0.0)
+	material.set_shader_parameter("noise_tex", ModelLib.NOISE)
+	return material
+
+
+## Polished, faintly glowing solid in one colour (crystals, magic stone).
+static func tinted_material(color: Color) -> ShaderMaterial:
+	var key: String = color.to_html(false)
+	if not _tinted.has(key):
+		var material := ShaderMaterial.new()
+		material.shader = ModelLib.CHAMPION_SHADER
+		for entry: Array in [["tint", color], ["metal", 0.15], ["rough", 0.18], ["rim", 1.7], ["glow", 0.55]]:
+			material.set_shader_parameter(entry[0], entry[1])
+		_tinted[key] = material
+	return _tinted[key]
+
+
+static func prop(parent: Node, prop_name: String, pos: Vector3, size: float = 1.0, material: Material = null) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = prop_mesh(prop_name)
+	node.material_override = material
+	if material != null:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	node.position = pos
+	node.scale = Vector3.ONE * size
+	return node
+
+
+static func spirit(parent: Node, prop_name: String, pos: Vector3, size: float, color: Color) -> MeshInstance3D:
+	return prop(parent, prop_name, pos, size, shell_material(Shell.SPIRIT, color))
+
+
+static func fade_out(node: MeshInstance3D, tween: Tween, duration: float) -> void:
+	tween.tween_property(node.material_override, "shader_parameter/fade", 0.0, duration).from(1.0)
+
+
+## Opens a magic circle, cracks, a puddle or sound rings on the ground, then fades it away.
+static func ground(parent: Node, pos: Vector3, radius: float, mode: Ground, color: Color, open: float, hold: float,
+		close: float = 0.4, sides: float = 6.0, deep: Color = Color(0.05, 0.05, 0.08)) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * radius * 2.0
+	node.mesh = plane
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := ShaderMaterial.new()
+	material.shader = GROUND_SHADER
+	material.render_priority = 1
+	for entry: Array in [["mode", mode], ["tint", color], ["deep", deep], ["sides", sides], ["seed", randf() * 20.0],
+			["progress", 0.0], ["fade", 1.0], ["noise_tex", ModelLib.NOISE]]:
+		material.set_shader_parameter(entry[0], entry[1])
+	node.material_override = material
+	parent.add_child(node)
+	node.position = Vector3(pos.x, Fx.DECAL_HEIGHT + 0.012, pos.z)
+	node.rotation.y = randf() * TAU
+	var tween: Tween = node.create_tween()
+	tween.tween_property(material, "shader_parameter/progress", 1.0, open).from(0.0).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if hold > 0.0:
+		tween.tween_interval(hold)
+	tween.tween_property(material, "shader_parameter/fade", 0.0, close).from(1.0)
+	tween.tween_callback(node.queue_free)
+	return node
+
+
+## Ring of light or fire that races outwards and sinks into the ground.
+static func wall(parent: Node, pos: Vector3, radius: float, height: float, color: Color, duration: float = 0.5, start: float = 0.2) -> void:
+	if _wall_mesh == null:
+		_wall_mesh = CylinderMesh.new()
+		_wall_mesh.top_radius = 1.0
+		_wall_mesh.bottom_radius = 1.0
+		_wall_mesh.height = 1.0
+		_wall_mesh.radial_segments = 40
+		_wall_mesh.rings = 0
+		_wall_mesh.cap_top = false
+		_wall_mesh.cap_bottom = false
+	var holder := Node3D.new()
+	parent.add_child(holder)
+	holder.position = pos
+	holder.scale = Vector3(radius * start, height, radius * start)
+	var node := MeshInstance3D.new()
+	node.mesh = _wall_mesh
+	node.position.y = 0.5
+	node.material_override = shell_material(Shell.WALL, color)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(node)
+	var tween: Tween = holder.create_tween().set_parallel(true)
+	tween.tween_property(holder, "scale", Vector3(radius, height * 0.25, radius), duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(node.material_override, "shader_parameter/fade", 0.0, duration).from(1.3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.chain().tween_callback(holder.queue_free)
+
+
+## Crystals or rocks that burst out of the ground around a point and sink back.
+static func erupt(parent: Node, pos: Vector3, prop_name: String, count: int, radius: float, size: float, hold: float = 0.45,
+		material: Material = null, inner: float = 0.45) -> void:
+	for i: int in range(count):
+		var angle: float = TAU * (float(i) + randf() * 0.6) / float(count)
+		var dist: float = radius * lerpf(inner, 0.95, randf())
+		var out := Vector3(cos(angle), 0.0, sin(angle))
+		var node := prop(parent, prop_name, Vector3(pos.x, -0.08, pos.z) + out * dist, size, material)
+		node.basis = Basis(out.cross(Vector3.DOWN).normalized(), randf_range(0.15, 0.5)) * Basis(Vector3.UP, randf() * TAU)
+		var full: float = size * randf_range(0.65, 1.15)
+		node.scale = Vector3(full * 0.4, 0.01, full * 0.4)
+		var tween: Tween = node.create_tween()
+		tween.tween_interval(dist / maxf(radius, 0.1) * 0.10)
+		tween.tween_property(node, "scale", Vector3.ONE * full, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_interval(hold + randf() * 0.15)
+		tween.tween_property(node, "scale", Vector3(full * 0.6, 0.01, full * 0.6), 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.tween_callback(node.queue_free)
+
+
+## Soft lights drifting up from an area.
+static func motes(parent: Node, pos: Vector3, color: Color, radius: float, count: int, lifetime: float = 1.1, rise: float = 1.8, size: float = 0.11) -> void:
+	var particles := Fx._particles(amount(count), rise, lifetime, 1.4)
+	particles.explosiveness = 0.4
+	particles.spread = 24.0
+	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	particles.emission_sphere_radius = radius
+	particles.mesh = Fx._spark_mesh(color, size, true)
+	parent.add_child(particles)
+	particles.position = pos + Vector3(0.0, 0.3, 0.0)
+	particles.emitting = true
+	Fx._auto_free(particles, lifetime * 2.0)
+
+
+## Throws small props into the air (notes, pastries, pieces of ice).
+static func fling(parent: Node, pos: Vector3, prop_name: String, count: int, speed: float, size: float, tint: Color = Color.WHITE,
+		lifetime: float = 0.95, gravity: float = -13.0) -> void:
+	var particles := Fx._particles(amount(count), speed, lifetime, gravity)
+	particles.spread = 48.0
+	particles.particle_flag_rotate_y = true
+	particles.angle_max = 360.0
+	particles.angular_velocity_min = -420.0
+	particles.angular_velocity_max = 420.0
+	particles.scale_amount_min = size * 0.7
+	particles.scale_amount_max = size * 1.1
+	particles.color = tint
+	particles.mesh = prop_mesh(prop_name)
+	parent.add_child(particles)
+	particles.position = pos + Vector3(0.0, 0.4, 0.0)
+	particles.emitting = true
+	Fx._auto_free(particles, lifetime + 0.3)
+
+
+## A heavy prop that lands exactly when the area detonates, then sinks away.
+static func drop(parent: Node, pos: Vector3, prop_name: String, size: float, height: float, delay: float, hold: float,
+		yaw: float = 0.0, material: Material = null) -> MeshInstance3D:
+	var node := prop(parent, prop_name, Vector3(pos.x, height, pos.z), size, material)
+	node.rotation.y = yaw
+	var tween: Tween = node.create_tween()
+	tween.tween_property(node, "position:y", 0.0, maxf(delay, 0.05)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(node, "scale", Vector3(1.18, 0.78, 1.18) * size, 0.05)
+	tween.tween_property(node, "scale", Vector3.ONE * size, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(maxf(hold, 0.01))
+	tween.tween_property(node, "position:y", -2.2 * size, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(node.queue_free)
+	return node
+
+
+## A symbol that pops up over the champion's head and spins.
+static func overhead(champion: Champion, prop_name: String, size: float, duration: float, height: float = 2.9, material: Material = null) -> void:
+	var node := prop(champion.visual, prop_name, Vector3(0.0, height, 0.0), 0.01, material)
+	var spin: Tween = node.create_tween()
+	spin.tween_property(node, "rotation:y", duration * 5.0, duration + 0.45)
+	var tween: Tween = node.create_tween()
+	tween.tween_property(node, "scale", Vector3.ONE * size, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(duration)
+	tween.tween_property(node, "scale", Vector3.ONE * 0.01, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tween.tween_callback(node.queue_free)
+
+
+## Spirit wolves that gallop next to the champion and leap ahead at the end.
+static func pack(champion: Champion, count: int, color: Color, size: float, duration: float) -> void:
+	for i: int in range(count):
+		var side: float = -1.0 if i % 2 == 0 else 1.0
+		var row: float = float(i / 2)
+		var base := Vector3(side * (0.95 + 0.55 * row) * size, 0.0, (0.1 + row * 1.15) * size)
+		var wolf := spirit(champion.visual, "wolf", base + Vector3(0.0, 0.0, 1.2), size, color)
+		var run: Tween = wolf.create_tween().set_loops(maxi(1, int(duration / 0.24)) + 2)
+		run.tween_property(wolf, "position:y", 0.30 * size, 0.12).set_trans(Tween.TRANS_SINE)
+		run.tween_property(wolf, "position:y", 0.0, 0.12).set_trans(Tween.TRANS_SINE)
+		var tween: Tween = wolf.create_tween()
+		tween.tween_property(wolf, "position:z", base.z, 0.12)
+		tween.tween_interval(duration)
+		tween.tween_property(wolf, "position:z", base.z - 3.2, 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tween.parallel().tween_property(wolf.material_override, "shader_parameter/fade", 0.0, 0.32).from(1.0)
+		tween.tween_callback(wolf.queue_free)
+
+
+## Things circling a champion while a buff lasts.
+class Orbit extends Node3D:
+	var champion: Champion
+	var left: float = 3.0
+	var spin: float = 2.5
+	var shield_bound: bool = false
+	var _age: float = 0.0
+	var _ending: bool = false
+
+	func _process(delta: float) -> void:
+		_age += delta
+		left -= delta
+		global_basis = Basis(Vector3.UP, _age * spin).scaled(scale)
+		if not _ending and (left <= 0.0 or champion.dead or (shield_bound and _age > 0.5 and champion.shield <= 0.0)):
+			finish()
+
+	func finish() -> void:
+		_ending = true
+		var tween: Tween = create_tween()
+		tween.tween_property(self, "scale", Vector3(1.7, 0.05, 1.7), 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.tween_callback(queue_free)
+
+
+static func orbit(champion: Champion, prop_name: String, count: int, radius: float, height: float, size: float, duration: float,
+		spin: float, material: Material = null, facing: float = 0.0, shield_bound: bool = true) -> Orbit:
+	var node := Orbit.new()
+	node.champion = champion
+	node.left = duration
+	node.spin = spin
+	node.shield_bound = shield_bound
+	champion.visual.add_child(node)
+	for i: int in range(count):
+		var angle: float = TAU * float(i) / float(count)
+		var item := prop(node, prop_name, Vector3(cos(angle) * radius, height, sin(angle) * radius), size, material)
+		item.rotation.y = -angle + facing
+		item.scale = Vector3.ONE * 0.01
+		var tween: Tween = item.create_tween()
+		tween.tween_interval(float(i) * 0.05)
+		tween.tween_property(item, "scale", Vector3.ONE * size, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	return node
+
+
+## Shield around a unit. Lives as a child of the visual; `Entity` shows it while the shield holds.
+static func bubble(parent: Node3D, radius: float, color: Color, mode: Shell = Shell.BUBBLE) -> MeshInstance3D:
+	if _dome_mesh == null:
+		_dome_mesh = SphereMesh.new()
+		_dome_mesh.radius = 1.0
+		_dome_mesh.height = 2.0
+		_dome_mesh.radial_segments = 28
+		_dome_mesh.rings = 14
+	var node := MeshInstance3D.new()
+	if mode == Shell.FACETS:
+		var gem := SphereMesh.new()
+		gem.radial_segments = 10
+		gem.rings = 5
+		gem.radius = 1.0
+		gem.height = 2.0
+		node.mesh = gem
+	else:
+		node.mesh = _dome_mesh
+	node.material_override = shell_material(mode, color)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	node.position.y = radius * 0.72
+	node.scale = Vector3.ONE * radius
+	return node
+
+
+## Leaves a fading copy of the champion in its current pose.
+static func afterimage(champion: Champion, color: Color, duration: float = 0.32) -> void:
+	var model := champion.visual.get_node_or_null("Model") as RiggedChampionModel
+	if model == null or model.get_child_count() == 0:
+		return
+	var source := model.get_child(0) as Node3D
+	var ghost := source.duplicate(0) as Node3D
+	for node: Node in ghost.find_children("*", "AnimationPlayer", true, false) + ghost.find_children("*", "SkeletonModifier3D", true, false):
+		node.free()
+	var material: ShaderMaterial = shell_material(Shell.SPIRIT, color)
+	for node: Node in ghost.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := node as MeshInstance3D
+		mesh_node.material_override = material
+		mesh_node.material_overlay = null
+		mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Game.current.local_fx_root().add_child(ghost)
+	ghost.global_transform = source.global_transform
+	var tween: Tween = ghost.create_tween()
+	tween.tween_property(material, "shader_parameter/fade", 0.0, duration).from(0.8)
+	tween.tween_callback(ghost.queue_free)
+
+
+## Looping effect of a status on a champion: stars when stunned, ice when rooted, frost or wind at the feet.
+static func status(champion: Champion, flag: int) -> Node3D:
+	if flag == GameConst.FLAG_STUNNED:
+		return orbit(champion, "sun", 4, 0.55, champion.bar_height - 0.25, 0.20, INF, 5.0, null, 0.0, false)
+	var node := Node3D.new()
+	champion.visual.add_child(node)
+	if flag == GameConst.FLAG_ROOTED:
+		for i: int in range(6):
+			var angle: float = TAU * float(i) / 6.0
+			var ice := prop(node, "crystal", Vector3(cos(angle) * 0.62, -0.05, sin(angle) * 0.62), 0.62, tinted_material(Color(0.55, 0.85, 1.0)))
+			ice.rotation = Vector3(-sin(angle) * 0.35, angle, cos(angle) * 0.35)
+		node.scale = Vector3(1.0, 0.05, 1.0)
+		node.create_tween().tween_property(node, "scale", Vector3.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	elif flag == GameConst.FLAG_HASTED:
+		for side: float in [-0.42, 0.42]:
+			var streak := Node3D.new()
+			node.add_child(streak)
+			streak.position = Vector3(side, 0.45, 0.1)
+			FxStyles._comet(streak, 0.34, 2.3, champion.data.color.lightened(0.35) if champion.data else Color(0.8, 0.95, 1.0))
+	else:
+		var frost := CPUParticles3D.new()
+		frost.amount = amount(14)
+		frost.lifetime = 0.8
+		frost.local_coords = false
+		frost.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		frost.emission_sphere_radius = 0.6
+		frost.gravity = Vector3(0.0, 0.6, 0.0)
+		frost.initial_velocity_max = 0.5
+		frost.mesh = Fx._spark_mesh(Color(0.45, 0.75, 1.0), 0.13, true)
+		frost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(frost)
+		frost.position.y = 0.25
+	return node
+
+
+static func end_status(node: Node3D) -> void:
+	if not is_instance_valid(node):
+		return
+	if node is Orbit:
+		(node as Orbit).finish()
+		return
+	var tween: Tween = node.create_tween()
+	tween.tween_property(node, "scale", Vector3(1.0, 0.03, 1.0), 0.2)
+	tween.tween_callback(node.queue_free)
+
+
+# --- Casts ----------------------------------------------------------------------------------------
+
+## Played on every client the moment a champion starts casting.
+static func cast(champion: Champion, ability: AbilityData) -> void:
+	if Fx.is_headless() or champion.visual == null or Game.current == null:
+		return
+	var root: Node3D = Game.current.local_fx_root()
+	var pos: Vector3 = champion.display_position()
+	pos.y = 0.0
+	var color: Color = ability.color
+	if ability is DashAbility:
+		champion.dash_style = String(ability.id)
+		champion.dash_color = color
+	elif ability is SelfBuffAbility:
+		champion.shield_style = String(ability.id)
+		champion.shield_color = color
+		champion.renew_bubble()
+	if ability.is_ultimate:
+		ground(root, pos, 2.7, Ground.RUNE, color, 0.25, 0.55, 0.5, 5.0)
+		wall(root, pos, 2.6, 2.6, color, 0.6)
+		motes(root, pos, color, 1.7, 22, 1.1)
+		Fx.star(root, pos + Vector3(0.0, 1.4, 0.0), color.lightened(0.3), 5.0, 0.4)
+		Fx.flash_light(root, pos, color, 6.0, 9.0, 0.6)
+		Game.current.shake_camera_at(pos, 0.3)
+	elif not (ability is SelfBuffAbility):
+		ground(root, pos, 1.3, Ground.RUNE, color, 0.12, 0.10, 0.3, 4.0)
+	match String(ability.id):
+		"pack_strike":
+			pack(champion, 2, Color(0.35, 0.62, 1.0), 0.95, 0.28)
+		"apex_predator_charge":
+			pack(champion, 4, Color(1.0, 0.25, 0.22), 1.45, 0.48)
+		"beast_ward":
+			orbit(champion, "wolf", 3, 1.45, 0.25, 0.62, 3.0, -3.4, shell_material(Shell.SPIRIT, Color(0.3, 0.9, 1.0)))
+			wall(root, pos, 2.4, 1.5, color, 0.45)
+		"time_out":
+			ground(root, pos, 1.9, Ground.RUNE, Color(0.35, 0.8, 1.0), 0.2, 1.5, 0.5, 12.0)
+			overhead(champion, "hourglass", 0.95, 1.5)
+		"iron_belly":
+			orbit(champion, "ironplate", 6, 1.25, 0.55, 0.95, 3.0, 2.2, null, -PI * 0.5)
+			Fx.star(root, pos + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.5, 0.4), 3.4, 0.3)
+			wall(root, pos, 2.2, 1.2, Color(1.0, 0.3, 0.2), 0.4)
+		"hot_snack_drop":
+			orbit(champion, "pastry", 5, 1.25, 1.0, 0.95, 3.0, 2.8)
+			motes(root, pos, Color(1.0, 0.72, 0.35), 0.9, 16)
+		"mirror_sheen":
+			orbit(champion, "mirror", 5, 1.35, 0.35, 0.62, 3.0, 2.4, null, -PI * 0.5)
+			Fx.star(root, pos + Vector3(0.0, 1.5, 0.0), Color(1.0, 0.9, 1.0), 4.0, 0.35)
+		"dazzling_pavilion":
+			orbit(champion, "mirror", 8, 2.35, 0.0, 1.05, 5.0, 0.5, null, -PI * 0.5)
+			erupt(root, pos, "crystal", 10, 3.0, 1.0, 0.6, tinted_material(PRISM), 0.85)
+			ground(root, pos, 2.9, Ground.RUNE, PRISM, 0.3, 2.2, 0.6, 8.0)
+		"radiant_blessing":
+			overhead(champion, "sun", 1.3, (ability as BeamAbility).charge_time + 0.2, 3.2)
+		"master_plan":
+			overhead(champion, "king", 0.85, (ability as BeamAbility).charge_time + 0.2, 2.7)
+		"bayanihan_shield":
+			afterimage(champion, color, 0.6)
+			motes(root, pos, Color(0.5, 1.0, 0.8), 0.8, 14)
+		"pop_slide":
+			fling(root, pos, "note", 7, 6.0, 0.8, Color(1.0, 0.35, 0.8))
+			ground(root, pos, 1.9, Ground.SOUND, color, 0.4, 0.0, 0.2)
+		"solar_orb", "rock_powerchord", "tactical_decree", "energy_drink_toss":
+			var forward: Vector3 = -champion.visual.global_basis.z
+			Fx.star(root, pos + forward * 0.9 + Vector3(0.0, 1.1, 0.0), color.lightened(0.2), 2.6, 0.25)
+
+
+## Called when a dash comes to a stop.
+static func dash_landing(champion: Champion, style: String, color: Color) -> void:
+	var root: Node3D = Game.current.local_fx_root()
+	var pos: Vector3 = champion.display_position()
+	pos.y = 0.0
+	Fx.snow_puff(root, pos + Vector3(0.0, 0.2, 0.0), amount(12), 2.4, 0.8)
+	match style:
+		"belly_flop":
+			ground(root, pos, 2.6, Ground.CRACKS, Color(1.0, 0.25, 0.3), 0.18, 0.5, 0.7)
+			wall(root, pos, 2.4, 1.1, color, 0.4)
+			erupt(root, pos, "spike", amount(6), 2.0, 0.7, 0.3, null, 0.7)
+			Game.current.shake_camera_at(pos, 0.45)
+		"apex_predator_charge":
+			ground(root, pos, 3.2, Ground.CRACKS, Color(1.0, 0.2, 0.15), 0.2, 0.7, 0.8)
+			wall(root, pos, 3.0, 1.8, color, 0.5)
+			Fx.star(root, pos + Vector3(0.0, 1.0, 0.0), color, 5.5, 0.35)
+			Game.current.shake_camera_at(pos, 0.5)
+		"graceful_lunge":
+			erupt(root, pos, "crystal", amount(6), 1.5, 0.7, 0.35, tinted_material(PRISM), 0.6)
+		"pop_slide":
+			fling(root, pos, "note", 5, 5.0, 0.7, Color(1.0, 0.5, 0.85))
+
+
+# --- Ground areas ---------------------------------------------------------------------------------
+
+## The wind-up of an area ability: `effect.delay` seconds until it hits.
+static func area_begin(effect: AreaEffect) -> void:
+	if Fx.is_headless() or Game.current == null:
+		return
+	var root: Node3D = Game.current.local_fx_root()
+	var p := Vector3(effect.global_position.x, 0.0, effect.global_position.z)
+	var r: float = effect.radius
+	var d: float = effect.delay
+	match effect.style:
+		"heavy_slam":
+			for side: float in [-1.0, 1.0]:
+				var fist := drop(root, p + Vector3(side * r * 0.36, 0.0, 0.0), "fist", 1.15, 6.0, d, 0.35, side * 0.25)
+				Fx._auto_free(fist, d + 1.2)
+		"cataclysmic_crush":
+			var giant := drop(root, p, "fist", 2.9, 17.0, d, 0.55, 0.3)
+			var fire := Node3D.new()
+			giant.add_child(fire)
+			fire.rotation.x = -PI * 0.5
+			FxStyles._comet(fire, 1.5, 4.2, Color(1.0, 0.35, 0.08))
+			Fx._auto_free(fire, d + 0.05)
+		"spirit_ward":
+			var lotus := prop(root, "lotus", p, 0.05)
+			var grow: Tween = lotus.create_tween().set_parallel(true)
+			grow.tween_property(lotus, "scale", Vector3.ONE * r * 0.62, d).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			grow.tween_property(lotus, "rotation:y", 2.0, d + 1.0)
+			grow.chain().tween_property(lotus, "scale", Vector3(1.2, 0.02, 1.2) * r * 0.6, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			grow.chain().tween_callback(lotus.queue_free)
+			ground(root, p, r, Ground.RUNE, effect.tint, d, 0.6, 0.6, 8.0)
+		"mizrahit_groove":
+			drop(root, p, "drum", 1.35, 5.0, d, 0.75, randf() * TAU)
+		"grand_concert":
+			for i: int in range(4):
+				var angle: float = TAU * (float(i) + 0.5) / 4.0
+				var out := Vector3(cos(angle), 0.0, sin(angle))
+				var speaker := prop(root, "speaker", p + out * r * 0.80 + Vector3(0.0, -2.0, 0.0), 1.0)
+				speaker.rotation.y = atan2(out.x, out.z)
+				var rise: Tween = speaker.create_tween()
+				rise.tween_property(speaker, "position:y", 0.0, d * 0.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+				for beat: int in range(4):
+					rise.tween_property(speaker, "scale", Vector3(1.14, 0.92, 1.14), 0.07)
+					rise.tween_property(speaker, "scale", Vector3.ONE, 0.14)
+				rise.tween_property(speaker, "position:y", -2.2, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				rise.tween_callback(speaker.queue_free)
+		"coffee_break":
+			var mug := prop(root, "mug", p + Vector3(-r * 0.35, 3.0, 0.0), 0.05)
+			var pour: Tween = mug.create_tween()
+			pour.tween_property(mug, "scale", Vector3.ONE * 1.9, d * 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			pour.tween_property(mug, "rotation:z", -2.1, d * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			pour.tween_interval(0.45)
+			pour.tween_property(mug, "scale", Vector3.ONE * 0.02, 0.2)
+			pour.tween_callback(mug.queue_free)
+		"sugar_surge":
+			drop(root, p, "can", 3.4, 7.0, d, 0.12, 0.5)
+		"the_grand_feast":
+			drop(root, p, "table", minf(1.25, r * 0.31), 13.0, d, 1.0, 0.25)
+			ground(root, p, r, Ground.RUNE, effect.tint, d, 0.8, 0.5, 6.0)
+		"charming_step":
+			for i: int in range(6):
+				var angle: float = TAU * float(i) / 6.0
+				var shard := prop(root, "crystal", p + Vector3(cos(angle) * r * 0.3, 1.1, sin(angle) * r * 0.3), 0.5, tinted_material(PRISM))
+				var fly: Tween = shard.create_tween()
+				fly.tween_property(shard, "position", p + Vector3(cos(angle + 1.4) * r * 0.85, 0.2, sin(angle + 1.4) * r * 0.85), d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+				fly.parallel().tween_property(shard, "rotation", Vector3(6.0, 9.0, 0.0), d)
+				fly.tween_callback(shard.queue_free)
+		"rallying_quake":
+			ground(root, p, r * 0.8, Ground.CRACKS, effect.tint, d, 0.05, 0.1)
+
+
+## The hit itself. Returns false when the style has no look of its own.
+static func area_hit(style: String, root: Node, pos: Vector3, r: float, color: Color) -> bool:
+	var p := Vector3(pos.x, 0.0, pos.z)
+	match style:
+		"rallying_quake":
+			ground(root, p, r * 1.08, Ground.CRACKS, color, 0.16, 0.8, 0.9)
+			wall(root, p, r, 1.3, color, 0.45)
+			erupt(root, p, "spike", amount(10), r, 0.95, 0.4)
+			Fx.shards(root, p + Vector3(0.0, 0.3, 0.0), STONE, amount(16), 8.0, 0.22)
+			Fx.snow_puff(root, p + Vector3(0.0, 0.3, 0.0), amount(16), 4.0, 1.1)
+		"heavy_slam":
+			ground(root, p, r * 1.1, Ground.CRACKS, Color(1.0, 0.25, 0.12), 0.14, 0.9, 0.9)
+			wall(root, p, r, 1.4, color, 0.4)
+			erupt(root, p, "spike", amount(8), r, 0.8, 0.3, null, 0.75)
+			Fx.shards(root, p + Vector3(0.0, 0.3, 0.0), STONE, amount(18), 9.0, 0.24)
+			Fx.snow_puff(root, p + Vector3(0.0, 0.3, 0.0), amount(18), 4.5, 1.2)
+		"cataclysmic_crush":
+			ground(root, p, r * 1.12, Ground.CRACKS, Color(1.0, 0.32, 0.06), 0.2, 1.7, 1.2)
+			wall(root, p, r * 1.02, 3.2, Color(1.0, 0.38, 0.08), 0.65)
+			wall(root, p, r * 0.7, 5.0, Color(1.0, 0.6, 0.15), 0.5)
+			erupt(root, p, "spike", amount(14), r, 1.35, 0.8, null, 0.72)
+			Fx.star(root, p + Vector3(0.0, 1.5, 0.0), Color(1.0, 0.6, 0.25), 13.0, 0.45)
+			Fx.burst(root, p + Vector3(0.0, 0.8, 0.0), Color(1.0, 0.5, 0.15), amount(60), 14.0, 0.9, 0.24, -10.0)
+			Fx.shards(root, p + Vector3(0.0, 0.5, 0.0), STONE, amount(34), 13.0, 0.4)
+			Fx.snow_puff(root, p + Vector3(0.0, 0.5, 0.0), amount(24), 7.0, 2.0)
+			Fx.flash_light(root, p, Color(1.0, 0.5, 0.2), 14.0, 16.0, 0.8)
+			Game.current.shake_camera_at(p, 0.7)
+		"spirit_ward":
+			wall(root, p, r, 2.2, color, 0.7)
+			motes(root, p, color.lightened(0.2), r * 0.8, 34, 1.3, 2.4, 0.13)
+			Fx.star(root, p + Vector3(0.0, 0.9, 0.0), color.lightened(0.4), r * 2.0, 0.4)
+			Fx.flash_light(root, p, color, 5.0, r * 2.5, 0.6)
+		"mizrahit_groove":
+			for i: int in range(2):
+				_later(root, i * 0.22, func() -> void: ground(root, p, r, Ground.SOUND, color, 0.42, 0.0, 0.18))
+			wall(root, p, r, 1.5, Color(1.0, 0.75, 0.25), 0.5)
+			fling(root, p, "note", 14, 8.5, 0.95, Color(1.0, 0.78, 0.25))
+			Fx.star(root, p + Vector3(0.0, 1.6, 0.0), Color(1.0, 0.85, 0.4), 4.5, 0.3)
+		"grand_concert":
+			for i: int in range(4):
+				var hue: Color = [Color(0.85, 0.25, 1.0), Color(1.0, 0.3, 0.7), Color(0.4, 0.5, 1.0), Color(1.0, 0.8, 0.3)][i]
+				_later(root, i * 0.2, func() -> void:
+					ground(root, p, r, Ground.SOUND, hue, 0.45, 0.0, 0.2)
+					wall(root, p, r, 2.4, hue, 0.5)
+					fling(root, p, "note", 9, 10.0, 1.1, hue))
+				var angle: float = TAU * float(i) / 4.0
+				Fx.pillar(root, p + Vector3(cos(angle), 0.0, sin(angle)) * r * 0.6, hue, 9.0, 0.9)
+			ground(root, p, r, Ground.RUNE, color, 0.2, 0.7, 0.5, 5.0)
+			Fx.star(root, p + Vector3(0.0, 1.5, 0.0), color.lightened(0.3), 11.0, 0.45)
+			Fx.flash_light(root, p, color, 10.0, 14.0, 0.8)
+			Game.current.shake_camera_at(p, 0.45)
+		"coffee_break":
+			ground(root, p, r * 1.06, Ground.LIQUID, Color(0.72, 0.42, 0.17), 0.3, 1.5, 0.8, 6.0, Color(0.17, 0.07, 0.02))
+			Fx.burst(root, p + Vector3(0.0, 0.4, 0.0), Color(0.55, 0.30, 0.12), amount(26), 7.0, 0.6, 0.18, -13.0)
+			_steam(root, p, r, Color(0.95, 0.90, 0.84, 0.30))
+			wall(root, p, r, 0.8, Color(0.95, 0.6, 0.25), 0.4)
+		"sugar_surge":
+			ground(root, p, r * 1.06, Ground.LIQUID, Color(0.50, 0.58, 1.0), 0.28, 1.4, 0.7, 6.0, Color(0.20, 0.10, 0.62))
+			wall(root, p, r, 1.8, Color(0.5, 0.6, 1.0), 0.5)
+			Fx.burst(root, p + Vector3(0.0, 0.6, 0.0), Color(0.55, 0.7, 1.0), amount(34), 9.0, 0.7, 0.17, -12.0)
+			motes(root, p, Color(0.7, 0.8, 1.0), r * 0.8, 30, 1.2, 2.6, 0.10)
+			Fx.star(root, p + Vector3(0.0, 1.0, 0.0), Color(0.7, 0.8, 1.0), 4.5, 0.3)
+		"the_grand_feast":
+			wall(root, p, r, 2.4, color, 0.6)
+			ground(root, p, r * 1.05, Ground.CRACKS, color, 0.18, 0.6, 0.7)
+			fling(root, p + Vector3(0.0, 1.2, 0.0), "pastry", 16, 9.5, 1.25)
+			fling(root, p + Vector3(0.0, 1.2, 0.0), "can", 9, 8.5, 0.85)
+			motes(root, p, color.lightened(0.2), r * 0.8, 36, 1.4, 2.8, 0.14)
+			Fx.star(root, p + Vector3(0.0, 1.8, 0.0), color.lightened(0.3), 9.0, 0.4)
+			Fx.snow_puff(root, p + Vector3(0.0, 0.4, 0.0), amount(20), 6.0, 1.6)
+			Fx.flash_light(root, p, color, 9.0, 13.0, 0.7)
+			Game.current.shake_camera_at(p, 0.55)
+		"charming_step":
+			erupt(root, p, "crystal", amount(14), r, 1.15, 0.5, tinted_material(PRISM), 0.7)
+			wall(root, p, r, 1.7, PRISM, 0.5)
+			Fx.shards(root, p + Vector3(0.0, 0.6, 0.0), Color(1.0, 0.72, 0.92), amount(20), 8.0, 0.18)
+			Fx.star(root, p + Vector3(0.0, 1.1, 0.0), Color(1.0, 0.8, 1.0), 6.0, 0.35)
+			Fx.flash_light(root, p, PRISM, 6.0, r * 2.5, 0.5)
+		_:
+			return false
+	return true
+
+
+static func _later(node: Node, delay: float, action: Callable) -> void:
+	if delay <= 0.0:
+		action.call()
+		return
+	node.get_tree().create_timer(delay, false).timeout.connect(func() -> void:
+		if is_instance_valid(node) and Game.current != null:
+			action.call())
+
+
+static func _steam(parent: Node, pos: Vector3, radius: float, color: Color) -> void:
+	var particles := Fx._particles(amount(18), 1.3, 1.6, 0.9)
+	particles.explosiveness = 0.2
+	particles.spread = 15.0
+	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	particles.emission_sphere_radius = radius * 0.7
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * 1.3
+	quad.material = Fx.soft_material(color, false)
+	particles.mesh = quad
+	parent.add_child(particles)
+	particles.position = pos + Vector3(0.0, 0.4, 0.0)
+	particles.emitting = true
+	Fx._auto_free(particles, 3.4)
+
+
+# --- Projectiles and beams ------------------------------------------------------------------------
+
+## Builds the flying part of an ability. Returns false for styles handled by FxStyles.
+static func build_projectile(parent: Node3D, style: String, color: Color) -> bool:
+	match style:
+		"solar_orb":
+			var sun := prop(parent, "sun", Vector3.ZERO, 0.95)
+			sun.create_tween().set_loops().tween_property(sun, "rotation:y", TAU, 0.8).as_relative()
+			FxStyles._orb(parent, 0.42, Color(1.0, 0.72, 0.2), true, true)
+		"rock_powerchord":
+			for i: int in range(3):
+				var arc := MeshInstance3D.new()
+				var plane := PlaneMesh.new()
+				plane.size = Vector2.ONE * (2.6 - 0.55 * float(i))
+				arc.mesh = plane
+				var material: ShaderMaterial = Fx.fx_material("fx_slash", Color(1.0, 0.22 + 0.12 * i, 0.25 + 0.2 * i))
+				material.set_shader_parameter("progress", 0.42)
+				arc.material_override = material
+				arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				arc.position = Vector3(0.0, 0.05 * i, 0.55 + 0.55 * i)
+				parent.add_child(arc)
+			var note := prop(parent, "note", Vector3(0.0, -0.1, 0.0), 1.0, Fx.emissive_material(Color(1.0, 0.35, 0.45), 3.0))
+			note.create_tween().set_loops().tween_property(note, "rotation:y", TAU, 0.5).as_relative()
+			FxStyles._orb(parent, 0.24, color, true, true)
+		"tactical_decree":
+			FxStyles._arrow(parent, 1.7, Color(0.3, 1.0, 0.62), true, 0.13)
+			for i: int in range(3):
+				var ring := MeshInstance3D.new()
+				var torus := TorusMesh.new()
+				torus.inner_radius = 0.30 + 0.10 * i
+				torus.outer_radius = torus.inner_radius + 0.05
+				torus.rings = 20
+				torus.ring_segments = 5
+				ring.mesh = torus
+				ring.material_override = Fx.emissive_material(Color(0.35, 1.0, 0.7), 3.0)
+				ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				ring.rotation.x = PI * 0.5
+				ring.position.z = -0.35 + 0.45 * i
+				parent.add_child(ring)
+		"energy_drink_toss":
+			var can := prop(parent, "can", Vector3.ZERO, 1.7)
+			can.create_tween().set_loops().tween_property(can, "rotation:x", TAU, 0.32).as_relative()
+			FxStyles._comet(parent, 0.9, 2.6, color)
+			FxStyles._trail(parent, Color(0.6, 1.0, 0.7), 0.12)
+		_:
+			return false
+	return true
+
+
+static func projectile_end(style: String, pos: Vector3, color: Color) -> void:
+	var root: Node3D = Game.current.local_fx_root()
+	var p := Vector3(pos.x, 0.0, pos.z)
+	match style:
+		"solar_orb":
+			wall(root, p, 1.7, 1.5, Color(1.0, 0.62, 0.15), 0.4)
+			Fx.star(root, pos, Color(1.0, 0.85, 0.4), 4.6, 0.32)
+			Fx.burst(root, pos, Color(1.0, 0.7, 0.2), amount(26), 8.0, 0.5, 0.17)
+			Fx.flash_light(root, pos, Color(1.0, 0.7, 0.3), 6.0, 7.0, 0.4)
+		"rock_powerchord":
+			ground(root, p, 1.8, Ground.SOUND, Color(1.0, 0.3, 0.35), 0.35, 0.0, 0.15)
+			fling(root, pos, "note", 5, 6.0, 0.7, Color(1.0, 0.4, 0.5))
+			Fx.star(root, pos, Color(1.0, 0.45, 0.5), 3.6, 0.28)
+		"tactical_decree":
+			Fx.star(root, pos, color.lightened(0.3), 3.2, 0.28)
+			Fx.burst(root, pos, color, amount(16), 7.0, 0.4, 0.14)
+		"energy_drink_toss":
+			ground(root, p, 1.7, Ground.LIQUID, Color(0.4, 1.0, 0.45), 0.2, 0.8, 0.5, 6.0, Color(0.05, 0.45, 0.16))
+			Fx.burst(root, pos, Color(0.4, 1.0, 0.5), amount(30), 8.0, 0.6, 0.16, -12.0)
+			motes(root, p, Color(0.6, 1.0, 0.7), 0.9, 14, 0.9)
+			Fx.star(root, pos, Color(0.6, 1.0, 0.6), 3.6, 0.28)
+
+
+static func beam_charge(beam: BeamEffect) -> void:
+	var root: Node3D = Game.current.local_fx_root()
+	var pos := Vector3(beam.global_position.x, 0.0, beam.global_position.z)
+	var gather := Fx._particles(amount(26), 0.1, beam.charge * 0.7, 0.0)
+	gather.explosiveness = 0.0
+	gather.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	gather.emission_sphere_radius = 2.4
+	gather.radial_accel_min = -16.0
+	gather.radial_accel_max = -9.0
+	gather.damping_min = 0.0
+	gather.damping_max = 0.0
+	gather.mesh = Fx._spark_mesh(beam.tint, 0.12, true)
+	root.add_child(gather)
+	gather.position = pos + beam.direction * 0.8 + Vector3(0.0, 1.1, 0.0)
+	gather.emitting = true
+	Fx._auto_free(gather, beam.charge + 0.6)
+
+
+static func beam_fire(beam: BeamEffect) -> void:
+	var root: Node3D = Game.current.local_fx_root()
+	var from := Vector3(beam.global_position.x, 0.0, beam.global_position.z)
+	var steps: int = 5
+	for i: int in range(steps):
+		var p: Vector3 = from + beam.direction * beam.length * (float(i) + 0.6) / float(steps)
+		_later(root, i * 0.035, func() -> void:
+			ground(root, p, beam.width * 0.95, Ground.CRACKS, beam.tint, 0.12, 0.6, 0.7)
+			wall(root, p, beam.width * 0.9, 1.6, beam.tint, 0.4)
+			motes(root, p, beam.tint.lightened(0.2), beam.width * 0.7, 10, 0.9, 2.2, 0.12))
+	var end: Vector3 = from + beam.direction * beam.length + Vector3(0.0, 1.0, 0.0)
+	Fx.star(root, from + beam.direction * 0.9 + Vector3(0.0, 1.1, 0.0), beam.tint.lightened(0.4), 6.5, 0.4)
+	Fx.star(root, end, beam.tint.lightened(0.3), 6.0, 0.4)
+	Fx.burst(root, end, beam.tint, amount(30), 11.0, 0.6, 0.2)
+	Fx.flash_light(root, from + beam.direction * beam.length * 0.5, beam.tint, 10.0, beam.length * 0.8, 0.5)

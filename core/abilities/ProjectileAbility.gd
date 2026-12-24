@@ -34,7 +34,7 @@ func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) 
 			angle = deg_to_rad(lerpf(-spread_degrees * 0.5, spread_degrees * 0.5, float(i) / float(count - 1)))
 		var shot_dir: Vector3 = dir.rotated(Vector3.UP, angle)
 		var projectile: Projectile = game.spawn_projectile({
-			"style": String(fx_style),
+			"style": style_id(),
 			"pos": caster.flat_position() + shot_dir * 0.6 + Vector3(0.0, 1.1, 0.0),
 			"dir": shot_dir,
 			"speed": projectile_speed,

@@ -23,7 +23,7 @@ func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) 
 	var damage: float = compute_damage(caster, rank)
 	var team: int = caster.team
 	var beam: BeamEffect = game.spawn_beam({
-		"style": String(fx_style),
+		"style": style_id(),
 		"pos": origin,
 		"dir": dir,
 		"length": beam_length,

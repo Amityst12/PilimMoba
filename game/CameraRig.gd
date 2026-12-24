@@ -96,7 +96,8 @@ func _process(delta: float) -> void:
 		var following: bool = follow_target != null and is_instance_valid(follow_target) \
 				and (locked or Input.is_action_pressed("camera_center"))
 		if following:
-			var target := Vector3(follow_target.global_position.x, 0.0, follow_target.global_position.z)
+			var shown: Vector3 = (follow_target as Entity).display_position() if follow_target is Entity else follow_target.global_position
+			var target := Vector3(shown.x, 0.0, shown.z)
 			focus = focus.lerp(target, 1.0 - exp(-delta * 12.0))
 		else:
 			var pan := Vector2.ZERO

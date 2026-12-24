@@ -8,6 +8,7 @@ const SHAPE_DISC: int = 1
 const SHAPE_RECT: int = 2
 const SHAPE_SKILLSHOT: int = 3
 const DECAL_HEIGHT: float = 0.04
+const PRINT_COUNT: int = 160
 
 static var _decal_shader: Shader
 static var _materials: Dictionary = {}
@@ -25,6 +26,8 @@ static var _soft_texture: GradientTexture2D
 static var _shrink: Curve
 static var _slash_mesh: PlaneMesh
 static var _slash_side: float = 1.0
+static var _prints: MultiMeshInstance3D
+static var _next_print: int = 0
 
 
 static func is_headless() -> bool:
@@ -227,6 +230,34 @@ static func snow_puff(parent: Node, pos: Vector3, amount: int = 8, speed: float 
 	particles.global_position = pos
 	particles.emitting = true
 	_auto_free(particles, 0.9)
+
+
+## Print pressed into the snow. The last ones are kept in one pool, so long walks cost nothing.
+static func footprint(parent: Node, pos: Vector3, yaw: float) -> void:
+	if parent == null or is_headless():
+		return
+	if _prints == null or not is_instance_valid(_prints) or _prints.get_parent() != parent:
+		_prints = MultiMeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(0.24, 0.44)
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_texture = soft_material(Color.WHITE, false).albedo_texture
+		material.albedo_color = Color(0.05, 0.09, 0.17, 0.55)
+		plane.material = material
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.mesh = plane
+		multi.instance_count = PRINT_COUNT
+		for i: int in range(PRINT_COUNT):
+			multi.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0.0, -5.0, 0.0)))
+		_prints.multimesh = multi
+		_prints.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_prints.custom_aabb = AABB(Vector3(-90.0, -1.0, -40.0), Vector3(180.0, 2.0, 80.0))
+		parent.add_child(_prints)
+	_prints.multimesh.set_instance_transform(_next_print, Transform3D(Basis(Vector3.UP, yaw), Vector3(pos.x, DECAL_HEIGHT - 0.01, pos.z)))
+	_next_print = (_next_print + 1) % PRINT_COUNT
 
 
 ## Tumbling chunks of ice or stone.

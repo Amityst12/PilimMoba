@@ -26,7 +26,7 @@ const PROP_PARAMS: Dictionary = {
 const CHAR_PARAMS: Dictionary = {
 	"cloth": [0.0, 0.8, 0.55, 0.0],
 	"armor": [0.55, 0.36, 0.7, 0.0],
-	"mirror": [0.9, 0.08, 1.4, 0.12],
+	"mirror": [0.35, 0.12, 1.4, 0.12, 0.75],
 	"char_glow": [0.0, 0.4, 0.0, 2.6],
 	"team_char": [0.0, 0.7, 0.6, 0.0],
 	"team_glow": [0.0, 0.4, 0.0, 2.2],
@@ -97,6 +97,8 @@ static func character_material(key: String, team: int = 0) -> Material:
 		m.set_shader_parameter("rough", p[1])
 		m.set_shader_parameter("rim", p[2])
 		m.set_shader_parameter("glow", p[3])
+		if p.size() > 4:
+			m.set_shader_parameter("sheen", p[4])
 		if key.begins_with("team_") and team != 0:
 			m.set_shader_parameter("tint", GameConst.team_color(team))
 		_materials[id] = m

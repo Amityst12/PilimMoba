@@ -73,7 +73,7 @@ func _leap(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> void
 		return
 	# The landing telegraph warns enemies where the champion will land.
 	var area: AreaEffect = game.spawn_area_effect({
-		"style": String(fx_style),
+		"style": style_id(),
 		"pos": destination,
 		"radius": impact_radius,
 		"delay": leap_duration,

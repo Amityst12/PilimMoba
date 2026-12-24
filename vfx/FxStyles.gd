@@ -6,6 +6,8 @@ extends RefCounted
 static func build_projectile_visual(projectile: Node3D, style: String, tint: Color, team: int) -> void:
 	if Fx.is_headless():
 		return
+	if AbilityFx.build_projectile(projectile, style, tint):
+		return
 	var team_color: Color = GameConst.team_color(team)
 	match style:
 		"arcane_bolt":

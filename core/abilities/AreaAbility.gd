@@ -25,7 +25,7 @@ func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) 
 	var damage: float = compute_damage(caster, rank)
 	var team: int = caster.team
 	var area: AreaEffect = game.spawn_area_effect({
-		"style": String(fx_style),
+		"style": style_id(),
 		"pos": position,
 		"radius": radius,
 		"delay": delay,
