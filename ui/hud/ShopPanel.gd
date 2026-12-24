@@ -107,9 +107,7 @@ func _details() -> Control:
 	_stats.custom_minimum_size.y = 96
 	_stats.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(_stats)
-	_action = UI.button("BUY", _act, 0)
-	_action.custom_minimum_size.y = 42
-	_action.add_theme_font_size_override("font_size", 17)
+	_action = ForgedButton.make("BUY", _act, Vector2(0.0, 44.0), 18, true)
 	_action.disabled = true
 	side.add_child(_action)
 	side.add_child(UI.label("Your bag (choose an item to sell it)", 12, UITheme.TEXT_DIM))

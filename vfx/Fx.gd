@@ -7,6 +7,16 @@ const SHAPE_RING: int = 0
 const SHAPE_DISC: int = 1
 const SHAPE_RECT: int = 2
 const SHAPE_SKILLSHOT: int = 3
+
+## Markers that only the local player sees (assets/shaders/aim_marker.gdshader).
+const MARK_RANGE: int = 0
+const MARK_CIRCLE: int = 1
+const MARK_LINE: int = 2
+const MARK_SELF: int = 3
+const MARK_UNIT: int = 4
+const MARK_TOWER: int = 5
+const MARK_CLICK: int = 6
+const MARK_MARGIN: float = 0.5
 const DECAL_HEIGHT: float = 0.04
 const PRINT_COUNT: int = 160
 
@@ -53,6 +63,8 @@ static func ground_decal(parent: Node, radius: float, shape: int, color: Color) 
 	material.set_shader_parameter("color", color)
 	material.set_shader_parameter("shape", shape)
 	material.set_shader_parameter("edge_width", clampf(0.12 / maxf(radius, 0.1), 0.01, 0.4))
+	material.set_shader_parameter("size", Vector2.ONE * radius)
+	material.set_shader_parameter("noise_tex", ModelLib.NOISE)
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
 	return mesh_instance
@@ -72,9 +84,43 @@ static func ground_rect(parent: Node, width: float, length: float, color: Color,
 	material.set_shader_parameter("shape", shape)
 	material.set_shader_parameter("edge_width", clampf(0.16 / maxf(width * 0.5, 0.1), 0.02, 0.5))
 	material.set_shader_parameter("end_width", clampf(0.16 / maxf(length, 0.1), 0.002, 0.2))
+	material.set_shader_parameter("size", Vector2(width, length))
+	material.set_shader_parameter("noise_tex", ModelLib.NOISE)
 	mesh_instance.material_override = material
 	parent.add_child(mesh_instance)
 	return mesh_instance
+
+
+## A marker for the local player. size_marker() gives it its real size.
+static func marker(parent: Node, shape: int, color: Color) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE
+	node.mesh = plane
+	node.position.y = DECAL_HEIGHT
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://assets/shaders/aim_marker.gdshader")
+	material.set_shader_parameter("noise_tex", ModelLib.NOISE)
+	material.set_shader_parameter("shape", shape)
+	material.set_shader_parameter("color", color)
+	material.set_shader_parameter("margin", MARK_MARGIN)
+	material.set_shader_parameter("progress", 0.0)
+	material.set_shader_parameter("alarm", 0.0)
+	node.material_override = material
+	node.set_meta(&"shape", shape)
+	parent.add_child(node)
+	return node
+
+
+## `size` in metres: the radius twice for circles, width and length for lines.
+static func size_marker(node: MeshInstance3D, size: Vector2) -> void:
+	if int(node.get_meta(&"shape")) == MARK_LINE:
+		node.scale = Vector3(size.x + MARK_MARGIN * 2.0, 1.0, size.y + MARK_MARGIN)
+		node.position.z = -(size.y + MARK_MARGIN) * 0.5
+	else:
+		node.scale = Vector3((size.x + MARK_MARGIN) * 2.0, 1.0, (size.x + MARK_MARGIN) * 2.0)
+	(node.material_override as ShaderMaterial).set_shader_parameter("size", size)
 
 
 static func glow_material(color: Color, additive: bool = true) -> StandardMaterial3D:
@@ -448,17 +494,13 @@ static func floating_text(parent: Node, pos: Vector3, text: String, color: Color
 static func click_marker(parent: Node, pos: Vector3, color: Color) -> void:
 	if parent == null or is_headless():
 		return
-	var holder := Node3D.new()
-	parent.add_child(holder)
-	holder.global_position = Vector3(pos.x, 0.0, pos.z)
-	var ring: MeshInstance3D = ground_decal(holder, 0.7, SHAPE_RING, color)
-	var material: ShaderMaterial = ring.material_override
-	material.set_shader_parameter("edge_width", 0.3)
-	holder.scale = Vector3(1.4, 1.0, 1.4)
-	var tween: Tween = holder.create_tween().set_parallel(true)
-	tween.tween_property(holder, "scale", Vector3(0.35, 1.0, 0.35), 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tween.tween_method(func(a: float) -> void: material.set_shader_parameter("color", Color(color, a)), color.a, 0.0, 0.35)
-	tween.chain().tween_callback(holder.queue_free)
+	var node: MeshInstance3D = marker(parent, MARK_CLICK, color)
+	size_marker(node, Vector2.ONE * 0.95)
+	node.global_position = Vector3(pos.x, DECAL_HEIGHT, pos.z)
+	var tween: Tween = node.create_tween()
+	tween.tween_property(node.material_override, "shader_parameter/progress", 1.0, 0.5)
+	tween.tween_callback(node.queue_free)
+	burst(parent, Vector3(pos.x, 0.15, pos.z), color, 5, 2.4, 0.35, 0.06)
 
 
 static func ping_marker(parent: Node, pos: Vector3, type: int, color: Color) -> void:

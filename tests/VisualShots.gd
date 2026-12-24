@@ -91,6 +91,10 @@ func _run() -> void:
 				await _save("lineup_attack")
 				for m: Node3D in models:
 					m.queue_free()
+			"aim":
+				await _aim(game, rig)
+			"smooth":
+				await _smoothness(game, "host")
 			"units":
 				var units: Array[Node3D] = []
 				for i: int in range(4):
@@ -228,6 +232,13 @@ func _observe() -> void:
 		get_tree().quit(1)
 		return
 	var game: Game = Game.current
+	if NetworkManager.launch_options.has("walk"):
+		while LoadingScreen.current != null or game.local_champion == null:
+			await _wait(0.1)
+		await _wait(1.0)
+		await _smoothness(game, "client")
+		get_tree().quit()
+		return
 	var clips: Dictionary = {}
 	var hurt: float = 0.0
 	var squash: float = 0.0
@@ -374,6 +385,82 @@ func _story(game: Game, rig: CameraRig) -> void:
 		if Sfx._get_stream(sound) == null:
 			missing.append(sound)
 	_results.append("STORY missing sounds: %s" % [missing])
+
+
+## The markers on the ground: aiming, range, the marked enemy, the enemy tower and a click.
+func _aim(game: Game, rig: CameraRig) -> void:
+	var input: PlayerController = game.get_node("PlayerController") as PlayerController
+	var hero: Champion = game.local_champion
+	input.set_process(false)
+	hero.global_position = Vector3(-4.0, 0.0, 0.0)
+	hero.order_stop()
+	await _look(rig, Vector3(-1.0, 0.0, 0.0), 21.0)
+	input._aim_time = 1.0
+	var shown: Dictionary = {}
+	for id: StringName in ChampionDB.IDS:
+		for ability: AbilityData in ChampionDB.get_champion(id).abilities:
+			if shown.has(ability.targeting) or ability.targeting == AbilityData.Targeting.NONE:
+				continue
+			shown[ability.targeting] = true
+			input._update_indicators(hero)
+			input._aim_time = 1.0
+			input._show_aim(hero, ability, hero.global_position + Vector3(6.0, 0.0, 1.5))
+			await _wait(0.35)
+			await _save("aim_%d" % ability.targeting)
+	for other: Champion in game.champions:
+		if other.team != hero.team:
+			other.brain = null
+			other.order_stop()
+			other.global_position = Vector3(1.0, 0.0, 1.0)
+			input.hovered = other
+			break
+	await _wait(0.2)
+	input._update_indicators(hero)
+	input._marked_time = 1.0
+	input._update_indicators(hero)
+	Fx.click_marker(game.local_fx, Vector3(-1.5, 0.0, -2.5), Color(0.4, 1.0, 0.5, 0.95))
+	await _wait(0.12)
+	await _save("aim_marked")
+	input.hovered = null
+	for structure: Entity in game.structures:
+		if structure is Tower and structure.team != hero.team:
+			hero.global_position = structure.global_position + Vector3(-9.0, 0.0, 1.0)
+			await _look(rig, structure.global_position + Vector3(-6.0, 0.0, 0.0), 24.0)
+			input._update_indicators(hero)
+			await _save("aim_tower")
+			break
+	input.set_process(true)
+
+
+## Walks the hero along the lane and checks how evenly he moves from one drawn frame to the next.
+func _smoothness(game: Game, label: String) -> void:
+	var hero: Champion = game.local_champion
+	var rig: CameraRig = game.camera_rig
+	rig.set_process(true)
+	rig.locked = true
+	Engine.max_fps = 144
+	game.cmd_move.rpc_id(1, hero.global_position + Vector3(-signf(hero.global_position.x) * 26.0, 0.0, 0.0))
+	await _wait(1.0)
+	var speeds: Array[float] = []
+	var jumps: Array[float] = []
+	var last: Vector3 = hero.visual.global_position
+	var last_screen: Vector2 = rig.camera.unproject_position(last)
+	var end: int = Time.get_ticks_msec() + 2600
+	while Time.get_ticks_msec() < end:
+		await RenderingServer.frame_pre_draw
+		var here: Vector3 = hero.visual.global_position
+		var screen: Vector2 = rig.camera.unproject_position(here)
+		speeds.append(Vector2(here.x - last.x, here.z - last.z).length() / maxf(get_process_delta_time(), 0.0001))
+		jumps.append((screen - last_screen).length())
+		last = here
+		last_screen = screen
+	Engine.max_fps = 0
+	print("walk %s: move speed %.2f, velocity %.2f, first frames %s" % [label, hero.get_move_speed(), hero.net_velocity.length(), speeds.slice(100, 124)])
+	speeds.sort()
+	jumps.sort()
+	var middle: float = speeds[speeds.size() / 2]
+	print("FPS smooth_%s: frames=%d speed=%.2f slowest1%%=%.2f fastest1%%=%.2f largest_screen_step=%.2fpx p99_screen_step=%.2fpx" % [label, speeds.size(), middle,
+			speeds[int(speeds.size() * 0.01)], speeds[int(speeds.size() * 0.99)], jumps[-1], jumps[int(jumps.size() * 0.99)]])
 
 
 func _look(rig: CameraRig, point: Vector3, dist: float) -> void:

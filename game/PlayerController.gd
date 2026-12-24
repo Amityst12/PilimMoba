@@ -26,6 +26,10 @@ var _hover_ring: MeshInstance3D
 var _tower_ring: MeshInstance3D
 var _self_ring: MeshInstance3D
 var _attack_cursor: bool = false
+var _marked: Entity
+var _marked_time: float = 0.0
+var _aim_time: float = 0.0
+var _shown_slot: int = -1
 
 
 func _ready() -> void:
@@ -42,18 +46,15 @@ func _build_indicators() -> void:
 	_indicator_root = Node3D.new()
 	_indicator_root.name = "Indicators"
 	_game.get_node("LocalFx").add_child(_indicator_root)
-	_range_ring = Fx.ground_decal(_indicator_root, 1.0, Fx.SHAPE_RING, Color(0.55, 0.85, 1.0, 0.55))
+	_range_ring = Fx.marker(_indicator_root, Fx.MARK_RANGE, Color.WHITE)
 	_aim_pivot = Node3D.new()
 	_indicator_root.add_child(_aim_pivot)
-	_aim_rect = Fx.ground_rect(_aim_pivot, 1.0, 1.0, Color(0.55, 0.85, 1.0, 0.75), Fx.SHAPE_SKILLSHOT)
-	_aim_circle = Fx.ground_decal(_indicator_root, 1.0, Fx.SHAPE_DISC, Color(0.55, 0.85, 1.0, 0.8))
-	(_aim_circle.material_override as ShaderMaterial).set_shader_parameter("fill_alpha", 0.2)
-	_hover_ring = Fx.ground_decal(_indicator_root, 1.0, Fx.SHAPE_RING, GameConst.COLOR_RED)
-	(_hover_ring.material_override as ShaderMaterial).set_shader_parameter("edge_width", 0.22)
-	_tower_ring = Fx.ground_decal(_indicator_root, Tower.TOWER_RANGE, Fx.SHAPE_RING, Color(1.0, 0.3, 0.3, 0.5))
-	(_tower_ring.material_override as ShaderMaterial).set_shader_parameter("edge_width", 0.012)
-	_self_ring = Fx.ground_decal(_indicator_root, 1.0, Fx.SHAPE_RING, Color(GameConst.COLOR_SELF, 0.8))
-	(_self_ring.material_override as ShaderMaterial).set_shader_parameter("edge_width", 0.16)
+	_aim_rect = Fx.marker(_aim_pivot, Fx.MARK_LINE, Color.WHITE)
+	_aim_circle = Fx.marker(_indicator_root, Fx.MARK_CIRCLE, Color.WHITE)
+	_hover_ring = Fx.marker(_indicator_root, Fx.MARK_UNIT, GameConst.COLOR_RED)
+	_tower_ring = Fx.marker(_indicator_root, Fx.MARK_TOWER, GameConst.COLOR_RED)
+	Fx.size_marker(_tower_ring, Vector2.ONE * Tower.TOWER_RANGE)
+	_self_ring = Fx.marker(_indicator_root, Fx.MARK_SELF, GameConst.COLOR_SELF)
 	for node: MeshInstance3D in [_range_ring, _aim_rect, _aim_circle, _hover_ring, _tower_ring, _self_ring]:
 		node.visible = false
 
@@ -86,25 +87,36 @@ func _process(delta: float) -> void:
 	_update_cursor(champion)
 
 
+static func _on_ground(point: Vector3) -> Vector3:
+	return Vector3(point.x, Fx.DECAL_HEIGHT, point.z)
+
+
+static func _tint(node: MeshInstance3D, color: Color) -> void:
+	(node.material_override as ShaderMaterial).set_shader_parameter("color", color)
+
+
 func _update_indicators(champion: Champion) -> void:
 	if _indicator_root == null:
 		return
+	var delta: float = get_process_delta_time()
 	var has_champion: bool = champion != null and not champion.dead
 	_self_ring.visible = has_champion
 	if has_champion:
-		_self_ring.global_position = Vector3(champion.display_position().x, Fx.DECAL_HEIGHT, champion.display_position().z)
-		_self_ring.scale = Vector3.ONE * (champion.radius + 0.35)
+		_self_ring.global_position = _on_ground(champion.display_position())
+		_self_ring.rotation.y = champion.visual.rotation.y if champion.visual else 0.0
+		Fx.size_marker(_self_ring, Vector2.ONE * (champion.radius + 0.35))
 
-	# Hover highlight.
-	if hovered and has_champion:
-		var enemy: bool = hovered.team != champion.team
-		_hover_ring.visible = true
-		_hover_ring.global_position = Vector3(hovered.display_position().x, Fx.DECAL_HEIGHT, hovered.display_position().z)
-		_hover_ring.scale = Vector3.ONE * (hovered.radius + 0.4)
-		(_hover_ring.material_override as ShaderMaterial).set_shader_parameter(
-				"color", Color(GameConst.COLOR_RED if enemy else GameConst.COLOR_BLUE, 0.9))
-	else:
-		_hover_ring.visible = false
+	# The unit under the mouse. The brackets close in on it.
+	if hovered != _marked:
+		_marked = hovered
+		_marked_time = 0.0
+	_marked_time += delta
+	_hover_ring.visible = hovered != null and has_champion
+	if _hover_ring.visible:
+		var close: float = pow(1.0 - clampf(_marked_time / 0.16, 0.0, 1.0), 2.0)
+		_hover_ring.global_position = _on_ground(hovered.display_position())
+		Fx.size_marker(_hover_ring, Vector2.ONE * (hovered.radius + 0.4 + close * 0.7))
+		_tint(_hover_ring, Color(GameConst.COLOR_RED if hovered.team != champion.team else GameConst.COLOR_BLUE, 1.0 - close * 0.7))
 
 	# Enemy tower range warning.
 	_tower_ring.visible = false
@@ -114,65 +126,70 @@ func _update_indicators(champion: Champion) -> void:
 				var d: float = structure.planar_distance_to_point(champion.global_position)
 				if d < Tower.TOWER_RANGE + 6.0:
 					_tower_ring.visible = true
-					_tower_ring.global_position = Vector3(structure.global_position.x, Fx.DECAL_HEIGHT, structure.global_position.z)
+					_tower_ring.global_position = _on_ground(structure.global_position)
 					var targeted: bool = (structure as Tower).target_id == champion.net_id
 					var alpha: float = clampf(1.0 - (d - Tower.TOWER_RANGE) / 6.0, 0.25, 1.0)
-					(_tower_ring.material_override as ShaderMaterial).set_shader_parameter(
-							"color", Color(1.0, 0.15 if targeted else 0.45, 0.2, (0.95 if targeted else 0.55) * alpha))
+					_tint(_tower_ring, Color(1.0, 0.15 if targeted else 0.38, 0.2, (1.0 if targeted else 0.75) * alpha))
+					(_tower_ring.material_override as ShaderMaterial).set_shader_parameter("alarm", 1.0 if targeted else 0.0)
 					break
 
 	# Ability / attack range indicators.
 	_range_ring.visible = false
 	_aim_rect.visible = false
 	_aim_circle.visible = false
-	if not has_champion:
+	if mode == Mode.NORMAL or aiming_slot != _shown_slot:
+		_shown_slot = aiming_slot
+		_aim_time = 0.0
+	if not has_champion or mode == Mode.NORMAL:
 		return
-	var origin := Vector3(champion.display_position().x, 0.0, champion.display_position().z)
+	_aim_time += delta
 	if mode == Mode.ATTACK_MOVE:
-		_show_range_ring(origin, champion.attack_range + champion.radius, Color(1.0, 0.45, 0.35, 0.6))
-	elif mode == Mode.AIMING:
-		var ability: AbilityData = champion.get_ability(aiming_slot)
-		if ability == null:
-			return
-		var tint: Color = ability.color.lightened(0.35)
-		var mouse: Vector3 = _rig.mouse_ground_position()
-		match ability.targeting:
-			AbilityData.Targeting.DIRECTION:
-				_show_range_ring(origin, ability.cast_range, Color(tint, 0.35))
-				var length: float = ability.cast_range
-				if ability is BeamAbility:
-					length = (ability as BeamAbility).beam_length
-				_aim_pivot.global_position = origin
-				var dir := Vector3(mouse.x - origin.x, 0.0, mouse.z - origin.z)
-				if dir.length_squared() > 0.01:
-					_aim_pivot.rotation.y = atan2(-dir.x, -dir.z)
-				(_aim_rect.mesh as PlaneMesh).size = Vector2(ability.indicator_size, length)
-				_aim_rect.position = Vector3(0.0, Fx.DECAL_HEIGHT, -length * 0.5)
-				var material := _aim_rect.material_override as ShaderMaterial
-				material.set_shader_parameter("color", Color(tint, 0.8))
-				material.set_shader_parameter("edge_width", clampf(0.16 / maxf(ability.indicator_size * 0.5, 0.1), 0.02, 0.5))
-				material.set_shader_parameter("end_width", clampf(0.16 / length, 0.002, 0.2))
-				_aim_rect.visible = true
-			AbilityData.Targeting.POINT:
-				_show_range_ring(origin, ability.cast_range, Color(tint, 0.35))
-				var offset := Vector3(mouse.x - origin.x, 0.0, mouse.z - origin.z)
-				if offset.length() > ability.cast_range:
-					offset = offset.normalized() * ability.cast_range
-				_aim_circle.visible = true
-				_aim_circle.global_position = origin + offset + Vector3(0.0, Fx.DECAL_HEIGHT, 0.0)
-				_aim_circle.scale = Vector3.ONE * maxf(ability.indicator_size, 0.6)
-				(_aim_circle.material_override as ShaderMaterial).set_shader_parameter("color", Color(tint, 0.8))
-			AbilityData.Targeting.UNIT:
-				_show_range_ring(origin, ability.cast_range + champion.radius, Color(tint, 0.55))
+		_show_range_ring(champion.display_position(), champion.attack_range + champion.radius, Color(1.0, 0.45, 0.35, 0.8))
+		return
+	var ability: AbilityData = champion.get_ability(aiming_slot)
+	if ability:
+		_show_aim(champion, ability, _rig.mouse_ground_position())
+
+
+## Draws the area that the ability would cover if it were cast at `target` now.
+func _show_aim(champion: Champion, ability: AbilityData, target: Vector3) -> void:
+	var origin := Vector3(champion.display_position().x, 0.0, champion.display_position().z)
+	var tint: Color = ability.color.lightened(0.25)
+	var open: float = _opening()
+	var offset := Vector3(target.x - origin.x, 0.0, target.z - origin.z)
+	match ability.targeting:
+		AbilityData.Targeting.DIRECTION:
+			_show_range_ring(origin, ability.cast_range, Color(tint, 0.45))
+			var length: float = ability.cast_range
+			if ability is BeamAbility:
+				length = (ability as BeamAbility).beam_length
+			_aim_pivot.global_position = origin
+			if offset.length_squared() > 0.01:
+				_aim_pivot.rotation.y = atan2(-offset.x, -offset.z)
+			_aim_rect.visible = true
+			Fx.size_marker(_aim_rect, Vector2(ability.indicator_size, length * lerpf(0.55, 1.0, open)))
+			_tint(_aim_rect, Color(tint, open))
+		AbilityData.Targeting.POINT:
+			_show_range_ring(origin, ability.cast_range, Color(tint, 0.55))
+			_aim_circle.visible = true
+			_aim_circle.global_position = _on_ground(origin + offset.limit_length(ability.cast_range))
+			Fx.size_marker(_aim_circle, Vector2.ONE * maxf(ability.indicator_size, 0.6) * lerpf(1.35, 1.0, open))
+			_tint(_aim_circle, Color(tint, open))
+		AbilityData.Targeting.UNIT:
+			_show_range_ring(origin, ability.cast_range + champion.radius, Color(tint, 0.85))
+
+
+## Aim markers unfold in a moment instead of popping up.
+func _opening() -> float:
+	return 1.0 - pow(1.0 - clampf(_aim_time / 0.16, 0.0, 1.0), 3.0)
 
 
 func _show_range_ring(origin: Vector3, ring_radius: float, color: Color) -> void:
+	var open: float = _opening()
 	_range_ring.visible = true
-	_range_ring.global_position = origin + Vector3(0.0, Fx.DECAL_HEIGHT, 0.0)
-	_range_ring.scale = Vector3.ONE * ring_radius
-	var material := _range_ring.material_override as ShaderMaterial
-	material.set_shader_parameter("color", color)
-	material.set_shader_parameter("edge_width", clampf(0.1 / maxf(ring_radius, 0.5), 0.005, 0.2))
+	_range_ring.global_position = _on_ground(origin)
+	Fx.size_marker(_range_ring, Vector2.ONE * ring_radius * lerpf(0.82, 1.0, open))
+	_tint(_range_ring, Color(color, color.a * open))
 
 
 func _update_cursor(champion: Champion) -> void:

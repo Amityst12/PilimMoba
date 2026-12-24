@@ -51,14 +51,12 @@ func _init() -> void:
 	plate.dress("plate", Color(0.02, 0.03, 0.06, 0.88))
 	plate.add_child(_table)
 	_lower.add_child(plate)
-	var back := UI.button("RETURN TO LOBBY", func() -> void:
+	var back := ForgedButton.make("RETURN TO LOBBY", func() -> void:
 		if NetworkManager.is_host():
 			NetworkManager.return_to_lobby()
 		else:
 			NetworkManager.leave()
-	, 240)
-	back.custom_minimum_size.y = 46
-	back.add_theme_font_size_override("font_size", 18)
+	, Vector2(260.0, 48.0), 18, true)
 	var foot := UI.hbox(18)
 	foot.add_child(_length)
 	foot.add_child(UI.spacer())

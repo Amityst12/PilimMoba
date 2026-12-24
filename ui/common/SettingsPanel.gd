@@ -67,17 +67,19 @@ func _ready() -> void:
 
 	# In-game exit button if inside a match
 	if Game.current != null and is_instance_valid(Game.current):
-		var leave_btn := UI.button("Leave Game (חזור לתפריט הראשי)", func() -> void:
+		var leave_btn := ForgedButton.make("LEAVE THE MATCH", func() -> void:
 			closed.emit()
 			queue_free()
-			NetworkManager.leave("Left match."))
-		leave_btn.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+			NetworkManager.leave("Left match.")
+		, Vector2(0.0, 32.0), 14)
+		leave_btn.add_theme_color_override("font_color", Color(1.0, 0.52, 0.48))
 		box.add_child(leave_btn)
 
-	var close := UI.button("Close", func() -> void:
+	var close := ForgedButton.make("CLOSE", func() -> void:
 		Settings.save_settings()
 		closed.emit()
-		queue_free())
+		queue_free()
+	, Vector2(0.0, 36.0), 16, true)
 	box.add_child(close)
 
 
