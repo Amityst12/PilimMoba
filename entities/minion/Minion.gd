@@ -26,6 +26,7 @@ var _help_until: float = 0.0
 var _reevaluate_timer: float = 0.0
 var _repath_timer: float = 0.0
 var _desired_velocity: Vector3 = Vector3.ZERO
+var _model: MinionModel
 
 @onready var nav_agent: NavigationAgent3D = $NavigationAgent3D
 
@@ -85,8 +86,14 @@ func _configure_stats() -> void:
 func _build_model() -> void:
 	if visual == null:
 		return
-	var model := MinionModel.build(minion_type, team)
-	visual.add_child(model)
+	_model = MinionModel.build(minion_type, team)
+	visual.add_child(_model)
+
+
+func _play_attack_animation() -> void:
+	super._play_attack_animation()
+	if _model:
+		_model.trigger_attack()
 
 
 ## Called by an allied champion's attacker detection: enemy champion hit our champion nearby.

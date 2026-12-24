@@ -62,6 +62,35 @@ func _run() -> void:
 				await _save("lineup_attack")
 				for m: Node3D in models:
 					m.queue_free()
+			"units":
+				var units: Array[Node3D] = []
+				for i: int in range(4):
+					units.append(MinionModel.build(Minion.MinionType.MELEE if i % 2 == 0 else Minion.MinionType.CASTER, GameConst.TEAM_BLUE if i < 2 else GameConst.TEAM_RED))
+				for i: int in range(2):
+					units.append((load("res://entities/critter/PoroCritter.tscn") as PackedScene).instantiate() as Node3D)
+				for i: int in range(units.size()):
+					var holder := Node3D.new()
+					var pivot := Node3D.new()
+					game.add_child(holder)
+					holder.add_child(pivot)
+					pivot.add_child(units[i])
+					units[i].set_process(i < 4)
+					holder.position = Vector3((float(i) - 2.5) * 1.5, 0.0, -3.0)
+					holder.rotation.y = PI + (0.5 if i % 2 == 0 else -0.4)
+				await _look(rig, Vector3(0.0, 0.5, -3.0), 9.0)
+				await _save("units")
+				rig.camera.global_position = Vector3(0.0, 1.9, 2.6)
+				rig.camera.look_at(Vector3(0.0, 0.7, -3.0))
+				await _wait(0.1)
+				await _save("units_front")
+				for u: Node3D in units:
+					u.get_parent().get_parent().queue_free()
+			"mammoth":
+				rig.set_process(false)
+				rig.camera.global_position = Vector3(-32.0, 5.0, 1.0)
+				rig.camera.look_at(Vector3(-32.5, 2.0, -12.0))
+				await _wait(0.4)
+				await _save("mammoth")
 			"mid":
 				await _look(rig, Vector3.ZERO, 27.0)
 				await _save("mid")

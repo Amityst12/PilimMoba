@@ -347,7 +347,7 @@ func _begin_match() -> void:
 	phase = Phase.PLAYING
 	game_time = 0.0
 	_rpc_phase.rpc(Phase.PLAYING, 0.0)
-	announce("⚔️ Welcome to Howling Abyss (ARAM)! ⚔️", Color(1.0, 0.9, 0.6), true)
+	announce("⚔️ Welcome to the Mammoth Bridge! ⚔️", Color(1.0, 0.9, 0.6), true)
 
 
 func _setup_aram_environment() -> void:
@@ -360,9 +360,9 @@ func _setup_aram_environment() -> void:
 		var critters_node := Node3D.new()
 		critters_node.name = "Critters"
 		$World.add_child(critters_node)
-		for px: float in [-22.0, -8.0, 10.0, 26.0]:
+		for px: float in [-30.0, -17.0, -5.0, 8.0, 19.0, 32.0]:
 			var poro := PORO_SCENE.instantiate() as PoroCritter
-			poro.position = Vector3(px, 0.0, randf_range(-3.0, 3.0))
+			poro.position = Vector3(px, 0.0, randf_range(-7.0, 7.0))
 			critters_node.add_child(poro)
 
 

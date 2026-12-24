@@ -1,7 +1,7 @@
 class_name HealthRelic
 extends Node3D
 ## ARAM Health Relic (Shrine / Pickup).
-## Placed along the Howling Abyss bridge. Stepping on an active relic grants instant
+## Placed along the bridge. Stepping on an active relic grants instant
 ## sustain, drops a 2.5s pulsing healing circle, and detonates an AoE heal for all
 ## champions in the area before going on a 60s cooldown.
 
@@ -26,6 +26,8 @@ func _ready() -> void:
 	var base := ModelLib.instance("env", "relic_base")
 	base.scale = Vector3.ONE * 1.3
 	visual.add_child(base)
+	(crystal as MeshInstance3D).mesh = ModelLib.mesh("env", "relic_crystal")
+	(crystal as MeshInstance3D).set_surface_override_material(0, ModelLib.material("heal_crystal"))
 	if multiplayer.is_server():
 		is_active = true
 		cooldown_end = 0.0

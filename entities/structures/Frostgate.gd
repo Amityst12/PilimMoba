@@ -24,17 +24,31 @@ func _ready() -> void:
 	for old: String in ["Pedestal", "PillarLeft", "PillarRight"]:
 		($Visual.get_node(old) as Node3D).visible = false
 	visual.add_child(ModelLib.instance("env", "frostgate", team))
+	rune_ring.visible = false
+	# A flat swirl on the pad and a standing portal between the tusks.
+	var swirl := ShaderMaterial.new()
+	swirl.shader = preload("res://assets/shaders/vortex.gdshader")
+	swirl.set_shader_parameter("tint", GameConst.team_color(team).lightened(0.12))
+	var pad := PlaneMesh.new()
+	pad.size = Vector2(4.0, 4.0)
+	var gate := QuadMesh.new()
+	gate.size = Vector2(3.3, 3.5)
+	vortex.scale = Vector3.ONE
+	vortex.rotation = Vector3.ZERO
+	vortex.position = Vector3(0.0, 0.13, 0.0)
+	(vortex as MeshInstance3D).mesh = pad
+	(vortex as MeshInstance3D).set_surface_override_material(0, swirl)
+	var portal := MeshInstance3D.new()
+	portal.mesh = gate
+	portal.material_override = swirl
+	portal.position = Vector3(0.0, 1.75, -1.3)
+	visual.add_child(portal)
 
 
 func _process(delta: float) -> void:
 	_time += delta
-	if rune_ring:
-		rune_ring.rotation.y += delta * 1.5
-	if vortex:
-		vortex.rotation.y -= delta * 2.5
-		vortex.scale.y = 1.0 + sin(_time * 4.0) * 0.15
 	if light:
-		light.light_energy = 1.6 + sin(_time * 5.0) * 0.4
+		light.light_energy = 1.2 + sin(_time * 5.0) * 0.4
 
 
 func _physics_process(delta: float) -> void:

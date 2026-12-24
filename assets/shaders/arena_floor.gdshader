@@ -11,7 +11,9 @@ uniform vec3 ice_color : source_color = vec3(0.10, 0.34, 0.50);
 uniform vec3 blue_team : source_color = vec3(0.25, 0.62, 1.0);
 uniform vec3 red_team : source_color = vec3(1.0, 0.3, 0.34);
 uniform vec3 rune_color : source_color = vec3(0.35, 0.85, 1.0);
-uniform float lane_half = 7.5;
+uniform sampler2D emblem_tex : repeat_disable, filter_linear_mipmap;
+uniform float lane_half = 10.5;
+uniform float base_half = 15.5;
 uniform float base_x = 50.0;
 
 varying vec3 wpos;
@@ -38,7 +40,6 @@ float rune_circle(vec2 p, float r) {
 		float sq = max(abs(q.x), abs(q.y)) - r * 0.555;
 		m = max(m, line(sq, 0.035));
 	}
-	m = max(m, line(d - r * 0.26, 0.04));
 	return m * step(d, r * 1.05);
 }
 
@@ -61,22 +62,24 @@ void fragment() {
 	col = mix(col, ice_col, ice * 0.75);
 
 	// Snow packs into the joints, piles up along the railings and thins out where everyone walks.
-	float edge = mix(smoothstep(0.52, 1.02, side), smoothstep(8.0, 13.5, abs(p.y)), in_base);
+	float edge = mix(smoothstep(0.52, 1.02, side), smoothstep(base_half - 4.5, base_half + 1.0, abs(p.y)), in_base);
 	float cover = edge * 0.85 + (broad.r - 0.52) * 1.1 + (mid - 0.5) * 0.7 - 0.16;
 	float snow = smoothstep(0.30, 0.52, cover + (0.55 - height) * 0.55);
 	snow = max(snow, (1.0 - smoothstep(0.10, 0.34, height)) * 0.28);
 	col = mix(col, snow_color * (0.86 + 0.16 * fine), snow);
 
 	// Carved runes: a great circle at mid, smaller ones at the towers and fountains.
-	float runes = rune_circle(p, 6.0);
+	float runes = rune_circle(p, 8.0);
+	// The elephant crest of the bridge, carved into the middle of the great circle.
+	runes = max(runes, texture(emblem_tex, p / 8.4 + 0.5).r);
 	float x = abs(p.x);
 	runes = max(runes, rune_circle(vec2(x - 58.5, p.y), 6.6));
-	runes = max(runes, rune_circle(vec2(x - 22.0, p.y), 3.0));
-	runes = max(runes, rune_circle(vec2(x - 38.0, p.y), 3.0));
-	float channel = line(abs(p.y) - 0.22, 0.03) * step(6.2, x) * step(x, 46.4) * step(3.2, abs(x - 22.0)) * step(3.2, abs(x - 38.0));
+	runes = max(runes, rune_circle(vec2(x - 22.0, p.y), 3.4));
+	runes = max(runes, rune_circle(vec2(x - 38.0, p.y), 3.4));
+	float channel = line(abs(p.y) - 0.22, 0.03) * step(8.3, x) * step(x, 46.4) * step(3.6, abs(x - 22.0)) * step(3.6, abs(x - 38.0));
 	runes = max(runes, channel * step(0.3, fract(x * 0.5)));
 	runes *= 1.0 - 0.75 * snow;
-	float side_t = smoothstep(7.0, 20.0, x);
+	float side_t = smoothstep(9.0, 21.0, x);
 	vec3 glow = mix(rune_color, p.x < 0.0 ? blue_team : red_team, side_t);
 	float pulse = 0.75 + 0.25 * sin(TIME * 1.4 - x * 0.35);
 

@@ -87,11 +87,11 @@ func _run_suite() -> void:
 	# Navigation must stay on the bridge and both bases, and the Frostgates must be reachable.
 	var nav_map: RID = game.get_world_3d().navigation_map
 	var escapes: int = 0
-	for target: Vector3 in [Vector3(0, 0, 20), Vector3(0, 0, -20), Vector3(49, 0, 14), Vector3(-49, 0, -14), Vector3(30, 0, 30)]:
+	for target: Vector3 in [Vector3(0, 0, 20), Vector3(0, 0, -20), Vector3(49, 0, 17), Vector3(-49, 0, -17), Vector3(30, 0, 30)]:
 		var path: PackedVector3Array = NavigationServer3D.map_get_path(nav_map, Arena.fountain_position(GameConst.TEAM_BLUE), target, true)
 		for point: Vector3 in path:
-			var on_lane: bool = absf(point.x) <= 52.6 and absf(point.z) <= 7.6
-			var in_base: bool = absf(point.x) >= 50.0 and absf(point.x) <= 65.0 and absf(point.z) <= 12.6
+			var on_lane: bool = absf(point.x) <= 52.6 and absf(point.z) <= Arena.LANE_HALF_WIDTH + 0.1
+			var in_base: bool = absf(point.x) >= 50.0 and absf(point.x) <= 65.0 and absf(point.z) <= Arena.BASE_HALF_Z + 0.1
 			if not on_lane and not in_base:
 				escapes += 1
 	print("  Navigation escapes off the bridge: %d" % escapes)
@@ -104,8 +104,8 @@ func _run_suite() -> void:
 
 	# 6. Check ARAM Bridge Bush Concealment & Smart Pings
 	print("[6/7] Testing ARAM Bridge Bush Concealment & Smart Pings...")
-	var brush_test_pos := Vector3(-14.0, 0.0, 3.6)
-	assert(game.arena.is_in_brush(brush_test_pos), "Position (-14, 0, 3.6) must be inside ARAM lane brush")
+	var brush_test_pos := Vector3(-14.0, 0.0, 6.9)
+	assert(game.arena.is_in_brush(brush_test_pos), "Position (-14, 0, 6.9) must be inside ARAM lane brush")
 	print("  ARAM lane brush detection verified: is_in_brush = true")
 
 	game.cmd_ping(GameConst.PingType.ON_MY_WAY, Vector3(0.0, 0.0, 0.0))

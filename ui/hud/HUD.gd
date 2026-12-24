@@ -610,9 +610,11 @@ func _draw_minimap() -> void:
 		_minimap_view.draw_rect(Rect2(tl, br - tl), Color(0.30, 0.38, 0.48, 1.0), true)
 
 	# 4. Brush patches (ARAM Lane Bushes)
-	for b: Vector2 in [Vector2(-14.0, 3.6), Vector2(0.0, 3.6), Vector2(14.0, 3.6)]:
+	for brush: Dictionary in _game.arena.brushes:
+		var b: Vector2 = brush["center"]
+		var bs := Vector2(brush["size"]) * Vector2(w / (Arena.HALF_X * 2.0), h / (Arena.HALF_Z * 2.0))
 		var bp: Vector2 = w2m.call(Vector3(b.x, 0.0, b.y))
-		_minimap_view.draw_rect(Rect2(bp - Vector2(5.0, 2.0), Vector2(10.0, 4.0)), Color(0.18, 0.48, 0.24, 0.65), true)
+		_minimap_view.draw_rect(Rect2(bp - bs * 0.5, bs), Color(0.18, 0.48, 0.24, 0.65), true)
 
 	# 5. Fountains
 	_minimap_view.draw_circle(w2m.call(Arena.fountain_position(GameConst.TEAM_BLUE)), 4.5, Color(0.2, 0.5, 1.0, 0.7))

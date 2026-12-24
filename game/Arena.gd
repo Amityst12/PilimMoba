@@ -8,14 +8,14 @@ signal navigation_ready
 
 const HALF_X: float = 66.0
 const HALF_Z: float = 34.0
-const LANE_HALF_WIDTH: float = 7.5
+const LANE_HALF_WIDTH: float = 10.5
 const FOUNTAIN_X: float = 58.5
 const NEXUS_X: float = 50.0
 const INNER_TOWER: Vector2 = Vector2(-38.0, 0.0)
 const OUTER_TOWER: Vector2 = Vector2(-22.0, 0.0)
-const DECK_HALF_WIDTH: float = 9.5
+const DECK_HALF_WIDTH: float = LANE_HALF_WIDTH + 2.0
 const BASE_START_X: float = 50.5
-const BASE_HALF_Z: float = 12.5
+const BASE_HALF_Z: float = 15.5
 const BAY: float = 13.0
 const FLOOR_SHADER: Shader = preload("res://assets/shaders/arena_floor.gdshader")
 const MIST_SHADER: Shader = preload("res://assets/shaders/mist.gdshader")
@@ -52,33 +52,37 @@ func _ready() -> void:
 func _define_layout() -> void:
 	obstacles.clear()
 	brushes.clear()
-	# ARAM Howling Abyss Single-Lane Bridge
+	# One wide lane across the Mammoth Bridge; every edge follows LANE_HALF_WIDTH and BASE_HALF_Z.
+	var rail: float = LANE_HALF_WIDTH + 1.0
+	var wall: float = BASE_HALF_Z + 1.5
 	# Continuous bridge railings/abyss walls along the single lane (North and South)
-	_add_mirrored_box(Vector2(0.0, 8.5), Vector2(104.0, 2.0))
+	_add_mirrored_box(Vector2(0.0, rail), Vector2(104.0, 2.0))
 	# Base containment walls opening around the fountains/nexuses
-	_add_mirrored_box(Vector2(-58.5, 14.0), Vector2(16.0, 3.0))
-	_add_mirrored_box(Vector2(-58.5, -14.0), Vector2(16.0, 3.0))
-	_add_mirrored_box(Vector2(-HALF_X, 0.0), Vector2(3.0, 30.0))
+	_add_mirrored_box(Vector2(-58.5, wall), Vector2(16.0, 3.0))
+	_add_mirrored_box(Vector2(-58.5, -wall), Vector2(16.0, 3.0))
+	_add_mirrored_box(Vector2(-HALF_X, 0.0), Vector2(3.0, BASE_HALF_Z * 2.0 + 5.0))
 	# Base transition pillars
-	_add_mirrored_circle(Vector2(-52.0, 8.5), 2.0)
-	_add_mirrored_circle(Vector2(-52.0, -8.5), 2.0)
+	_add_mirrored_circle(Vector2(-52.0, rail), 2.0)
+	_add_mirrored_circle(Vector2(-52.0, -rail), 2.0)
 
 	# Corner walls between the bridge railings and the base walls (closes the way off the bridge).
-	_add_mirrored_box(Vector2(-51.25, 11.0), Vector2(1.5, 4.0))
-	_add_mirrored_box(Vector2(-51.25, -11.0), Vector2(1.5, 4.0))
+	var plug := Vector2(1.5, BASE_HALF_Z - LANE_HALF_WIDTH - 1.0)
+	var plug_z: float = (BASE_HALF_Z + LANE_HALF_WIDTH + 2.0) * 0.5
+	_add_mirrored_box(Vector2(-51.25, plug_z), plug)
+	_add_mirrored_box(Vector2(-51.25, -plug_z), plug)
 
 	# ARAM Lane Bushes (along North side of the bridge, opposite Health Relics)
-	brushes.append({"center": Vector2(-14.0, 3.6), "size": Vector2(10.0, 2.4)})
-	brushes.append({"center": Vector2(0.0, 3.6), "size": Vector2(8.0, 2.4)})
-	brushes.append({"center": Vector2(14.0, 3.6), "size": Vector2(10.0, 2.4)})
+	brushes.append({"center": Vector2(-14.0, 6.9), "size": Vector2(10.0, 3.2)})
+	brushes.append({"center": Vector2(0.0, 6.9), "size": Vector2(8.0, 3.2)})
+	brushes.append({"center": Vector2(14.0, 6.9), "size": Vector2(10.0, 3.2)})
 
 
 static func relic_positions() -> Array[Vector3]:
 	return [
-		Vector3(-24.0, 0.0, -4.8),
-		Vector3(-8.0, 0.0, -4.8),
-		Vector3(8.0, 0.0, -4.8),
-		Vector3(24.0, 0.0, -4.8),
+		Vector3(-24.0, 0.0, -7.2),
+		Vector3(-8.0, 0.0, -7.2),
+		Vector3(8.0, 0.0, -7.2),
+		Vector3(24.0, 0.0, -7.2),
 	]
 
 
@@ -280,11 +284,14 @@ func _setup_ground() -> void:
 	material.set_shader_parameter("noise_tex", ModelLib.NOISE)
 	material.set_shader_parameter("blue_team", GameConst.COLOR_BLUE)
 	material.set_shader_parameter("red_team", GameConst.COLOR_RED)
+	material.set_shader_parameter("emblem_tex", preload("res://assets/textures/emblem.png"))
+	material.set_shader_parameter("lane_half", LANE_HALF_WIDTH)
+	material.set_shader_parameter("base_half", BASE_HALF_Z)
 	var base_width: float = HALF_X + 3.0 - BASE_START_X
 	for rect: Rect2 in [
 		Rect2(-BASE_START_X, -DECK_HALF_WIDTH, BASE_START_X * 2.0, DECK_HALF_WIDTH * 2.0),
-		Rect2(-HALF_X - 3.0, -16.0, base_width, 32.0),
-		Rect2(BASE_START_X, -16.0, base_width, 32.0),
+		Rect2(-HALF_X - 3.0, -BASE_HALF_Z - 3.5, base_width, BASE_HALF_Z * 2.0 + 7.0),
+		Rect2(BASE_START_X, -BASE_HALF_Z - 3.5, base_width, BASE_HALF_Z * 2.0 + 7.0),
 	]:
 		var plane := PlaneMesh.new()
 		plane.size = rect.size
@@ -320,62 +327,69 @@ func _build_decorations() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 424242
 	# Railings, torch posts and bridge flanks, one bay at a time. The camera looks from +z, so that side stays low.
+	var rail: float = LANE_HALF_WIDTH + 1.0
 	for bay: int in range(8):
 		var x0: float = -52.0 + BAY * float(bay)
 		for offset: float in [3.7, 9.3]:
-			_place("rail_low", Vector3(x0 + offset, 0.0, 8.45))
-			_place("rail_high", Vector3(x0 + offset, 0.0, -8.5))
-		_place("bridge_bay", Vector3(x0 + 6.5, 0.0, -9.0))
-		_place("bridge_bay", Vector3(x0 + 6.5, 0.0, 9.0), 180.0)
+			_place("rail_low", Vector3(x0 + offset, 0.0, rail))
+			_place("rail_high", Vector3(x0 + offset, 0.0, -rail))
+		_place("bridge_bay", Vector3(x0 + 6.5, 0.0, -rail - 0.5))
+		_place("bridge_bay", Vector3(x0 + 6.5, 0.0, rail + 0.5), 180.0)
 		if bay > 0:
-			_place("post_low", Vector3(x0, 0.0, 8.45))
-			_torch(Vector3(x0, 2.3, 7.4), 9.0, 3.2)
-			_place("post_high", Vector3(x0, 0.0, -8.6))
-			_torch(Vector3(x0, 5.0, -7.0), 13.0, 6.0)
+			_place("post_low", Vector3(x0, 0.0, rail))
+			_torch(Vector3(x0, 2.3, rail - 1.1), 10.0, 3.2)
+			_place("post_high", Vector3(x0, 0.0, -rail - 0.1))
+			_torch(Vector3(x0, 5.0, -rail + 1.5), 14.5, 6.5)
 			if absf(x0) > 1.0:
-				_place("banner_blue" if x0 < 0.0 else "banner_red", Vector3(x0, 4.15, -7.95))
+				_place("banner_blue" if x0 < 0.0 else "banner_red", Vector3(x0, 4.15, -rail + 0.55))
 		var center: float = x0 + 6.5
 		if bay in [1, 3, 4, 6]:
-			_place("statue", Vector3(center, 0.0, -11.0), 0.0, Vector3.ONE * 1.1)
+			# Stone mammoths watch the lane, each turned slightly towards the middle.
+			_place("mammoth", Vector3(center, -3.2, -rail - 3.4), -signf(center) * 9.0, Vector3.ONE * 1.12)
+			_torch(Vector3(center, 4.6, -rail + 0.6), 9.0, 3.0)
 		else:
-			_place("rock_c", Vector3(center, -1.6, -11.2), rng.randf() * 360.0, Vector3(1.9, 2.0, 1.7))
-			_place("crystals_a", Vector3(center, -0.3, -11.0), rng.randf() * 360.0, Vector3.ONE * 2.4)
+			_place("rock_c", Vector3(center, -1.6, -rail - 2.7), rng.randf() * 360.0, Vector3(1.9, 2.0, 1.7))
+			_place("crystals_a", Vector3(center, -0.3, -rail - 2.5), rng.randf() * 360.0, Vector3.ONE * 2.4)
 
+	var wall: float = BASE_HALF_Z + 1.2
 	for side: float in [-1.0, 1.0]:
 		# Fortress walls around each base.
 		for x: float in [53.4, 58.8, 64.2]:
-			_place("wall_high", Vector3(side * x, 0.0, -13.7))
-			_place("rail_low", Vector3(side * x, 0.0, 13.3), 0.0, Vector3(0.97, 1.0, 1.0))
-		_place("gate", Vector3(side * 66.4, 0.0, 0.0), -90.0 * side)
-		for z: float in [-8.6, 8.6]:
+			_place("wall_high", Vector3(side * x, 0.0, -wall))
+			_place("rail_low", Vector3(side * x, 0.0, wall - 0.4), 0.0, Vector3(0.97, 1.0, 1.0))
+		_place("gate_blue" if side < 0.0 else "gate_red", Vector3(side * 66.4, 0.0, 0.0), -90.0 * side)
+		for z: float in [-14.0, -8.6, 8.6]:
 			_place("wall_high", Vector3(side * 66.2, 0.0, z), -90.0 * side)
-		_place("wall_high", Vector3(side * 66.2, 0.0, -13.4), -90.0 * side)
-		for z: float in [-15.6, 15.6]:
+		_place("rail_low", Vector3(side * 66.2, 0.0, 14.0), 90.0)
+		for z: float in [-BASE_HALF_Z - 3.1, BASE_HALF_Z + 3.1]:
 			_place("bridge_bay", Vector3(side * 58.0, 0.0, z), 0.0 if z < 0.0 else 180.0, Vector3(1.25, 1.0, 1.0))
-		_place("post_high", Vector3(side * 51.6, 0.0, -9.2), 0.0, Vector3.ONE * 1.35)
-		_torch(Vector3(side * 51.6, 7.0, -8.0), 15.0, 6.0)
-		_place("post_low", Vector3(side * 51.6, 0.0, 9.2), 0.0, Vector3.ONE * 1.3)
-		_torch(Vector3(side * 51.6, 2.7, 8.4), 10.0, 3.4)
-		_place("wall_high", Vector3(side * 51.1, 0.0, -11.8), -90.0 * side, Vector3(0.6, 1.0, 0.8))
-		_place("rail_low", Vector3(side * 51.1, 0.0, 11.4), 90.0, Vector3(0.62, 1.0, 1.0))
-		for corner: Vector3 in [Vector3(63.2, 0.0, -11.2), Vector3(53.8, 0.0, -11.4)]:
+		_place("post_high", Vector3(side * 51.6, 0.0, -rail - 0.7), 0.0, Vector3.ONE * 1.35)
+		_torch(Vector3(side * 51.6, 7.0, -rail + 0.5), 16.0, 6.5)
+		_place("post_low", Vector3(side * 51.6, 0.0, rail + 0.7), 0.0, Vector3.ONE * 1.3)
+		_torch(Vector3(side * 51.6, 2.7, rail - 0.1), 10.0, 3.4)
+		# Two giant tusks mark the way from the bridge into each base.
+		_place("tusk_arch", Vector3(side * 49.6, 0.0, -rail), 180.0)
+		_place("tusk_arch", Vector3(side * 49.6, 0.0, rail), 0.0, Vector3(0.62, 0.55, 0.62))
+		_place("wall_high", Vector3(side * 51.1, 0.0, -rail - 3.3), -90.0 * side, Vector3(0.6, 1.0, 0.8))
+		_place("rail_low", Vector3(side * 51.1, 0.0, rail + 2.9), 90.0, Vector3(0.62, 1.0, 1.0))
+		for corner: Vector3 in [Vector3(63.2, 0.0, -BASE_HALF_Z + 1.3), Vector3(53.8, 0.0, -BASE_HALF_Z + 1.1)]:
 			_place("crystals_b", Vector3(side * corner.x, 0.0, corner.z), rng.randf() * 360.0, Vector3.ONE * 1.5)
 			_place("rock_a", Vector3(side * corner.x + 0.8, 0.0, corner.z - 0.6), rng.randf() * 360.0, Vector3.ONE * 0.8)
 
 	# Wind-blown snow and rubble hugging the railings, outside the walking area.
 	for i: int in range(46):
-		var z: float = (7.35 if i % 2 == 0 else -7.45) + rng.randf_range(-0.15, 0.15)
+		var z: float = (LANE_HALF_WIDTH - 0.1) * (1.0 if i % 2 == 0 else -1.0) + rng.randf_range(-0.15, 0.15)
 		_place("drift", Vector3(rng.randf_range(-50.0, 50.0), 0.0, z), rng.randf_range(-12.0, 12.0) + (180.0 if i % 3 == 0 else 0.0),
 				Vector3(rng.randf_range(0.7, 1.6), rng.randf_range(0.7, 1.2), rng.randf_range(0.6, 0.9)))
 	for i: int in range(18):
-		var z: float = -7.6 if i % 3 != 0 else 7.6
+		var z: float = (LANE_HALF_WIDTH + 0.1) * (-1.0 if i % 3 != 0 else 1.0)
 		_place("rock_%s" % ["a", "b"][i % 2], Vector3(rng.randf_range(-49.0, 49.0), 0.0, z), rng.randf() * 360.0, Vector3.ONE * rng.randf_range(0.18, 0.42))
 
 	# Ice spires rising out of the abyss. The near side stays below the deck so it never hides the lane.
 	for i: int in range(64):
 		var far: bool = i % 4 != 0
-		var z: float = rng.randf_range(-78.0, -19.0) if far else rng.randf_range(17.0, 34.0)
-		var top: float = rng.randf_range(-13.0, -3.0) + (clampf((-z - 24.0) * 0.35, 0.0, 13.0) if far else -5.0)
+		var z: float = rng.randf_range(-81.0, -24.0) if far else rng.randf_range(20.0, 37.0)
+		var top: float = rng.randf_range(-13.0, -3.0) + (clampf((-z - 28.0) * 0.35, 0.0, 13.0) if far else -5.0)
 		var size: float = rng.randf_range(0.7, 1.25)
 		_place("spire_%s" % ["a", "b", "c"][i % 3], Vector3(rng.randf_range(-100.0, 100.0), top - 40.0 * size, z), rng.randf() * 360.0, Vector3(size * 1.15, size, size * 1.15))
 	for side: float in [-1.0, 1.0]:
@@ -386,7 +400,7 @@ func _build_decorations() -> void:
 	for brush: Dictionary in brushes:
 		var center: Vector2 = brush["center"]
 		var size: Vector2 = brush["size"]
-		for i: int in range(int(size.x * size.y * 2.6)):
+		for i: int in range(int(size.x * size.y * 2.3)):
 			var p := center + Vector2(rng.randf_range(-0.5, 0.5) * size.x, rng.randf_range(-0.5, 0.5) * size.y)
 			_place("reeds", Vector3(p.x, 0.0, p.y), rng.randf() * 360.0, Vector3.ONE * rng.randf_range(0.7, 1.05))
 
@@ -415,9 +429,9 @@ func _build_decorations() -> void:
 func _flush(prop: String, transforms: Array[Transform3D]) -> void:
 	var team: int = 0
 	var mesh_name: String = prop
-	if prop.begins_with("banner"):
-		team = GameConst.TEAM_BLUE if prop.ends_with("blue") else GameConst.TEAM_RED
-		mesh_name = "banner"
+	if prop.ends_with("_blue") or prop.ends_with("_red"):
+		team = GameConst.TEAM_BLUE if prop.ends_with("_blue") else GameConst.TEAM_RED
+		mesh_name = prop.get_slice("_", 0)
 	var mesh: Mesh = ModelLib.mesh("env", mesh_name)
 	if team != 0:
 		mesh = mesh.duplicate()
@@ -450,8 +464,10 @@ func apply_quality() -> void:
 	env.volumetric_fog_enabled = high
 	env.glow_enabled = true
 	var sun: DirectionalLight3D = $Sun
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if low else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.shadow_blur = 1.0 if low else 1.6
+	# The camera always looks from about the same distance, so one tight cascade beats several stretched ones.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 58.0
+	sun.shadow_blur = 1.2 if low else 2.0
 	RenderingServer.directional_shadow_atlas_set_size(2048 if low else 4096, true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 			RenderingServer.SHADOW_QUALITY_SOFT_LOW if low else RenderingServer.SHADOW_QUALITY_SOFT_HIGH)

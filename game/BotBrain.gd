@@ -14,7 +14,7 @@ var champion: Champion
 var _think_timer: float = randf() * THINK_INTERVAL
 var _retreating: bool = false
 var _next_cast_time: float = 0.0
-var _lane_offset: float = randf_range(-3.5, 3.5)
+var _lane_offset: float = randf_range(-5.5, 5.5)
 var _reaction_delay: float = randf_range(0.15, 0.4)
 
 

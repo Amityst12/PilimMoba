@@ -120,4 +120,46 @@ save("rock_detail.png", np.stack([nn[..., 0], nn[..., 1], lumi], -1))
 # --- General purpose noise: R broad, G medium, B fine, A cells ---
 f1, f2 = worley(n, 90, 31)
 save("noise_pack.png", np.stack([unit(fbm(n, 2.0, 32)), unit(fbm(n, 1.5, 33)), unit(fbm(n, 0.8, 34)), np.clip((f2 - f1) / 22, 0, 1)], -1))
+
+# --- Elephant crest for the bridge floor: carved outlines from a signed distance field ---
+n = 512
+gx, gy = np.meshgrid((np.arange(n) + .5) / n * 2.4 - 1.2, (np.arange(n) + .5) / n * 2.4 - 1.2)
+gy = -gy - .12
+ax = np.abs(gx)
+
+
+def ell(cx, cy, rx, ry, rot=0.0):
+    c, s_ = np.cos(rot), np.sin(rot)
+    x, y = (ax - cx) * c + (gy - cy) * s_, -(ax - cx) * s_ + (gy - cy) * c
+    k = np.sqrt((x / rx) ** 2 + (y / ry) ** 2)
+    return (k - 1) * min(rx, ry)
+
+
+def stroke(pts, r0, r1, xs):
+    P = [np.array(p, float) for p in pts]; P = [2 * P[0] - P[1]] + P + [2 * P[-1] - P[-2]]; pts = []
+    for u in np.linspace(0, len(P) - 3 - 1e-6, 30):  # Catmull-Rom, so the lines bend smoothly
+        k, f = int(u), u % 1; a, b, c_, e = P[k:k + 4]
+        pts.append(.5 * (2 * b + (c_ - a) * f + (2 * a - 5 * b + 4 * c_ - e) * f ** 2 + (3 * b - a - 3 * c_ + e) * f ** 3))
+    d = np.full((n, n), 9.0)
+    m_ = len(pts) - 1
+    for i in range(m_):
+        (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+        t = np.clip(((xs - x0) * (x1 - x0) + (gy - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2), 0, 1)
+        d = np.minimum(d, np.hypot(xs - x0 - t * (x1 - x0), gy - y0 - t * (y1 - y0)) - (r0 + (r1 - r0) * (i + t) / m_))
+    return d
+
+
+head = np.minimum(ell(0, .38, .34, .40), ell(0, .10, .27, .34))
+nose = stroke([(0, .1), (.02, -.25), (0, -.55), (-.06, -.8), (-.2, -.93), (-.34, -.86)], .19, .075, gx)
+ears = np.minimum(ell(.62, .30, .36, .46, -.25), ell(.50, .02, .24, .26))
+tusks = stroke([(.24, -.12), (.36, -.38), (.55, -.52), (.74, -.46), (.82, -.26)], .075, .012, ax)
+out = lambda d, w=.018: 1 - ss(w, w + .012, np.abs(d))
+face = np.minimum(head, nose)
+em = np.maximum(out(face), out(ears) * (face > .015))
+em = np.maximum(em, (1 - ss(-.006, .008, tusks)) * (face > .02))
+em = np.maximum(em, (1 - ss(-.006, .008, ell(.15, .22, .045, .03))))
+wr = np.abs(((gy + 2) * 9) % 1 - .5) < .06
+em = np.maximum(em, wr * (nose < -.02) * (gy < -.02) * (gy > -.78) * .8)
+em = np.maximum(em, out(ell(.60, .28, .22, .30, -.25), .008) * (face > .02) * .7)
+save("emblem.png", np.repeat(em[..., None], 3, -1).astype(float))
 print("TEXTURES OK")

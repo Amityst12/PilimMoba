@@ -29,6 +29,7 @@ const CHAR_PARAMS: Dictionary = {
 	"mirror": [0.9, 0.08, 1.4, 0.12],
 	"char_glow": [0.0, 0.4, 0.0, 2.6],
 	"team_char": [0.0, 0.7, 0.6, 0.0],
+	"team_glow": [0.0, 0.4, 0.0, 2.2],
 }
 
 static var _kits: Dictionary = {}
@@ -63,6 +64,14 @@ static func instance(kit: String, node_name: String, team: int = 0) -> MeshInsta
 			var key: String = node.mesh.get_meta("mat_%d" % i, "stone")
 			if key.begins_with("team_"):
 				node.set_surface_override_material(i, material(key, team))
+	return node
+
+
+## Same as `instance`, with the character shader (rim light, hit-flash friendly) on every surface.
+static func character_instance(kit: String, node_name: String, team: int = 0) -> MeshInstance3D:
+	var node := instance(kit, node_name)
+	for i: int in range(node.mesh.get_surface_count()):
+		node.set_surface_override_material(i, character_material(node.mesh.get_meta("mat_%d" % i, "cloth"), team))
 	return node
 
 
@@ -106,7 +115,14 @@ static func material(key: String, team: int = 0) -> Material:
 			m.shader = CRYSTAL_SHADER
 			m.set_shader_parameter("noise_tex", NOISE)
 			m.set_shader_parameter("tint", color if team != 0 else Color(0.55, 0.88, 1.0))
-			m.set_shader_parameter("energy", 2.6 if team != 0 else 0.9)
+			m.set_shader_parameter("energy", 1.7 if team != 0 else 0.9)
+			result = m
+		"heal_crystal":
+			var m := ShaderMaterial.new()
+			m.shader = CRYSTAL_SHADER
+			m.set_shader_parameter("noise_tex", NOISE)
+			m.set_shader_parameter("tint", Color(0.18, 1.0, 0.45))
+			m.set_shader_parameter("energy", 1.5)
 			result = m
 		"flame":
 			var m := ShaderMaterial.new()

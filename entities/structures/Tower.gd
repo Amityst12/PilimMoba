@@ -3,7 +3,8 @@ extends Entity
 ## Defensive turret. Shoots minions first, but switches to enemy champions that attack
 ## allied champions within its range. Consecutive shots on the same champion deal more damage.
 
-const TOWER_RANGE: float = 9.0
+## Wide enough that nobody can slip past along the railing (see Arena.LANE_HALF_WIDTH).
+const TOWER_RANGE: float = 10.0
 const CHAMPION_DAMAGE: float = 170.0
 const WARMUP_BONUS_PER_SHOT: float = 0.35
 const MAX_WARMUP_SHOTS: int = 3

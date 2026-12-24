@@ -2,6 +2,7 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from common import *
+from elephants import *
 
 reset()
 random.seed(3)
@@ -29,10 +30,10 @@ def blocks(b, length, height, depth, course=0.45, z0=0.0, y=0.0, seed=1, col=STO
         row += 1
 
 
-def flame(b, z, r=0.3):
+def flame(b, z, r=0.3, y=0.0):
     for i in range(5):
         a = i * 1.256
-        b.add(lathe([(0, 0), (r * .55, r * .5), (r * .5, r * 1.1), (0, r * (2.3 + (i % 2) * .7))], 6), T(math.cos(a) * r * .45, math.sin(a) * r * .45, z) @ R('Z', i * 40) @ R('X', 9), grad(hexc("#ffd070"), hexc("#ff5a10"), z, z + r * 2.4), "flame")
+        b.add(lathe([(0, 0), (r * .55, r * .5), (r * .5, r * 1.1), (0, r * (2.3 + (i % 2) * .7))], 6), T(math.cos(a) * r * .45, y + math.sin(a) * r * .45, z) @ R('Z', i * 40) @ R('X', 9), grad(hexc("#ffd070"), hexc("#ff5a10"), z, z + r * 2.4), "flame")
 
 
 # --- Railings ---
@@ -64,15 +65,14 @@ for a in range(4):
     b.add(plate([(-.2, 0), (.2, 0), (.26, 1.1), (0, 1.6), (-.26, 1.1)], .1, .03), R('Z', a * 90) @ T(0, .46, 2.3) @ R('X', 4), STONE_D)
 b.add(box(1.15, 1.15, .22, bevel=.07, seg=2), T(0, 0, 4.25), STONE_L)
 b.add(lathe([(.22, 0), (.3, .1), (.6, .36), (.68, .52), (.6, .52), (.45, .36), (0, .3)], 12), T(0, 0, 4.45), IRON, "metal")
-for a in range(4):
-    b.add(tube([(.55, 0, 4.7), (.8, 0, 5.0), (.72, 0, 5.4)], [.05, .05, .02], 5), R('Z', a * 90 + 45), IRON, "metal")
+tusk(b, smooth_path([(.5, 0, 4.1), (1.15, 0, 4.4), (1.42, 0, 5.2), (1.1, 0, 6.1), (.62, 0, 6.6)], 12), .2, bands=2)
 flame(b, 4.78, .36)
 b.shade(dist=0.8).object()
 
 b = Builder("banner")
 b.add(tube([(-.75, 0, 0), (.75, 0, 0)], [.05, .05], 6), None, GOLD, "metal")
 b.add(sheet(lambda u, v: Vector(((u - .5) * 1.2, -.06 - .10 * math.sin(v * 3.0 + u * 2) * v, -v * (2.5 - .45 * abs(u * 2 - 1) * (v > .99)))), 6, 8, .03), None, grad((.55,) * 3, WHITE, -2.6, -.3), "team_cloth")
-b.add(plate([(0, -.42), (.24, 0), (0, .42), (-.24, 0)], .05, .01), T(0, -.2, -1.1), GOLD, "metal")
+crest(b, T(0, -.24, -1.08) @ R('X', -3), .56, GOLD)
 b.shade(ao=.4).object()
 
 # --- Bridge flank: one 13 m bay with a pier, arch, corbels and icicles (origin at deck level, outer face +Y side) ---
@@ -94,28 +94,55 @@ for i in range(26):
     b.add(lathe([(.1, 0), (.07, -l * .5), (0, -l)], 5), T(x, rng.uniform(.55, .8), -.62 - rng.random() * .4), ICE, "ice")
 b.shade(dist=1.2).object()
 
-# --- Statue: hooded sentinel leaning on a greatsword, faces -Y (towards the lane) ---
-b = Builder("statue")
-b.add(box(.9, .9, 6.0, bevel=.12, taper=2.7, cuts=2), T(0, 0, -6.0), grad(ROCK_D, STONE_D, -6, 0))
-b.add(box(2.7, 2.7, 1.0, bevel=.12, seg=2), None, STONE_D)
-b.add(box(2.2, 2.2, .5, bevel=.1, seg=2), T(0, 0, 1.0), STONE)
-def robe(u, v):
-    a = math.tau * u
-    r = (.98 - .52 * v ** .7) * (1 + .07 * math.cos(a * 9) * (1 - v))
-    return Vector((math.cos(a) * r, math.sin(a) * r * .8, 1.5 + v * 2.6))
-b.add(sheet(robe, 54, 8, .05), None, grad(STONE_D, STONE_L, 1.5, 4.4))
-b.add(ball(.62, .46, .55), T(0, 0, 4.2), STONE)
-b.add(ball(.42, .42, .34, 12, 8), T(.66, 0, 4.42) @ R('Y', 20), STONE_L, mirror=True)
-b.add(tube([(.7, 0, 4.3), (.78, -.35, 3.8), (.2, -.78, 3.75)], [.24, .22, .16], 10), None, STONE, mirror=True)
-b.add(ball(.4, .44, .5), T(0, .02, 5.02), STONE_L)
-b.add(lathe([(.42, 0), (.46, .2), (.4, .5), (.2, .78), (0, .95)], 14, 1, 1.1), T(0, .1, 4.8) @ R('X', 8), STONE)
-b.add(ball(.27, .16, .32), T(0, -.33, 4.98), hexc("#11151f"))
-b.add(ball(.05), T(.1, -.47, 5.02), ICE, "glow", mirror=True)
-b.add(plate([(-.17, 0), (0, -.35), (.17, 0), (.15, 2.3), (-.15, 2.3)], .1, .03), T(0, -.85, 1.45), STONE_L)
-b.add(box(1.15, .2, .18, bevel=.05), T(0, -.85, 3.72), GOLD, "metal")
-b.add(tube([(0, -.85, 3.8), (0, -.85, 4.4)], [.08, .08], 8), None, IRON, "metal")
-b.add(ball(.15), T(0, -.85, 4.5), GOLD, "metal")
-b.shade(dist=1.0, samples=24).object()
+# --- Stone mammoth: stands on a corbel beside the bridge and holds a fire bowl over the railing, faces -Y (the lane) ---
+b = Builder("mammoth")
+b.add(box(1.5, 1.5, 7.0, bevel=.16, taper=2.5, cuts=2), T(0, .6, -7.0), grad(ROCK_D, STONE_D, -7, 0))
+b.add(box(4.1, 4.3, .7, bevel=.14, seg=2), T(0, .6, 0), STONE_D)
+b.add(box(3.7, 3.9, .5, bevel=.12, seg=2), T(0, .6, .7), STONE)
+FUR = grad(STONE_D, STONE_L, 1.6, 6.0)
+b.add(ball(1.5, 1.85, 1.55, 22, 14), T(0, 1.0, 3.5), FUR)
+b.add(ball(1.15, 1.15, 1.0, 18, 11), T(0, .5, 4.7), FUR)
+b.add(tube([(1.0, -.35, 3.4), (1.05, -.5, 2.2), (1.05, -.55, 1.5), (1.05, -.58, 1.2)], [.72, .58, .5, .6], 12), None, FUR, mirror=True)
+b.add(tube([(1.0, 1.9, 3.2), (1.05, 2.0, 2.0), (1.05, 2.0, 1.2)], [.75, .58, .58], 12), None, FUR, mirror=True)
+for k in range(4):
+    b.add(ball(.15, .12, .17, 8, 6), T(.62 + k * .29, -1.1 + .07 * abs(k - 1.5), 1.32), IVORY_D, mirror=True)
+b.add(ball(.98, .92, 1.08, 20, 13), T(0, -1.05, 4.95), FUR)
+b.add(ball(.66, .62, .62, 16, 9), T(0, -.8, 5.95), FUR)
+for f in (1, -1):
+    b.add(ear(Matrix(), 1.45, .1), S(f, 1, 1) @ T(.72, -.75, 5.1) @ R('Z', -14) @ R('Y', 8), grad(STONE_D, STONE, 3.8, 6.4))
+b.add(ball(.13, .1, .12, 10, 7), T(.52, -1.78, 5.1), ICE, "glow", mirror=True)
+b.add(ball(.34, .2, .13, 10, 6), T(.5, -1.72, 5.32) @ R('Y', 14), STONE_L, mirror=True)
+trunk(b, [(0, -1.7, 4.95), (0, -2.1, 4.4), (0, -2.5, 4.45), (0, -2.85, 5.0), (0, -3.05, 5.7)], .46, .2, STONE, n=18, segs=12)
+b.add(lathe([(.2, 0), (.26, .06), (.52, .26), (.6, .42), (.53, .42), (.4, .26), (0, .2)], 12), T(0, -3.05, 5.75), GOLD, "metal")
+flame(b, 6.0, .36, -3.05)
+tusk(b, smooth_path([(.55, -1.6, 4.45), (1.05, -2.05, 3.95), (1.7, -2.4, 4.1), (2.15, -2.85, 4.9), (2.05, -3.2, 5.9), (1.55, -3.2, 6.7)], 18), .32, segs=10, bands=3)
+# Carved caparison: forehead plate, gem and a saddle cloth with a gold hem.
+b.add(plate([(-.4, .5), (0, .72), (.4, .5), (.32, -.1), (0, -.62), (-.32, -.1)], .14, .04), T(0, -1.72, 5.72) @ R('X', 26), GOLD, "metal")
+b.add(crystal(.17, .5, 6, 5), T(0, -1.78, 5.48) @ R('X', 26), ICE, "crystal", angle=15)
+b.add(sheet(lambda u, v: Vector((math.sin((u - .5) * 3.6) * 1.62, .2 + 1.9 * v, 3.55 + math.cos((u - .5) * 3.6) * 1.68)), 16, 5, .12), None, hexc("#5c6f92"))
+for y in (.2, 2.1):
+    b.add(tube([(math.sin((u / 12 - .5) * 3.6) * 1.68, y, 3.55 + math.cos((u / 12 - .5) * 3.6) * 1.74) for u in range(13)], [.07] * 13, 6), None, GOLD, "metal")
+# Shaggy locks along the belly, chest and brow.
+rng = random.Random(12)
+for k in range(46):
+    a = math.tau * k / 46
+    l = rng.uniform(.6, 1.15)
+    b.add(lathe([(.2, 0), (.16, -l * .5), (0, -l)], 5, 1, .7), T(math.cos(a) * 1.42, 1.0 + math.sin(a) * 1.75, rng.uniform(2.7, 3.2)) @ R('Z', math.degrees(a)) @ R('Y', rng.uniform(-10, 6)), mix(STONE, STONE_D, rng.random()), angle=50)
+for k in range(9):
+    b.add(lathe([(.15, 0), (.12, -.3), (0, -.62)], 5, 1, .7), T((k - 4) * .15, -1.35 - .1 * (4 - abs(k - 4)) * .5, 6.15 - abs(k - 4) * .05) @ R('X', -35 + rng.uniform(-9, 9)), STONE_L, angle=50)
+b.shade(dist=1.0, samples=22).object()
+
+# --- Giant tusk: rises from a banded socket at the railing and leans over the bridge towards -Y ---
+b = Builder("tusk_arch")
+blocks(b, 2.6, 1.3, 2.4, .5, seed=71)
+b.add(box(2.9, 2.7, .3, bevel=.09, seg=2), T(0, 0, 1.3), STONE_L)
+b.add(lathe([(1.0, 0), (1.05, .3), (.9, .5), (.86, .7)], 14), T(0, .1, 1.55), GOLD, "metal")
+arc = smooth_path([(0, .1, 1.5), (0, .75, 3.6), (0, .7, 6.2), (0, -.4, 8.6), (0, -2.2, 10.0), (0, -4.0, 10.4)], 24)
+tusk(b, arc, .8, segs=14, mirror=False)
+for k in (4, 8):
+    d = (arc[k + 1] - arc[k]).normalized()
+    b.add(tube([arc[k] - d * .16, arc[k] + d * .16], [.9 - .03 * k] * 2, 14), None, GOLD, "metal")
+b.shade(dist=1.0).object()
 
 # --- Rocks, spires, crystals, drifts, reeds ---
 for i, (rx, ry, rz) in enumerate([(1, .85, .8), (1.1, .8, .6), (.8, .8, 1.1)]):
@@ -187,7 +214,7 @@ for i in range(6):
     b.add(tube([(-2.25 + i * .9, 0, 0), (-2.25 + i * .9, 0, 6.4)], [.09, .09], 6), None, IRON, "metal")
 for z in (1.2, 2.8, 4.4):
     b.add(tube([(-2.7, 0, z), (2.7, 0, z)], [.08, .08], 6), None, IRON, "metal")
-b.add(plate([(0, -.9), (.55, 0), (0, .9), (-.55, 0)], .3, .05), T(0, -1.3, 6.5), WHITE, "team_glow")
+mask(b, T(0, -1.5, 6.9), 1.75, STONE_L, STONE)
 b.shade(dist=1.6).object()
 
 # --- Tower ---
@@ -205,8 +232,10 @@ for i in range(7):
 for k in range(4):
     M = R('Z', k * 90 + 45)
     b.add(plate([(0, 0), (.95, 0), (.75, .5), (.3, 2.4), (0, 3.4)], .34, .06), M @ T(.72, 0, .7), STONE_L)
-    b.add(tube([(1.0, 0, 4.2), (1.5, 0, 4.7), (1.5, 0, 5.5), (1.05, 0, 6.35)], [.26, .22, .16, .03], 6, .8), M, grad(STONE_D, STONE_L, 4.2, 6.3), angle=30)
-    b.add(plate([(-.09, 0), (.09, 0), (.09, 1.9), (0, 2.15), (-.09, 1.9)], .08, .015), R('Z', k * 90) @ T(0, 1.13, 1.3) @ R('X', 6.5), WHITE, "team_glow")
+    tusk(b, smooth_path([(1.0, 0, 4.2), (1.55, 0, 4.75), (1.62, 0, 5.6), (1.2, 0, 6.5), (.8, 0, 6.9)], 10), .25, M, 7, mirror=False, bands=1)
+    mask(b, R('Z', k * 90) @ T(0, -.92, 3.35), .66, STONE_L, STONE)
+    for x in (-.42, .42):
+        b.add(plate([(-.05, 0), (.05, 0), (.05, 1.0), (0, 1.15), (-.05, 1.0)], .08, .015), R('Z', k * 90) @ T(x, -1.16, 1.25) @ R('X', -6.5), WHITE, "team_glow")
 oct_ring(b, 1.0, 3.9, .2, GOLD, "metal"); oct_ring(b, 1.38, 4.08, .36, STONE_L)
 b.add(lathe([(1.0, 0), (.7, .15), (.45, .5), (.3, .52), (0, .4)], 8), T(0, 0, 4.4), IRON, "metal")
 b.shade(dist=.8, samples=24).object()
@@ -239,7 +268,7 @@ b.add(lathe([(2.45, 0), (2.45, .1), (0, .1)], 24), T(0, 0, .74), WHITE, "team_gl
 b.add(lathe([(2.2, 0), (2.2, .3), (1.6, .42), (0, .42)], 12), T(0, 0, .8), STONE_D, angle=30)
 for k in range(5):
     M = R('Z', k * 72 + 18)
-    b.add(tube([(2.75, 0, .7), (3.15, 0, 1.9), (2.95, 0, 3.3), (2.1, 0, 4.5), (1.75, 0, 4.9)], [.42, .4, .33, .2, .04], 7, .75), M, grad(STONE_D, STONE_L, .7, 4.8), angle=30)
+    tusk(b, smooth_path([(2.75, 0, .7), (3.2, 0, 1.9), (3.05, 0, 3.4), (2.25, 0, 4.8), (1.5, 0, 5.5)], 14), .42, M, 9, mirror=False)
     for z, x in ((1.5, 3.12), (2.7, 3.12)):
         b.add(box(.95, .72, .2, bevel=.05), M @ T(x - .02, 0, z), GOLD, "metal")
     b.add(crystal(.2, .9, 6, k), M @ R('Z', 36) @ T(2.3, 0, 1.0) @ R('Y', 14), WHITE, "team_crystal", angle=15)
@@ -274,4 +303,9 @@ b.add(lathe([(.95, 0), (.95, .1), (.7, .2), (.62, .32), (.42, .34), (0, .26)], 1
 for k in range(5):
     b.add(tube([(.72, 0, .1), (.86, 0, .42), (.6, 0, .78)], [.1, .08, .015], 5), R('Z', k * 72), STONE_L)
 b.shade(dist=.4).object()
+b = Builder("relic_crystal")
+b.add(lathe([(0, -.42), (.27, -.02), (.25, .12), (0, .62)], 6), None, WHITE, "crystal", angle=15)
+for k in range(4):
+    b.add(lathe([(0, -.16), (.075, 0), (0, .2)], 5), R('Z', k * 90) @ T(.44, 0, -.08 + .1 * (k % 2)), WHITE, "crystal", angle=15)
+b.object()
 export("env.glb")
