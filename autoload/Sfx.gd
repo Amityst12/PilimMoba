@@ -13,7 +13,6 @@ const CENTER: int = 2
 var _takes: Dictionary = {}
 var _last_take: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
-var _next: int = 0
 var _enabled: bool = true
 var _last_played: Dictionary = {}
 
@@ -70,13 +69,26 @@ func play(sound: String, volume_db: float = 0.0, pitch_variation: float = 0.05, 
 	if takes.size() > 1:  # Any take but the last one.
 		take = (int(_last_take.get(sound, 0)) + randi_range(1, takes.size() - 1)) % takes.size()
 		_last_take[sound] = take
-	var player: AudioStreamPlayer = _pool[_next]
-	_next = (_next + 1) % _pool.size()
+	var player: AudioStreamPlayer = _pick_player()
 	player.stream = takes[take]
 	player.bus = "Sfx%d" % side
 	player.volume_db = volume_db + linear_to_db(maxf(Settings.sfx_volume, 0.0001))
 	player.pitch_scale = 1.0 + randf_range(-pitch_variation, pitch_variation)
 	player.play()
+
+
+## A free player, or the one whose sound is nearly over: a long ultimate is never cut off by footsteps.
+func _pick_player() -> AudioStreamPlayer:
+	var best: AudioStreamPlayer = null
+	var least: float = INF
+	for player: AudioStreamPlayer in _pool:
+		if not player.playing:
+			return player
+		var left: float = player.stream.get_length() - player.get_playback_position()
+		if left < least:
+			least = left
+			best = player
+	return best
 
 
 ## Plays a world sound, quieter the further it is from the camera.
