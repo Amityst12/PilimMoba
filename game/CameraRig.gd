@@ -20,6 +20,8 @@ var minimap_peek_pos: Vector3 = Vector3.ZERO
 var _minimap_linger_timer: float = 0.0
 
 var _trauma: float = 0.0
+var _watching: bool = false
+var _watch_point: Vector3 = Vector3.ZERO
 var _noise_time: float = 0.0
 
 @onready var camera: Camera3D = $Camera3D
@@ -71,6 +73,13 @@ func zoom(steps: float) -> void:
 	target_distance = clampf(target_distance + steps * 2.2, min_distance, max_distance)
 
 
+## Leaves the hero and glides to a point, at normal speed even in slow motion.
+func watch(point: Vector3) -> void:
+	_watching = true
+	_watch_point = Vector3(point.x, 0.0, point.z)
+	target_distance = 23.0
+
+
 func add_trauma(amount: float) -> void:
 	if Settings.screen_shake:
 		_trauma = minf(1.0, _trauma + amount)
@@ -87,7 +96,10 @@ func _process(delta: float) -> void:
 	if Input.is_action_pressed("camera_center"):
 		cancel_minimap_peek()
 
-	if minimap_peeking:
+	if _watching:
+		delta /= maxf(Engine.time_scale, 0.01)
+		focus = focus.lerp(_watch_point, 1.0 - exp(-delta * 5.5))
+	elif minimap_peeking:
 		focus = focus.lerp(minimap_peek_pos, 1.0 - exp(-delta * 24.0))
 	elif _minimap_linger_timer > 0.0:
 		_minimap_linger_timer -= delta

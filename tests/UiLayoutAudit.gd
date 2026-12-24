@@ -80,7 +80,7 @@ func _run() -> void:
 	hud.call("_open_settings")
 
 	hud.call("_on_phase_changed", Game.Phase.ENDED)
-	await _wait(0.3)
+	await _wait(4.4)  # The scores come in after the title.
 	await _capture("09_game_over")
 
 	print("[UI AUDIT] finished with %d overflow issue(s)" % _issues)

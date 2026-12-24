@@ -621,6 +621,15 @@ static func play(kind: String, parent: Node, pos: Vector3, params: Dictionary) -
 			shards(parent, pos + Vector3(0.0, 1.5, 0.0), Color(0.42, 0.47, 0.56), 34, 13.0, 0.42)
 			snow_puff(parent, pos + Vector3(0.0, 0.8, 0.0), 26, 6.0, 2.4)
 			flash_light(parent, pos, Color(1.0, 0.7, 0.3), 12.0, 18.0, 0.9)
+		"collapse":
+			# A base coming apart, made to be watched in slow motion: rubble, crystal and sparks, and nothing that burns white.
+			var reach: float = float(params.get("radius", 5.0))
+			_ring(parent, pos, reach, color)
+			burst(parent, pos + Vector3(0.0, 1.5, 0.0), Color(1.0, 0.55, 0.22), int(16.0 + reach * 5.0), 6.0 + reach, 1.0, 0.16, -9.0)
+			shards(parent, pos + Vector3(0.0, 1.5, 0.0), Color(0.42, 0.47, 0.56), int(10.0 + reach * 4.0), 6.0 + reach, 0.30 + reach * 0.03)
+			shards(parent, pos + Vector3(0.0, 2.6, 0.0), color.lightened(0.25), int(8.0 + reach * 4.0), 7.0 + reach, 0.24 + reach * 0.03)
+			snow_puff(parent, pos + Vector3(0.0, 0.8, 0.0), int(8.0 + reach * 2.0), 3.0 + reach * 0.4, 1.2 + reach * 0.12)
+			flash_light(parent, pos + Vector3(0.0, 2.0, 0.0), color.lerp(Color(1.0, 0.7, 0.3), 0.5), 3.0, 9.0 + reach, 0.5)
 		"death":
 			var big: bool = bool(params.get("champion", false))
 			snow_puff(parent, pos + Vector3(0.0, 0.4, 0.0), 16 if big else 7, 2.2, 0.8 if big else 0.5)

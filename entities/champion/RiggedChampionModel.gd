@@ -132,13 +132,13 @@ func _strike(clip: String, windup: float, lock: float) -> void:
 
 
 ## The champion's own victory dance, until it moves or acts again.
-func dance(seconds: float = INF) -> void:
+func dance(seconds: float = INF, firmly: bool = false) -> void:
 	_reset_swing()
 	if anim == null or not anim.has_animation("dance"):
 		return
 	anim.play("dance", 0.25)
 	_busy_left = seconds
-	_busy_locks_run = 0.0
+	_busy_locks_run = seconds if firmly else 0.0
 
 
 ## Forgets a swing in progress, so its pause on contact cannot leak into the next animation.

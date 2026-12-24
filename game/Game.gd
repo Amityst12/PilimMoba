@@ -10,6 +10,7 @@ signal local_champion_changed(champion: Champion)
 signal phase_changed(phase: int)
 signal announcement(text: String, color: Color, big: bool)
 signal kill_feed(entry: Dictionary)
+signal moment(kind: String, champion: Champion)
 signal command_failed(slot: int, reason: String)
 signal ping_received(sender_name: String, sender_team: int, ping_type: int, world_pos: Vector3)
 
@@ -31,11 +32,16 @@ const LOAD_TIMEOUT: float = 15.0
 const COMMAND_BURST: float = 30.0
 const COMMANDS_PER_SECOND: float = 25.0
 
+## The moments that deserve more than a line of text, and how big each one is.
+const MOMENTS: Dictionary = {"triple": 0.35, "ace": 0.5, "quadra": 0.65, "penta": 1.0}
+const FINALE_SPEED: float = 0.2
+
 static var current: Game
 
 var phase: Phase = Phase.LOADING
 var game_time: float = 0.0
 var winner_team: int = GameConst.TEAM_NONE
+var mvp: Champion  # Best of the match; the server decides when it ends.
 var entities: Dictionary = {}
 var champions: Array[Champion] = []
 var minions: Array[Minion] = []
@@ -53,6 +59,7 @@ var _fountain_timer: float = 0.0
 var _ambient_xp_timer: float = 1.0
 var _first_blood_taken: bool = false
 var _end_elapsed: float = 0.0
+var _speed_before: float = 0.0  # Engine speed to return to while the finale runs in slow motion.
 var _command_budget: Dictionary = {}
 
 @onready var arena: Arena = $Arena
@@ -74,6 +81,8 @@ func _enter_tree() -> void:
 func _exit_tree() -> void:
 	if current == self:
 		current = null
+	if _speed_before > 0.0:
+		Engine.time_scale = _speed_before
 
 
 func _ready() -> void:
@@ -553,7 +562,8 @@ func _on_champion_killed(victim: Champion, killer: Entity) -> void:
 		if killer_champion.owner_peer_id != 0:
 			_send_float_text(killer_champion.owner_peer_id, victim.global_position + Vector3(0.0, 3.0, 0.0),
 					"+%dg" % gold, GameConst.COLOR_GOLD, 48)
-		_announce_streak(killer_champion)
+		if not _announce_streak(killer_champion) and _is_wiped_out(victim.team):
+			_rpc_moment.rpc("ace", killer_champion.net_id)
 	if not assisters.is_empty():
 		var assist_gold: int = int(float(GameConst.ASSIST_GOLD_POOL) / float(assisters.size()))
 		for champion: Champion in assisters:
@@ -586,7 +596,18 @@ func _most_recent_damager(victim: Champion) -> Champion:
 	return best
 
 
-func _announce_streak(champion: Champion) -> void:
+func _is_wiped_out(team: int) -> bool:
+	var fallen: int = 0
+	for champion: Champion in champions:
+		if champion.team == team:
+			if not champion.dead:
+				return false
+			fallen += 1
+	return fallen > 1
+
+
+## Returns true when the kill was one of the big moments.
+func _announce_streak(champion: Champion) -> bool:
 	champion.kill_streak += 1
 	if game_time - champion.last_kill_time <= 10.0:
 		champion.multi_kill_count += 1
@@ -597,16 +618,10 @@ func _announce_streak(champion: Champion) -> void:
 	match champion.multi_kill_count:
 		2:
 			announce("%s: Double Kill!" % champion.player_name, color, true)
-			return
-		3:
-			announce("%s: Triple Kill!" % champion.player_name, color, true)
-			return
-		4:
-			announce("%s: Quadra Kill!" % champion.player_name, color, true)
-			return
-		5:
-			announce("%s: PENTAKILL!" % champion.player_name, color, true)
-			return
+			return false
+		3, 4, 5:
+			_rpc_moment.rpc(["triple", "quadra", "penta"][champion.multi_kill_count - 3], champion.net_id)
+			return true
 	match champion.kill_streak:
 		3:
 			announce("%s is on a killing spree!" % champion.player_name, color, false)
@@ -614,6 +629,7 @@ func _announce_streak(champion: Champion) -> void:
 			announce("%s is unstoppable!" % champion.player_name, color, false)
 		7:
 			announce("%s is legendary!" % champion.player_name, color, true)
+	return false
 
 
 func _on_tower_destroyed(tower: Tower, killer: Entity) -> void:
@@ -635,7 +651,7 @@ func _on_tower_destroyed(tower: Tower, killer: Entity) -> void:
 
 
 func _on_nexus_destroyed(nexus: Nexus) -> void:
-	play_fx("explosion", nexus.global_position, {"color": GameConst.team_color(nexus.team), "radius": 9.0})
+	play_fx("collapse", nexus.global_position, {"color": GameConst.team_color(nexus.team), "radius": 9.0})
 	end_match(GameConst.enemy_team(nexus.team))
 
 
@@ -646,7 +662,21 @@ func end_match(winner: int) -> void:
 	winner_team = winner
 	_end_elapsed = 0.0
 	_spawn_queue.clear()
-	_rpc_match_over.rpc(winner, game_time)
+	var best: Champion = _pick_mvp(winner)
+	_rpc_match_over.rpc(winner, game_time, best.net_id if best else 0)
+
+
+## Who did the most. Winners get a small head start, and the first one in the list wins a tie.
+func _pick_mvp(winner: int) -> Champion:
+	var best: Champion = null
+	var best_score: float = -INF
+	for champion: Champion in champions:
+		var score: float = champion.kills * 3.0 + champion.assists * 1.5 - champion.deaths * 1.2
+		score += 2.0 if champion.team == winner else 0.0
+		if score > best_score:
+			best = champion
+			best_score = score
+	return best
 
 
 ## Frees every networked entity so despawns replicate before the scene changes.
@@ -874,7 +904,7 @@ func _rpc_clock(time: float) -> void:
 func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 	Fx.play(kind, local_fx, pos, params)
 	match kind:
-		"explosion":
+		"explosion", "collapse":
 			shake_camera_at(pos, 0.8)
 			Sfx.play_at("explosion", pos)
 		"blink":
@@ -937,6 +967,23 @@ func _rpc_announce(text: String, color: Color, big: bool) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
+func _rpc_moment(kind: String, champion_id: int) -> void:
+	var champion := get_entity(champion_id) as Champion
+	if champion == null:
+		return
+	moment.emit(kind, champion)
+	var power: float = MOMENTS.get(kind, 0.4)
+	var at: Vector3 = champion.display_position()
+	Fx.pillar(local_fx, at, GameConst.COLOR_GOLD, 5.0 + 9.0 * power, 0.7 + 0.5 * power)
+	Fx.shockwave(local_fx, at, 2.0 + 4.5 * power, GameConst.COLOR_GOLD)
+	Fx.burst(local_fx, at + Vector3(0.0, 1.2, 0.0), GameConst.COLOR_GOLD, int(24.0 + 60.0 * power), 7.0, 1.2, 0.13, -3.0)
+	shake_camera_at(at, 0.35 + 0.4 * power)
+	Sfx.play("announce", 0.0, 0.0)
+	if power > 0.6:
+		Sfx.play("horn", -4.0, 0.0)
+
+
+@rpc("authority", "call_local", "reliable")
 func _rpc_kill_feed(entry: Dictionary) -> void:
 	kill_feed.emit(entry)
 
@@ -950,12 +997,44 @@ func _rpc_structure_destroyed(team: int, _kind: String) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_match_over(winner: int, time: float) -> void:
+func _rpc_match_over(winner: int, time: float, best_id: int) -> void:
 	phase = Phase.ENDED
 	winner_team = winner
+	mvp = get_entity(best_id) as Champion
 	game_time = time
 	phase_changed.emit(phase)
 	Sfx.play("victory" if winner == local_team() else "defeat")
+	_play_finale(winner)
+
+
+## The base falls in slow motion on every screen while the winners dance. Runs on real time, whatever the engine speed.
+func _play_finale(winner: int) -> void:
+	for champion: Champion in champions:
+		champion.finish(champion.team == winner)
+	if Fx.is_headless():
+		return
+	var loser: int = GameConst.enemy_team(winner)
+	var base: Vector3 = Arena.nexus_position(loser)
+	camera_rig.watch(base)
+	_speed_before = Engine.time_scale
+	Engine.time_scale = _speed_before * FINALE_SPEED
+	var tween := create_tween().set_ignore_time_scale()
+	for i: int in range(5):
+		var last: bool = i == 4
+		var spot: Vector3 = base if last else base + Vector3(3.4, 0.0, 0.0).rotated(Vector3.UP, 0.7 + 2.4 * i)
+		tween.tween_interval(0.34)
+		tween.tween_callback(_blast.bind(spot, 12.0 if last else 3.6, GameConst.team_color(loser)))
+	tween.tween_method(func(v: float) -> void: Engine.time_scale = v, Engine.time_scale, _speed_before, 0.6)
+	tween.tween_callback(func() -> void: _speed_before = 0.0)
+
+
+func _blast(at: Vector3, radius: float, tint: Color) -> void:
+	var last: bool = radius > 6.0
+	Fx.play("explosion" if last else "collapse", local_fx, at, {"color": tint, "radius": radius})
+	if last:
+		Fx.pillar(local_fx, at, tint.lightened(0.2), 24.0, 1.0)
+	Sfx.play("explosion", -3.0 if last else -10.0)
+	camera_rig.add_trauma(0.9 if last else 0.45)
 
 
 @rpc("authority", "call_remote", "reliable")

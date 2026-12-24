@@ -78,6 +78,7 @@ var _announcement_band: ShaderMaterial
 var _announcement_tween: Tween
 var _kill_feed_box: VBoxContainer
 var _game_over_modal: EndScreen
+var _moments: MomentBanner
 var _settings_modal: Control
 var _chrome: Array[Control] = []     # Everything that leaves when the match ends.
 
@@ -88,6 +89,7 @@ func _ready() -> void:
 		_game.local_champion_changed.connect(_on_local_champion_changed)
 		_game.announcement.connect(_on_announcement)
 		_game.kill_feed.connect(_on_kill_feed)
+		_game.moment.connect(func(kind: String, champion: Champion) -> void: _moments.play(kind, champion))
 		_game.phase_changed.connect(_on_phase_changed)
 		_game.command_failed.connect(_on_command_failed)
 		_game.ping_received.connect(_on_ping_received)
@@ -223,6 +225,9 @@ func _build_ui() -> void:
 	_build_hotbar(root)
 	_build_minimap(root)
 	_build_messages(root)
+	_moments = MomentBanner.new()
+	root.add_child(_moments)
+	_chrome.append(_moments)
 	_shop_modal = ShopPanel.new()
 	root.add_child(_shop_modal)
 	_build_scoreboard(root)
@@ -864,8 +869,11 @@ func _on_phase_changed(phase: int) -> void:
 	if phase == Game.Phase.ENDED:
 		_shop_modal.visible = false
 		_scoreboard_modal.visible = false
+		$OverheadOverlay.visible = false
+		if _announcement_tween:
+			_announcement_tween.kill()
 		for part: Control in _chrome:
-			create_tween().tween_property(part, "modulate:a", 0.0, 0.6)
+			create_tween().set_ignore_time_scale().tween_property(part, "modulate:a", 0.0, 0.6)
 			part.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_game_over_modal.open(_champion != null and _champion.team == _game.winner_team, _champion, _game)
 

@@ -745,6 +745,15 @@ func _play_attack_animation() -> void:
 			model_node.trigger_attack(attack_range > 3.0, windup_dur)
 
 
+## The match is over: stand still, and dance if it was won.
+func finish(won: bool) -> void:
+	velocity = Vector3.ZERO
+	net_velocity = Vector3.ZERO
+	var model_node := visual.get_node_or_null("Model") as RiggedChampionModel if visual else null
+	if model_node and won and not dead:
+		model_node.dance(INF, true)
+
+
 func play_ability_animation(ability: AbilityData) -> void:
 	var model_node := visual.get_node_or_null("Model") as RiggedChampionModel if visual else null
 	if model_node:

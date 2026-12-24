@@ -137,7 +137,12 @@ func _run() -> void:
 				await _match_open()
 				await _save("again_match")
 				print("AGAIN host: phase %d, champions %d" % [Game.current.phase, Game.current.champions.size()])
+				await _wait(1.0)
+				Game.current.end_match(GameConst.TEAM_RED)
+				await _wait(0.6)
+				NetworkManager.return_to_lobby()
 				await _wait(2.0)
+				print("AGAIN host: speed %.2f after leaving in slow motion" % Engine.time_scale)
 				break
 			"units":
 				var units: Array[Node3D] = []
@@ -184,13 +189,25 @@ func _run() -> void:
 				hud._on_phase_changed(Game.Phase.ENDED)
 				await _wait(0.9)
 				await _save("ui_victory_start")
-				await _wait(2.8)
+				await _wait(3.6)
 				await _save("ui_victory")
 				hud._game_over_modal.visible = false
 			"kits":
 				await _kits(game, rig)
 			"portraits":
 				await _portraits()
+			"moments":
+				hud.visible = true
+				rig.set_process(true)
+				rig.locked = true
+				for kind: String in Game.MOMENTS:
+					game._rpc_moment(kind, game.champions[randi() % game.champions.size()].net_id)
+					for frame: int in range(2):
+						await _wait(0.22 if frame == 0 else 0.7)
+						await _save("moment_%s_%d" % [kind, frame])
+					await _wait(3.0)
+			"finale":
+				await _finale(game, hud, rig)
 			"story":
 				hud.visible = true
 				await _story(game, rig)
@@ -286,6 +303,15 @@ func _observe() -> void:
 		await _save("client_locked")
 		await _match_open()
 		await _save("client_first")
+		while Game.current != null and Game.current.phase != Game.Phase.ENDED:
+			await _wait(0.1)
+		if Game.current != null:
+			await _wait(0.9)
+			var slow: float = Engine.time_scale
+			await _save("client_finale")
+			await _wait(4.4)
+			await _save("client_mvp")
+			print("FINALE client: speed %.2f then %.2f, mvp %s" % [slow, Engine.time_scale, Game.current.mvp.player_name if Game.current and Game.current.mvp else "nobody"])
 		while Game.current != null:
 			await _wait(0.1)
 		await _wait(1.2)
@@ -293,6 +319,10 @@ func _observe() -> void:
 		await _match_open()
 		await _save("client_second")
 		print("AGAIN client: phase %d, hero %s" % [Game.current.phase, Game.current.local_champion != null])
+		while Game.current != null:
+			await _wait(0.1)
+		await _wait(0.5)
+		print("AGAIN client: speed %.2f after leaving in slow motion" % Engine.time_scale)
 		get_tree().quit()
 		return
 	var left: float = 40.0
@@ -656,3 +686,29 @@ func _setup_combat(game: Game) -> void:
 			var pos := Vector3(side * (2.0 if i < 3 else 5.5), 0.0, -2.5 + 2.5 * float(i % 3))
 			minion.global_position = pos
 			minion.net_position = pos
+
+
+## The real end of a match: the red base falls while the blue team stands around it.
+func _finale(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
+	hud.visible = true
+	rig.set_process(true)
+	var place: int = 0
+	for champion: Champion in game.champions:
+		champion.kills = 2 + (champion.net_id * 7) % 9
+		champion.deaths = 1 + (champion.net_id * 5) % 6
+		champion.assists = (champion.net_id * 3) % 11
+		if champion.team == GameConst.TEAM_BLUE:
+			champion.global_position = Arena.nexus_position(GameConst.TEAM_RED) + Vector3(-4.8, 0.0, -4.0 + 2.1 * place)
+			champion.net_position = champion.global_position
+			place += 1
+	await _wait(1.0)
+	for structure: Entity in game.structures:
+		if structure is Nexus and structure.team == GameConst.TEAM_RED:
+			structure.die(null)
+	var speeds: Array[float] = []
+	for shot: int in range(8):
+		await _wait([0.25, 0.5, 0.55, 0.6, 0.6, 0.9, 1.4, 1.4][shot])
+		speeds.append(snappedf(Engine.time_scale, 0.01))
+		await _save("finale_%d" % shot)
+	print("FINALE speeds ", speeds, " mvp ", game.mvp.player_name if game.mvp else "nobody")
+	await _measure("finale", 1.5)

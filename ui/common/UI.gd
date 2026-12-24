@@ -119,6 +119,21 @@ static func champion_portrait(champion_id: String) -> Texture2D:
 	return data.portrait if data else null
 
 
+## Round spot with soft edges, for shadows and sparks.
+static func soft_dot() -> GradientTexture2D:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+	ramp.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.75), Color(1, 1, 1, 0)])
+	var dot := GradientTexture2D.new()
+	dot.gradient = ramp
+	dot.width = 32
+	dot.height = 32
+	dot.fill = GradientTexture2D.FILL_RADIAL
+	dot.fill_from = Vector2(0.5, 0.5)
+	dot.fill_to = Vector2(0.5, 0.0)
+	return dot
+
+
 ## Opens a screen out of black. The cover never catches the mouse.
 static func fade_in(screen: Node, seconds: float = 0.6) -> void:
 	var layer := CanvasLayer.new()

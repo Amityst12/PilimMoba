@@ -166,24 +166,10 @@ func _build_snowfall() -> void:
 		look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		look.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 		look.albedo_color = Color(0.92, 0.97, 1.0, spec[4])
-		look.albedo_texture = _soft_dot()
+		look.albedo_texture = UI.soft_dot()
 		flake.material = look
 		snow.draw_pass_1 = flake
 		add_child(snow)
-
-
-static func _soft_dot() -> GradientTexture2D:
-	var ramp := Gradient.new()
-	ramp.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
-	ramp.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.75), Color(1, 1, 1, 0)])
-	var dot := GradientTexture2D.new()
-	dot.gradient = ramp
-	dot.width = 32
-	dot.height = 32
-	dot.fill = GradientTexture2D.FILL_RADIAL
-	dot.fill_from = Vector2(0.5, 0.5)
-	dot.fill_to = Vector2(0.5, 0.0)
-	return dot
 
 
 # --- Champions --------------------------------------------------------------------------------
@@ -206,7 +192,7 @@ func _spawn(id: StringName, at: Vector3, turn: float) -> RiggedChampionModel:
 	shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	shade.albedo_color = Color(0.02, 0.06, 0.20, 0.72)
-	shade.albedo_texture = _soft_dot()
+	shade.albedo_texture = UI.soft_dot()
 	press.material_override = shade
 	holder.add_child(press)
 	_models[id] = model
