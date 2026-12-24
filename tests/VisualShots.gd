@@ -587,14 +587,15 @@ func _aim(game: Game, rig: CameraRig) -> void:
 	var shown: Dictionary = {}
 	for id: StringName in ChampionDB.IDS:
 		for ability: AbilityData in ChampionDB.get_champion(id).abilities:
-			if shown.has(ability.targeting) or ability.targeting == AbilityData.Targeting.NONE:
+			var shape: String = "cone" if ability is ConeAbility else str(ability.targeting)
+			if shown.has(shape) or ability.targeting == AbilityData.Targeting.NONE:
 				continue
-			shown[ability.targeting] = true
+			shown[shape] = true
 			input._update_indicators(hero)
 			input._aim_time = 1.0
 			input._show_aim(hero, ability, hero.global_position + Vector3(6.0, 0.0, 1.5))
 			await _wait(0.35)
-			await _save("aim_%d" % ability.targeting)
+			await _save("aim_" + shape)
 	for other: Champion in game.champions:
 		if other.team != hero.team:
 			other.brain = null
