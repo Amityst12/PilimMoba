@@ -1,15 +1,23 @@
 class_name CameraRig
 extends Node3D
 ## MOBA camera: locked follow (default) or free edge-panning, zoom, and trauma-based shake.
+## It looks like the camera of an ARAM bridge: steep, through a long lens, and turned so that the lane crosses the screen
+## from the blue corner at the bottom left to the red corner at the top right, with the abyss on both sides.
 
-@export var pitch_degrees: float = 57.0
-@export var min_distance: float = 17.0
-@export var max_distance: float = 36.0
+## The hero stands a little off the middle, so that more of the way towards the enemy is seen. Red walks down the screen,
+## where the view is shorter and the hotbar is in the way, so it gets more.
+const LEAD_BLUE: float = 1.2
+const LEAD_RED: float = 4.0
+
+@export var pitch_degrees: float = 56.0
+@export var yaw_degrees: float = 45.0
+@export var min_distance: float = 18.0
+@export var max_distance: float = 38.0
 @export var edge_pan_speed: float = 34.0
 @export var edge_margin: float = 12.0
 
-var distance: float = 27.0
-var target_distance: float = 27.0
+var distance: float = 28.0
+var target_distance: float = 28.0
 var focus: Vector3 = Vector3.ZERO
 var locked: bool = true
 var follow_target: Node3D
@@ -77,7 +85,7 @@ func zoom(steps: float) -> void:
 func watch(point: Vector3) -> void:
 	_watching = true
 	_watch_point = Vector3(point.x, 0.0, point.z)
-	target_distance = 23.0
+	target_distance = 27.0
 
 
 func add_trauma(amount: float) -> void:
@@ -109,7 +117,7 @@ func _process(delta: float) -> void:
 				and (locked or Input.is_action_pressed("camera_center"))
 		if following:
 			var shown: Vector3 = (follow_target as Entity).display_position() if follow_target is Entity else follow_target.global_position
-			var target := Vector3(shown.x, 0.0, shown.z)
+			var target: Vector3 = Vector3(shown.x, 0.0, shown.z) + _lead()
 			focus = focus.lerp(target, 1.0 - exp(-delta * 12.0))
 		else:
 			var pan := Vector2.ZERO
@@ -127,7 +135,7 @@ func _process(delta: float) -> void:
 						pan.y += 1.0
 			pan += Input.get_vector("cam_left", "cam_right", "cam_up", "cam_down")
 			if pan != Vector2.ZERO:
-				focus += Vector3(pan.x, 0.0, pan.y).normalized() * edge_pan_speed * delta * (distance / 27.0)
+				focus += (screen_right() * pan.x - screen_up() * pan.y).normalized() * edge_pan_speed * delta * (distance / 28.0)
 	focus.x = clampf(focus.x, -Arena.HALF_X, Arena.HALF_X)
 	focus.z = clampf(focus.z, -Arena.HALF_Z + 4.0, Arena.HALF_Z + 2.0)
 	distance = lerpf(distance, target_distance, 1.0 - exp(-delta * 10.0))
@@ -145,9 +153,25 @@ func _apply(shake: Vector3) -> void:
 	if camera == null:
 		return
 	var pitch: float = deg_to_rad(pitch_degrees)
-	var offset := Vector3(0.0, sin(pitch), cos(pitch)) * distance
+	var offset: Vector3 = (Vector3.UP * sin(pitch) - screen_up() * cos(pitch)) * distance
 	camera.global_position = focus + offset + shake
 	camera.look_at(focus + shake, Vector3.UP)
+
+
+func _lead() -> Vector3:
+	var hero := follow_target as Entity
+	if hero == null:
+		return Vector3.ZERO
+	return Vector3.RIGHT * LEAD_BLUE if hero.team == GameConst.TEAM_BLUE else Vector3.LEFT * LEAD_RED
+
+
+## The ground directions that point to the right and to the top of the screen.
+func screen_right() -> Vector3:
+	return Vector3(cos(deg_to_rad(yaw_degrees)), 0.0, sin(deg_to_rad(yaw_degrees)))
+
+
+func screen_up() -> Vector3:
+	return Vector3(sin(deg_to_rad(yaw_degrees)), 0.0, -cos(deg_to_rad(yaw_degrees)))
 
 
 ## Projects a screen position onto the ground plane (y = 0).

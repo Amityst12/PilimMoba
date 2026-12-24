@@ -69,7 +69,8 @@ func _move_body(delta: float, speed: float) -> void:
 	var facing: float = (get_parent() as Node3D).global_rotation.y
 	# A dance is for the audience: turn to the camera.
 	var dancing: bool = _busy_left > 0.0 and anim.current_animation == "dance"
-	var turn: float = wrapf((PI if dancing else facing) - _yaw, -PI, PI)
+	var audience: float = PI - (deg_to_rad(Game.current.camera_rig.yaw_degrees) if Game.current and Game.current.camera_rig else 0.0)
+	var turn: float = wrapf((audience if dancing else facing) - _yaw, -PI, PI)
 	_yaw = wrapf(_yaw + turn * (1.0 - exp(-step * 14.0)), -PI, PI)
 	rotation.y = wrapf(_yaw - facing, -PI, PI)
 	var push: float = clampf(speed - _speed, -6.0, 6.0)

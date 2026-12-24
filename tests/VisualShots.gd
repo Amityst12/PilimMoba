@@ -72,7 +72,7 @@ func _run() -> void:
 	if NetworkManager.launch_options.has("hero"):
 		NetworkManager.request_champion(String(NetworkManager.launch_options["hero"]))
 	await _wait(float(NetworkManager.launch_options.get("lobby-time", 0.3)))
-	if "kits" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list:
+	if "kits" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list or "angles" in shot_list or "sides" in shot_list:
 		await _fill_lobby()
 	if "film" in shot_list:
 		await _film_lobby()
@@ -240,6 +240,11 @@ func _run() -> void:
 				await _siege(game, rig)
 			"charge":
 				await _charge(game, rig)
+			"angles":
+				await _angles(game, rig)
+			"sides":
+				hud.visible = true
+				await _sides(game, rig)
 			"story":
 				hud.visible = true
 				await _story(game, rig)
@@ -1058,6 +1063,56 @@ func _siege(game: Game, rig: CameraRig) -> void:
 
 ## Two waves with war elephants meet and all heroes join in. Recorded with --write-movie.
 func _charge(game: Game, rig: CameraRig) -> void:
+	_stage_charge(game)
+	await _look(rig, Vector3(0.0, 0.0, 0.5), 15.5)
+	print("CHARGE from %.2f" % (float(Engine.get_process_frames()) / 60.0))
+	await _wait(13.0)
+	print("CHARGE to %.2f" % (float(Engine.get_process_frames()) / 60.0))
+
+
+## One frozen moment of the same fight through several cameras: --cameras=yaw/pitch/fov/distance,...
+func _angles(game: Game, rig: CameraRig) -> void:
+	_stage_charge(game)
+	await _look(rig, Vector3.ZERO, 27.0)
+	await _wait(float(NetworkManager.launch_options.get("after", 4.6)))
+	Engine.time_scale = 0.0
+	var number: int = 0
+	for setting: String in String(NetworkManager.launch_options.get("cameras", "0/57/48/27")).split(","):
+		var part: PackedFloat64Array = setting.split_floats("/")
+		rig.yaw_degrees = part[0]
+		rig.pitch_degrees = part[1]
+		rig.camera.fov = part[2]
+		for spot: float in [0.0, -24.0, -52.0, 52.0]:
+			await _look(rig, Vector3(spot, 0.0, 0.0), part[3])
+			await _save("angle_%d_%d" % [number, [0.0, -24.0, -52.0, 52.0].find(spot)])
+		number += 1
+	Engine.time_scale = 1.0
+
+
+## What a player of each side really sees: the camera follows the hero, with the hotbar and the map.
+func _sides(game: Game, rig: CameraRig) -> void:
+	_stage_charge(game)
+	rig.set_process(true)
+	rig.locked = true
+	await _wait(4.0)
+	await _save("side_mid")
+	for champion: Champion in game.champions:
+		if champion.team == GameConst.TEAM_RED:
+			rig.follow_target = champion
+			break
+	await _wait(1.6)
+	await _save("side_red")
+	rig.follow_target = game.local_champion
+	var number: int = 0
+	for spot: Vector3 in [Vector3(-58.0, 0.0, 0.0), Vector3(-63.8, 0.0, 5.0), Vector3(-63.8, 0.0, -14.0), Vector3(-10.0, 0.0, 11.0),
+			Vector3(62.0, 0.0, 14.5), Vector3(44.0, 0.0, 3.0)]:
+		game.local_champion.blink_to(spot)
+		await _wait(1.6)
+		await _save("side_%d" % number)
+		number += 1
+
+
+func _stage_charge(game: Game) -> void:
 	game._spawn_queue.clear()
 	game._next_wave_time = 1e9
 	game._wave_number = 6
@@ -1074,7 +1129,3 @@ func _charge(game: Game, rig: CameraRig) -> void:
 			var minion: Minion = game.spawn_minion(int(entry[0]), team, float(entry[1]))
 			minion.global_position = Vector3(side * float(entry[2]), 0.0, float(entry[1]))
 			minion._waypoint_index = minion.lane_waypoints.size() - 1
-	await _look(rig, Vector3(0.0, 0.0, 0.5), 15.5)
-	print("CHARGE from %.2f" % (float(Engine.get_process_frames()) / 60.0))
-	await _wait(13.0)
-	print("CHARGE to %.2f" % (float(Engine.get_process_frames()) / 60.0))

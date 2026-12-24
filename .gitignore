@@ -28,3 +28,4 @@ voices/*
 
 # The finished game, made by tools/build_game.py
 build/
+.gstack/

@@ -17,7 +17,7 @@ script = ExtResource("3_camerarig")
 [node name="Camera3D" type="Camera3D" parent="CameraRig"]
 transform = Transform3D(1, 0, 0, 0, 0.544639, 0.838671, 0, -0.838671, 0.544639, 0, 22, 14)
 current = true
-fov = 48.0
+fov = 40.0
 
 [node name="PlayerController" type="Node" parent="."]
 script = ExtResource("4_playercontroller")

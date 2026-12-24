@@ -5,9 +5,9 @@ extends CanvasLayer
 
 const HealthRelic = preload("res://entities/relic/HealthRelic.gd")
 const BANNER: Shader = preload("res://assets/shaders/ui_banner.gdshader")
-## The lane is long and narrow, so the map shows only MAP_Z to each side of it.
-const MINIMAP := Vector2(252.0, 84.0)
-const MAP_Z: float = Arena.BASE_HALF_Z + 6.5
+## The map is turned like the camera, so that every direction is the same on the map and on the screen.
+const MINIMAP := Vector2(196.0, 196.0)
+const MAP_Z: float = Arena.BASE_HALF_Z + 1.5
 const KEYS: Array[String] = ["Q", "W", "E", "R"]
 const STATS: Array = [
 	["ad", "Attack Damage", Color(1.0, 0.62, 0.45)], ["ap", "Ability Power", Color(0.66, 0.72, 1.0)],
@@ -525,9 +525,26 @@ func _build_minimap(parent: Control) -> void:
 	frame.add_child(_minimap_view)
 
 
-func _to_map(pos: Vector3) -> Vector2:
-	return Vector2(clampf((pos.x + Arena.HALF_X) / (Arena.HALF_X * 2.0), 0.0, 1.0),
-			clampf((pos.z + MAP_Z) / (MAP_Z * 2.0), 0.0, 1.0)) * _minimap_view.size
+## Pixels per metre, so that the turned lane fits from corner to corner.
+func _map_scale() -> float:
+	var right: Vector3 = _game.camera_rig.screen_right().abs()
+	var up: Vector3 = _game.camera_rig.screen_up().abs()
+	return minf(_minimap_view.size.x / (2.0 * (Arena.HALF_X * right.x + MAP_Z * right.z)),
+			_minimap_view.size.y / (2.0 * (Arena.HALF_X * up.x + MAP_Z * up.z)))
+
+
+func _to_map(pos: Vector3, inside: bool = true) -> Vector2:
+	var rig: CameraRig = _game.camera_rig
+	var at: Vector2 = Vector2(pos.dot(rig.screen_right()), -pos.dot(rig.screen_up())) * _map_scale() + _minimap_view.size * 0.5
+	return at.clamp(Vector2.ZERO, _minimap_view.size) if inside else at
+
+
+## A rectangle on the ground (x, z), as it lies on the turned map.
+func _patch(ground: Rect2) -> PackedVector2Array:
+	var corners := PackedVector2Array()
+	for corner: Vector2 in [ground.position, Vector2(ground.end.x, ground.position.y), ground.end, Vector2(ground.position.x, ground.end.y)]:
+		corners.append(_to_map(Vector3(corner.x, 0.0, corner.y), false))
+	return corners
 
 
 func _draw_minimap() -> void:
@@ -535,25 +552,23 @@ func _draw_minimap() -> void:
 		return
 	var view: Control = _minimap_view
 	var span: Vector2 = view.size
-	view.draw_rect(Rect2(Vector2.ZERO, span), Color(0.012, 0.020, 0.045))
+	# The abyss: a glow in the corner of each team.
+	view.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(span.x, 0.0), span, Vector2(0.0, span.y)]),
+			PackedColorArray([Color(0.016, 0.034, 0.066), Color(0.115, 0.030, 0.058), Color(0.016, 0.034, 0.066), Color(0.020, 0.075, 0.165)]))
 	for walk: Rect2 in Arena.walkable_rects():
-		var a: Vector2 = _to_map(Vector3(walk.position.x, 0.0, walk.position.y))
-		var b: Vector2 = _to_map(Vector3(walk.end.x, 0.0, walk.end.y))
-		view.draw_rect(Rect2(a, b - a).grow(1.5), Color(0.52, 0.66, 0.82))
+		view.draw_colored_polygon(_patch(walk.grow(0.9)), Color(0.52, 0.66, 0.82))
 	for walk: Rect2 in Arena.walkable_rects():
-		var a: Vector2 = _to_map(Vector3(walk.position.x, 0.0, walk.position.y))
-		var b: Vector2 = _to_map(Vector3(walk.end.x, 0.0, walk.end.y))
-		view.draw_rect(Rect2(a, b - a), Color(0.135, 0.195, 0.300))
+		view.draw_colored_polygon(_patch(walk), Color(0.135, 0.195, 0.300))
 	# The lane, tinted towards the side that owns it.
-	var middle: float = span.y * 0.5
 	for i: int in range(24):
 		var t: float = (float(i) + 0.5) / 24.0
 		var tint: Color = GameConst.team_color(GameConst.TEAM_BLUE).lerp(GameConst.team_color(GameConst.TEAM_RED), t)
-		view.draw_rect(Rect2(span.x * (0.10 + 0.80 * float(i) / 24.0), middle - 1.0, span.x * 0.026, 2.0), Color(tint, 0.35))
+		var from: float = lerpf(-0.8, 0.8, float(i) / 24.0) * Arena.HALF_X
+		view.draw_line(_to_map(Vector3(from, 0.0, 0.0)), _to_map(Vector3(from + 3.2, 0.0, 0.0)), Color(tint, 0.35), 2.0, true)
 	for brush: Dictionary in _game.arena.brushes:
 		var at: Vector2 = brush["center"]
-		var half := Vector2(brush["size"]) * span / Vector2(Arena.HALF_X * 2.0, MAP_Z * 2.0)
-		view.draw_rect(Rect2(_to_map(Vector3(at.x, 0.0, at.y)) - half * 0.5, half), Color(0.20, 0.55, 0.42, 0.75))
+		var size := Vector2(brush["size"])
+		view.draw_colored_polygon(_patch(Rect2(at - size * 0.5, size)), Color(0.20, 0.55, 0.42, 0.75))
 	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
 		view.draw_circle(_to_map(Arena.fountain_position(team)), 6.0, Color(GameConst.team_color(team), 0.35), true, -1.0, true)
 	for relic: HealthRelic in _game.relics:
@@ -581,7 +596,7 @@ func _draw_minimap() -> void:
 		# Actual ground footprint of the camera view (a trapezoid for a tilted camera).
 		var outline := PackedVector2Array()
 		for corner: Vector3 in _game.camera_rig.visible_ground_quad():
-			outline.append(_to_map(corner))
+			outline.append(_to_map(corner, false))
 		if outline.size() == 4:
 			outline.append(outline[0])
 			view.draw_polyline(outline, Color(1.0, 0.95, 0.80, 0.85), 1.2, true)
@@ -613,10 +628,10 @@ func _draw_face(champion: Champion, at: Vector2, radius: float) -> void:
 
 
 func _minimap_to_world(mouse_pos: Vector2) -> Vector3:
-	var map_size: Vector2 = _minimap_view.size
-	var nx: float = clampf(mouse_pos.x / maxf(map_size.x, 1.0), 0.0, 1.0)
-	var nz: float = clampf(mouse_pos.y / maxf(map_size.y, 1.0), 0.0, 1.0)
-	return Vector3(nx * Arena.HALF_X * 2.0 - Arena.HALF_X, 0.0, nz * MAP_Z * 2.0 - MAP_Z)
+	var rig: CameraRig = _game.camera_rig
+	var at: Vector2 = (mouse_pos - _minimap_view.size * 0.5) / _map_scale()
+	var ground: Vector3 = rig.screen_right() * at.x - rig.screen_up() * at.y
+	return Vector3(clampf(ground.x, -Arena.HALF_X, Arena.HALF_X), 0.0, clampf(ground.z, -MAP_Z, MAP_Z))
 
 
 func _on_minimap_input(event: InputEvent) -> void:

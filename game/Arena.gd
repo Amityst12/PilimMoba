@@ -326,7 +326,7 @@ func _torch(pos: Vector3, reach: float, energy: float) -> void:
 func _build_decorations() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 424242
-	# Railings, torch posts and bridge flanks, one bay at a time. The camera looks from +z, so that side stays low.
+	# Railings, torch posts and bridge flanks, one bay at a time. The camera looks from +z and -x, so those sides stay low.
 	var rail: float = LANE_HALF_WIDTH + 1.0
 	for bay: int in range(8):
 		var x0: float = -52.0 + BAY * float(bay)
@@ -357,10 +357,16 @@ func _build_decorations() -> void:
 		for x: float in [53.4, 58.8, 64.2]:
 			_place("wall_high", Vector3(side * x, 0.0, -wall))
 			_place("rail_low", Vector3(side * x, 0.0, wall - 0.4), 0.0, Vector3(0.97, 1.0, 1.0))
-		_place("gate_blue" if side < 0.0 else "gate_red", Vector3(side * 66.4, 0.0, 0.0), -90.0 * side)
-		for z: float in [-14.0, -8.6, 8.6]:
-			_place("wall_high", Vector3(side * 66.2, 0.0, z), -90.0 * side)
-		_place("rail_low", Vector3(side * 66.2, 0.0, 14.0), 90.0)
+		if side < 0.0:
+			# The camera stands behind this wall: a railing, and a gatehouse that rises out of the abyss behind it.
+			for i: int in range(6):
+				_place("rail_low", Vector3(-66.2, 0.0, -14.0 + 5.6 * float(i)), 90.0)
+			_place("gate_blue", Vector3(-71.6, -6.2, 0.0), 90.0)
+		else:
+			_place("gate_red", Vector3(66.4, 0.0, 0.0), -90.0)
+			for z: float in [-14.0, -8.6, 8.6]:
+				_place("wall_high", Vector3(66.2, 0.0, z), -90.0)
+			_place("rail_low", Vector3(66.2, 0.0, 14.0), 90.0)
 		for z: float in [-BASE_HALF_Z - 3.1, BASE_HALF_Z + 3.1]:
 			_place("bridge_bay", Vector3(side * 58.0, 0.0, z), 0.0 if z < 0.0 else 180.0, Vector3(1.25, 1.0, 1.0))
 		_place("post_high", Vector3(side * 51.6, 0.0, -rail - 0.7), 0.0, Vector3.ONE * 1.35)
