@@ -978,9 +978,8 @@ func _rpc_moment(kind: String, champion_id: int) -> void:
 	Fx.shockwave(local_fx, at, 2.0 + 4.5 * power, GameConst.COLOR_GOLD)
 	Fx.burst(local_fx, at + Vector3(0.0, 1.2, 0.0), GameConst.COLOR_GOLD, int(24.0 + 60.0 * power), 7.0, 1.2, 0.13, -3.0)
 	shake_camera_at(at, 0.35 + 0.4 * power)
-	Sfx.play("announce", 0.0, 0.0)
-	if power > 0.6:
-		Sfx.play("horn", -4.0, 0.0)
+	Music.duck(1.2 + 1.6 * power)
+	Sfx.play("triumph", -5.0 + 5.0 * power, 0.0)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -1003,7 +1002,8 @@ func _rpc_match_over(winner: int, time: float, best_id: int) -> void:
 	mvp = get_entity(best_id) as Champion
 	game_time = time
 	phase_changed.emit(phase)
-	Sfx.play("victory" if winner == local_team() else "defeat")
+	if Settings.music_volume < 0.02:  # Otherwise the music says it.
+		Sfx.play("victory" if winner == local_team() else "defeat")
 	_play_finale(winner)
 
 

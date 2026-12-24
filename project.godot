@@ -22,6 +22,7 @@ config/icon="res://icon.svg"
 Settings="*res://autoload/Settings.gd"
 Sfx="*res://autoload/Sfx.gd"
 NetworkManager="*res://autoload/NetworkManager.gd"
+Music="*res://autoload/Music.gd"
 
 [debug]
 

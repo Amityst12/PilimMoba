@@ -8,6 +8,7 @@ const DEFAULT_SHOTS: String = "lineup,mid,base,tower,edge,combat"
 
 var _dir: String = ""
 var _results: PackedStringArray = []
+var _tape: AudioEffectRecord
 
 
 func _ready() -> void:
@@ -22,6 +23,15 @@ func _wait(seconds: float) -> void:
 
 func _run() -> void:
 	var shot_list: PackedStringArray = String(NetworkManager.launch_options.get("shot-list", DEFAULT_SHOTS)).split(",")
+	# Tests stay quiet. For a recording start the engine with `--audio-driver Dummy`: the recorder only hears the last pair
+	# of speakers, so with a surround device it would hear nothing.
+	AudioServer.set_bus_mute(0, not NetworkManager.launch_options.has("tape"))
+	if NetworkManager.launch_options.has("tape"):
+		AudioServer.set_bus_volume_db(0, -80.0)
+		_tape = AudioEffectRecord.new()
+		AudioServer.add_bus_effect(0, _tape)
+		_tape.set_recording_active(true)
+		_watch_music()
 	await _wait(0.4)
 	if NetworkManager.launch_options.has("lod"):
 		get_tree().root.mesh_lod_threshold = float(NetworkManager.launch_options["lod"])
@@ -208,6 +218,8 @@ func _run() -> void:
 					await _wait(3.0)
 			"finale":
 				await _finale(game, hud, rig)
+			"music":
+				await _music(game, hud, rig)
 			"story":
 				hud.visible = true
 				await _story(game, rig)
@@ -273,6 +285,9 @@ func _run() -> void:
 				await _save("combat_a")
 				await _measure("combat")
 				await _save("combat_b")
+	if _tape:
+		_tape.set_recording_active(false)
+		_tape.get_recording().save_to_wav("%s/sound.wav" % _dir)
 	print("VISUAL_SHOTS gpu=%s renderer=%s size=%s" % [RenderingServer.get_video_adapter_name(),
 			RenderingServer.get_current_rendering_method(), get_viewport().get_visible_rect().size])
 	for line: String in _results:
@@ -712,3 +727,39 @@ func _finale(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 		await _save("finale_%d" % shot)
 	print("FINALE speeds ", speeds, " mvp ", game.mvp.player_name if game.mvp else "nobody")
 	await _measure("finale", 1.5)
+
+
+## Notes what the music does and when, to compare with the tape.
+func _watch_music() -> void:
+	var start: int = Time.get_ticks_msec()
+	var last: String = "-"
+	var bus: int = AudioServer.get_bus_index("Music")
+	print("MUSIC driver %s, speaker mode %d, %d pairs" % [AudioServer.get_driver_name(), AudioServer.get_speaker_mode(), AudioServer.get_bus_channels(0)])
+	while is_inside_tree():
+		var now: String = Music.playing if Music.playing != "battle" else "battle fight %.1f peril %.1f" % [Music.heat[1], Music.heat[2]]
+		now += " muffled" if Music._muffled > 0.5 else ""
+		if now != last:
+			print("MUSIC %5.1f s  %s  (level %.0f dB)" % [float(Time.get_ticks_msec() - start) / 1000.0, now, AudioServer.get_bus_peak_volume_left_db(bus, 0)])
+			last = now
+		await get_tree().create_timer(0.5, true, false, true).timeout
+
+
+## Walks through everything the music reacts to.
+func _music(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
+	hud.visible = true
+	rig.set_process(true)
+	var hero: Champion = game.local_champion
+	await _wait(4.0)
+	for other: Champion in game.champions:
+		if other.team != hero.team:
+			hero.global_position = other.global_position + Vector3(-6.0, 0.0, 0.0)
+			hero.net_position = hero.global_position
+	await _wait(5.0)
+	for structure: Entity in game.structures:
+		if structure is Nexus and structure.team == hero.team:
+			structure.health = structure.max_health * 0.5
+	await _wait(5.0)
+	hero.die(null)
+	await _wait(3.0)
+	game._rpc_moment("penta", hero.net_id)
+	await _wait(5.0)

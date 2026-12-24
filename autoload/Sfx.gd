@@ -26,8 +26,10 @@ func _ready() -> void:
 func _get_stream(sound: String) -> AudioStream:
 	if _streams.has(sound):
 		return _streams[sound]
-	var path: String = AUDIO_DIR + sound + ".wav"
-	var stream: AudioStream = load(path) as AudioStream if ResourceLoader.exists(path) else null
+	var stream: AudioStream = null
+	for ending: String in [".wav", ".ogg"]:
+		if stream == null and ResourceLoader.exists(AUDIO_DIR + sound + ending):
+			stream = load(AUDIO_DIR + sound + ending) as AudioStream
 	_streams[sound] = stream
 	return stream
 

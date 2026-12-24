@@ -37,6 +37,7 @@ var port: int = GameConst.DEFAULT_PORT
 var last_champion: String = "erez"
 var master_volume: float = 0.8
 var sfx_volume: float = 0.9
+var music_volume: float = 0.5
 var resolution_idx: int = 0
 var window_mode_idx: int = 0
 var fullscreen: bool:
@@ -75,6 +76,7 @@ func load_settings() -> void:
 		last_champion = String(ChampionDB.default_id())
 	master_volume = config.get_value("audio", "master", master_volume)
 	sfx_volume = config.get_value("audio", "sfx", sfx_volume)
+	music_volume = config.get_value("audio", "music", music_volume)
 	resolution_idx = config.get_value("video", "resolution_idx", resolution_idx)
 	window_mode_idx = config.get_value("video", "window_mode_idx", 1 if config.get_value("video", "fullscreen", false) else 0)
 	vsync = config.get_value("video", "vsync", vsync)
@@ -92,6 +94,7 @@ func save_settings() -> void:
 	config.set_value("network", "port", port)
 	config.set_value("audio", "master", master_volume)
 	config.set_value("audio", "sfx", sfx_volume)
+	config.set_value("audio", "music", music_volume)
 	config.set_value("video", "resolution_idx", resolution_idx)
 	config.set_value("video", "window_mode_idx", window_mode_idx)
 	config.set_value("video", "fullscreen", window_mode_idx == 1)

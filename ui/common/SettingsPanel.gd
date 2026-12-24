@@ -49,6 +49,8 @@ func _ready() -> void:
 	box.add_child(_slider_row("Master Volume", Settings.master_volume, func(v: float) -> void:
 		Settings.master_volume = v
 		Settings.apply()))
+	box.add_child(_slider_row("Music Volume", Settings.music_volume, func(v: float) -> void:
+		Settings.music_volume = v))
 	box.add_child(_slider_row("Effects Volume", Settings.sfx_volume, func(v: float) -> void:
 		Settings.sfx_volume = v))
 

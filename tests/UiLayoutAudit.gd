@@ -15,6 +15,7 @@ func _ready() -> void:
 
 func _run() -> void:
 	print("[UI AUDIT] window=%s viewport=%s" % [DisplayServer.window_get_size(), get_viewport().get_visible_rect().size])
+	AudioServer.set_bus_mute(0, true)
 	await _wait(1.0)
 	await _wait(2.0)  # The menu slides in first.
 	await _capture("01_main_menu")
