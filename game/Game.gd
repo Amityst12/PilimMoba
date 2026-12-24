@@ -897,7 +897,7 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 				Sfx.play("levelup")
 		"death":
 			Sfx.play_at("death", pos, -6.0)
-		"hit", "impact":
+		"hit", "impact", "slash":
 			Sfx.play_at("hit", pos, -4.0)
 
 

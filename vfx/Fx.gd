@@ -340,6 +340,42 @@ static func ping_marker(parent: Node, pos: Vector3, type: int, color: Color) -> 
 	flash_light(parent, pos, color, 4.0, 6.0, 0.4)
 
 
+## Melee slash crescent arc effect.
+static func melee_slash(parent: Node, pos: Vector3, dir: Vector3, color: Color) -> void:
+	if parent == null or is_headless():
+		return
+	var holder := Node3D.new()
+	parent.add_child(holder)
+	holder.global_position = pos + Vector3(0.0, 0.35, 0.0)
+	if dir.length_squared() > 0.001:
+		holder.basis = Basis.looking_at(dir, Vector3.UP)
+
+	# Curved blade slash arc ribbon
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.65
+	torus.outer_radius = 1.1
+	torus.rings = 16
+	torus.ring_segments = 6
+	var mesh_inst := MeshInstance3D.new()
+	mesh_inst.mesh = torus
+	var slash_mat := glow_material(Color(color.r * 2.2, color.g * 2.2, color.b * 2.2, 0.95))
+	mesh_inst.material_override = slash_mat
+	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Angle the torus for an energetic diagonal slash cut
+	mesh_inst.rotation = Vector3(deg_to_rad(20.0), deg_to_rad(35.0), deg_to_rad(-25.0))
+	mesh_inst.scale = Vector3(0.35, 0.08, 0.45)
+	holder.add_child(mesh_inst)
+
+	var tween: Tween = holder.create_tween().set_parallel(true)
+	tween.tween_property(mesh_inst, "scale", Vector3(1.35, 0.12, 1.45), 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	tween.tween_property(mesh_inst, "rotation:y", mesh_inst.rotation.y + deg_to_rad(65.0), 0.18)
+	tween.tween_method(func(a: float) -> void:
+		if is_instance_valid(mesh_inst) and mesh_inst.material_override:
+			(mesh_inst.material_override as StandardMaterial3D).albedo_color.a = a
+	, 0.95, 0.0, 0.18).set_delay(0.04)
+	tween.chain().tween_callback(holder.queue_free)
+
+
 ## Dispatches a named effect (used by Game._rpc_fx).
 static func play(kind: String, parent: Node, pos: Vector3, params: Dictionary) -> void:
 	if parent == null or is_headless():
@@ -349,6 +385,10 @@ static func play(kind: String, parent: Node, pos: Vector3, params: Dictionary) -
 		"hit":
 			burst(parent, pos, color, 12, 4.5, 0.35, 0.12)
 			flash_light(parent, pos, color, 2.5, 3.5, 0.2)
+		"slash":
+			melee_slash(parent, pos, params.get("dir", Vector3.FORWARD), color)
+			burst(parent, pos, color, 10, 4.0, 0.25, 0.1)
+			flash_light(parent, pos, color, 2.5, 3.5, 0.18)
 		"impact":
 			shockwave(parent, pos, float(params.get("radius", 1.5)), color)
 		"blink":

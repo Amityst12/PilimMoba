@@ -703,6 +703,10 @@ func deliver_attack(target: Entity) -> void:
 	target.take_damage(attack_damage + bonus + empower, GameConst.DamageType.PHYSICAL, self, false)
 	if Game.current:
 		last_combat_time = Game.current.game_time
+		if is_instance_valid(target) and attack_projectile_style == &"":
+			var contact_pos: Vector3 = (global_position + target.global_position) * 0.5 + Vector3(0.0, bar_height * 0.45, 0.0)
+			var attack_dir: Vector3 = (target.global_position - global_position).normalized()
+			Game.current.play_fx("slash", contact_pos, {"color": data.color, "dir": attack_dir})
 
 
 func _play_attack_animation() -> void:

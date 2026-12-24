@@ -352,6 +352,10 @@ func process_attack_windup(now: float) -> void:
 ## Applies basic attack damage to the target. Champions override to add on-hit effects.
 func deliver_attack(target: Entity) -> void:
 	target.take_damage(attack_damage, GameConst.DamageType.PHYSICAL, self, false)
+	if Game.current and is_instance_valid(target) and attack_projectile_style == &"":
+		var contact_pos: Vector3 = (global_position + target.global_position) * 0.5 + Vector3(0.0, bar_height * 0.45, 0.0)
+		var attack_dir: Vector3 = (target.global_position - global_position).normalized()
+		Game.current.play_fx("slash", contact_pos, {"color": GameConst.team_color(team), "dir": attack_dir})
 
 
 func face_point(point: Vector3) -> void:
