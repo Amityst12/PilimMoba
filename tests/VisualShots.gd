@@ -403,7 +403,7 @@ func _measure(label: String, seconds: float = 3.0) -> void:
 
 
 ## Renders every champion on a transparent background: a head shot and a full body picture.
-## tools/make_portraits.py turns them into the framed portraits used by the interface.
+## tools/make_ui_art.py turns them into the framed portraits used by the interface.
 func _portraits() -> void:
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true

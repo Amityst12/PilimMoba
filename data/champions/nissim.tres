@@ -13,7 +13,7 @@
 [ext_resource type="PackedScene" path="res://entities/champion/models/NissimModel.tscn" id="11_te8fe"]
 [ext_resource type="Texture2D" path="res://assets/icons/abilities/nissim_p.svg" id="12_8ioo6"]
 [ext_resource type="Script" path="res://core/abilities/CastCounterPassive.gd" id="13_2vxdu"]
-[ext_resource type="Texture2D" path="res://assets/icons/champions/nissim.svg" id="14_pijli"]
+[ext_resource type="Texture2D" path="res://assets/icons/champions/nissim.png" id="14_pijli"]
 [ext_resource type="Script" path="res://core/champions/ChampionData.gd" id="15_rvwv3"]
 
 [sub_resource type="Resource" id="Resource_q2tby"]

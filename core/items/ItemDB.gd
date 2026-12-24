@@ -55,7 +55,7 @@ static func display_name(item_id: String) -> String:
 static func icon(item_id: String) -> Texture2D:
 	if _icon_cache.has(item_id):
 		return _icon_cache[item_id]
-	var path: String = "res://assets/icons/items/%s.svg" % item_id
+	var path: String = "res://assets/icons/items/%s.png" % item_id
 	var tex: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
 	_icon_cache[item_id] = tex
 	return tex

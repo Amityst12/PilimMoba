@@ -50,7 +50,7 @@ func _build_erez() -> void:
 	champ.color = Color(0.25, 0.45, 0.95)
 	champ.difficulty = 1
 	champ.model_scene = load("res://entities/champion/models/ErezModel.tscn")
-	champ.portrait = load("res://assets/icons/champions/erez.svg")
+	champ.portrait = load("res://assets/icons/champions/erez.png")
 
 	champ.max_health = 800.0
 	champ.health_per_level = 105.0
@@ -73,7 +73,7 @@ func _build_erez() -> void:
 	passive.display_name = "Feral Instinct"
 	passive.description = "Every 3rd ability cast empowers Erez and his pack, granting +35% move speed."
 	passive.color = Color(0.25, 0.45, 0.95)
-	passive.icon = load("res://assets/icons/abilities/erez_p.svg")
+	passive.icon = load("res://assets/icons/abilities/erez_p.png")
 	passive.casts_required = 3
 	passive.effects = [StatusEffectData.make(GameConst.Status.HASTE, 0.35, 2.5)]
 	champ.passive = passive
@@ -83,7 +83,7 @@ func _build_erez() -> void:
 	q.display_name = "Pack Strike"
 	q.description = "Charges forward in targeted direction, commanding his pack to strike enemies for physical damage."
 	q.color = Color(0.3, 0.55, 1.0)
-	q.icon = load("res://assets/icons/abilities/erez_q.svg")
+	q.icon = load("res://assets/icons/abilities/erez_q.png")
 	q.mode = DashAbility.Mode.DASH
 	q.targeting = AbilityData.Targeting.DIRECTION
 	q.cast_range = 4.5
@@ -100,7 +100,7 @@ func _build_erez() -> void:
 	w.display_name = "Beast Ward"
 	w.description = "Lets out a rallying war cry, gaining a durable shield and speed for 3s."
 	w.color = Color(0.2, 0.7, 0.9)
-	w.icon = load("res://assets/icons/abilities/erez_w.svg")
+	w.icon = load("res://assets/icons/abilities/erez_w.png")
 	w.targeting = AbilityData.Targeting.NONE
 	w.cooldown = PackedFloat32Array([13.0, 12.0, 11.0, 10.0, 9.0])
 	w.mana_cost = PackedFloat32Array([55.0, 55.0, 55.0, 55.0, 55.0])
@@ -113,7 +113,7 @@ func _build_erez() -> void:
 	e.display_name = "Rallying Quake"
 	e.description = "Stomps the ground, sending a shockwave that deals damage and slows nearby enemies."
 	e.color = Color(0.95, 0.65, 0.15)
-	e.icon = load("res://assets/icons/abilities/erez_e.svg")
+	e.icon = load("res://assets/icons/abilities/erez_e.png")
 	e.targeting = AbilityData.Targeting.POINT
 	e.center = AreaAbility.Center.POINT
 	e.cast_range = 4.0
@@ -131,7 +131,7 @@ func _build_erez() -> void:
 	r.display_name = "Apex Predator Charge"
 	r.description = "Unleashes an unstoppable charge across the battlefield with his pack, slamming the first enemy champion."
 	r.color = Color(0.95, 0.25, 0.35)
-	r.icon = load("res://assets/icons/abilities/erez_r.svg")
+	r.icon = load("res://assets/icons/abilities/erez_r.png")
 	r.mode = DashAbility.Mode.DASH
 	r.targeting = AbilityData.Targeting.DIRECTION
 	r.cast_range = 9.0
@@ -165,7 +165,7 @@ func _build_stephen() -> void:
 	champ.color = Color(0.95, 0.78, 0.2)
 	champ.difficulty = 1
 	champ.model_scene = load("res://entities/champion/models/StephenModel.tscn")
-	champ.portrait = load("res://assets/icons/champions/stephen.svg")
+	champ.portrait = load("res://assets/icons/champions/stephen.png")
 
 	champ.max_health = 700.0
 	champ.health_per_level = 90.0
@@ -188,7 +188,7 @@ func _build_stephen() -> void:
 	passive.display_name = "Island Warmth"
 	passive.description = "Every 3rd ability cast grants +25% move speed to empower movement."
 	passive.color = Color(0.95, 0.8, 0.2)
-	passive.icon = load("res://assets/icons/abilities/stephen_p.svg")
+	passive.icon = load("res://assets/icons/abilities/stephen_p.png")
 	passive.casts_required = 3
 	passive.effects = [StatusEffectData.make(GameConst.Status.HASTE, 0.25, 2.5)]
 	champ.passive = passive
@@ -198,7 +198,7 @@ func _build_stephen() -> void:
 	q.display_name = "Solar Orb"
 	q.description = "Fires a concentrated ball of tropical sunlight that bursts upon impact."
 	q.color = Color(0.95, 0.85, 0.3)
-	q.icon = load("res://assets/icons/abilities/stephen_q.svg")
+	q.icon = load("res://assets/icons/abilities/stephen_q.png")
 	q.targeting = AbilityData.Targeting.DIRECTION
 	q.cast_range = 7.5
 	q.projectile_speed = 15.0
@@ -215,7 +215,7 @@ func _build_stephen() -> void:
 	w.display_name = "Bayanihan Shield"
 	w.description = "Blinks swiftly to reposition and gains a burst of movement speed."
 	w.color = Color(0.3, 0.75, 0.95)
-	w.icon = load("res://assets/icons/abilities/stephen_w.svg")
+	w.icon = load("res://assets/icons/abilities/stephen_w.png")
 	w.mode = DashAbility.Mode.BLINK
 	w.targeting = AbilityData.Targeting.POINT
 	w.cast_range = 4.5
@@ -228,7 +228,7 @@ func _build_stephen() -> void:
 	e.display_name = "Spirit Ward"
 	e.description = "Conjures a sanctuary of soothing island warmth, damaging and slowing enemies."
 	e.color = Color(0.2, 0.85, 0.55)
-	e.icon = load("res://assets/icons/abilities/stephen_e.svg")
+	e.icon = load("res://assets/icons/abilities/stephen_e.png")
 	e.targeting = AbilityData.Targeting.POINT
 	e.center = AreaAbility.Center.POINT
 	e.cast_range = 6.0
@@ -246,7 +246,7 @@ func _build_stephen() -> void:
 	r.display_name = "Radiant Blessing"
 	r.description = "Channels a massive beam of pure tropical sunlight across the arena."
 	r.color = Color(1.0, 0.85, 0.2)
-	r.icon = load("res://assets/icons/abilities/stephen_r.svg")
+	r.icon = load("res://assets/icons/abilities/stephen_r.png")
 	r.targeting = AbilityData.Targeting.DIRECTION
 	r.beam_length = 14.0
 	r.beam_width = 2.0
@@ -278,7 +278,7 @@ func _build_amit() -> void:
 	champ.color = Color(0.92, 0.28, 0.6)
 	champ.difficulty = 2
 	champ.model_scene = load("res://entities/champion/models/AmitModel.tscn")
-	champ.portrait = load("res://assets/icons/champions/amit.svg")
+	champ.portrait = load("res://assets/icons/champions/amit.png")
 
 	champ.max_health = 770.0
 	champ.health_per_level = 100.0
@@ -301,7 +301,7 @@ func _build_amit() -> void:
 	passive.display_name = "Rhythmic Flow"
 	passive.description = "Attacking in rhythm builds musical tempo stacks, granting attack speed and burst haste."
 	passive.color = Color(0.92, 0.28, 0.6)
-	passive.icon = load("res://assets/icons/abilities/amit_p.svg")
+	passive.icon = load("res://assets/icons/abilities/amit_p.png")
 	passive.attack_speed_per_stack = 0.08
 	passive.full_stack_haste = 0.15
 	passive.stack_limit = 5
@@ -313,7 +313,7 @@ func _build_amit() -> void:
 	q.display_name = "Rock Powerchord"
 	q.description = "Strikes a roaring electric guitar riff, firing a sonic lightning wave forward."
 	q.color = Color(0.95, 0.2, 0.2)
-	q.icon = load("res://assets/icons/abilities/amit_q.svg")
+	q.icon = load("res://assets/icons/abilities/amit_q.png")
 	q.targeting = AbilityData.Targeting.DIRECTION
 	q.cast_range = 6.5
 	q.projectile_speed = 18.0
@@ -329,7 +329,7 @@ func _build_amit() -> void:
 	w.display_name = "Pop Slide"
 	w.description = "Slides nimbly with pop rhythm, gaining haste and resetting basic attack windup."
 	w.color = Color(0.95, 0.4, 0.75)
-	w.icon = load("res://assets/icons/abilities/amit_w.svg")
+	w.icon = load("res://assets/icons/abilities/amit_w.png")
 	w.mode = DashAbility.Mode.DASH
 	w.targeting = AbilityData.Targeting.DIRECTION
 	w.cast_range = 4.8
@@ -344,7 +344,7 @@ func _build_amit() -> void:
 	e.display_name = "Mizrahit Groove"
 	e.description = "Drops a pulsating middle-eastern rhythm beat, slowing enemies caught in the groove."
 	e.color = Color(0.95, 0.7, 0.15)
-	e.icon = load("res://assets/icons/abilities/amit_e.svg")
+	e.icon = load("res://assets/icons/abilities/amit_e.png")
 	e.targeting = AbilityData.Targeting.POINT
 	e.center = AreaAbility.Center.POINT
 	e.cast_range = 5.5
@@ -362,7 +362,7 @@ func _build_amit() -> void:
 	r.display_name = "Grand Concert"
 	r.description = "Unleashes a showstopping musical finale that deafens foes and electrifies the arena."
 	r.color = Color(0.8, 0.2, 0.95)
-	r.icon = load("res://assets/icons/abilities/amit_r.svg")
+	r.icon = load("res://assets/icons/abilities/amit_r.png")
 	r.targeting = AbilityData.Targeting.POINT
 	r.center = AreaAbility.Center.POINT
 	r.cast_range = 7.0
@@ -396,7 +396,7 @@ func _build_nissim() -> void:
 	champ.color = Color(0.1, 0.75, 0.45)
 	champ.difficulty = 2
 	champ.model_scene = load("res://entities/champion/models/NissimModel.tscn")
-	champ.portrait = load("res://assets/icons/champions/nissim.svg")
+	champ.portrait = load("res://assets/icons/champions/nissim.png")
 
 	champ.max_health = 710.0
 	champ.health_per_level = 92.0
@@ -508,7 +508,7 @@ func _build_rogo() -> void:
 	champ.color = Color(0.85, 0.15, 0.15)
 	champ.difficulty = 1
 	champ.model_scene = load("res://entities/champion/models/RogoModel.tscn")
-	champ.portrait = load("res://assets/icons/champions/rogo.svg")
+	champ.portrait = load("res://assets/icons/champions/rogo.png")
 
 	champ.max_health = 920.0
 	champ.health_per_level = 125.0
@@ -531,7 +531,7 @@ func _build_rogo() -> void:
 	passive.display_name = "Colossal Mass"
 	passive.description = "Every 3rd basic attack crushes the target with his immense weight, dealing bonus damage."
 	passive.color = Color(0.85, 0.15, 0.15)
-	passive.icon = load("res://assets/icons/abilities/rogo_p.svg")
+	passive.icon = load("res://assets/icons/abilities/rogo_p.png")
 	passive.attacks_required = 3
 	passive.bonus_damage = 25.0
 	passive.bonus_damage_per_level = 6.0
@@ -544,7 +544,7 @@ func _build_rogo() -> void:
 	q.display_name = "Heavy Slam"
 	q.description = "Slams the ground with colossal fists, fracturing the earth and slowing enemies."
 	q.color = Color(0.9, 0.2, 0.2)
-	q.icon = load("res://assets/icons/abilities/rogo_q.svg")
+	q.icon = load("res://assets/icons/abilities/rogo_q.png")
 	q.targeting = AbilityData.Targeting.POINT
 	q.center = AreaAbility.Center.POINT
 	q.cast_range = 3.8
@@ -562,7 +562,7 @@ func _build_rogo() -> void:
 	w.display_name = "Iron Belly"
 	w.description = "Hardens his massive midsection, gaining a huge absorption shield."
 	w.color = Color(0.95, 0.35, 0.35)
-	w.icon = load("res://assets/icons/abilities/rogo_w.svg")
+	w.icon = load("res://assets/icons/abilities/rogo_w.png")
 	w.targeting = AbilityData.Targeting.NONE
 	w.cooldown = PackedFloat32Array([14.0, 13.0, 12.0, 11.0, 10.0])
 	w.mana_cost = PackedFloat32Array([50.0, 50.0, 50.0, 50.0, 50.0])
@@ -574,7 +574,7 @@ func _build_rogo() -> void:
 	e.display_name = "Belly Flop"
 	e.description = "Launches himself forward in a devastating belly flop, stunning the first enemy."
 	e.color = Color(0.8, 0.1, 0.4)
-	e.icon = load("res://assets/icons/abilities/rogo_e.svg")
+	e.icon = load("res://assets/icons/abilities/rogo_e.png")
 	e.mode = DashAbility.Mode.DASH
 	e.targeting = AbilityData.Targeting.DIRECTION
 	e.cast_range = 4.8
@@ -592,7 +592,7 @@ func _build_rogo() -> void:
 	r.display_name = "Cataclysmic Crush"
 	r.description = "Leaps high into the air and crashes down with earthquake force, crushing and stunning all foes."
 	r.color = Color(1.0, 0.2, 0.1)
-	r.icon = load("res://assets/icons/abilities/rogo_r.svg")
+	r.icon = load("res://assets/icons/abilities/rogo_r.png")
 	r.targeting = AbilityData.Targeting.POINT
 	r.center = AreaAbility.Center.POINT
 	r.cast_range = 6.0
@@ -626,7 +626,7 @@ func _build_yakir() -> void:
 	champ.color = Color(0.12, 0.75, 0.55)
 	champ.difficulty = 1
 	champ.model_scene = load("res://entities/champion/models/YakirModel.tscn")
-	champ.portrait = load("res://assets/icons/champions/yakir.svg")
+	champ.portrait = load("res://assets/icons/champions/yakir.png")
 
 	champ.max_health = 740.0
 	champ.health_per_level = 96.0
@@ -649,7 +649,7 @@ func _build_yakir() -> void:
 	passive.display_name = "Energy Rush"
 	passive.description = "Every 3rd ability cast distributes a surge of caffeine and sugar, granting +30% movement speed."
 	passive.color = Color(0.15, 0.85, 0.45)
-	passive.icon = load("res://assets/icons/abilities/yakir_p.svg")
+	passive.icon = load("res://assets/icons/abilities/yakir_p.png")
 	passive.casts_required = 3
 	passive.effects = [StatusEffectData.make(GameConst.Status.HASTE, 0.3, 2.5)]
 	champ.passive = passive
@@ -659,7 +659,7 @@ func _build_yakir() -> void:
 	q.display_name = "Energy Drink Toss"
 	q.description = "Hurls a pressurized can of XL energy drink, exploding on impact and slowing enemies."
 	q.color = Color(0.2, 0.9, 0.4)
-	q.icon = load("res://assets/icons/abilities/yakir_q.svg")
+	q.icon = load("res://assets/icons/abilities/yakir_q.png")
 	q.targeting = AbilityData.Targeting.DIRECTION
 	q.cast_range = 7.5
 	q.projectile_speed = 16.0
@@ -676,7 +676,7 @@ func _build_yakir() -> void:
 	w.display_name = "Hot Snack Drop"
 	w.description = "Prepares a hot snack platter, gaining a protective shield and move speed."
 	w.color = Color(0.95, 0.65, 0.2)
-	w.icon = load("res://assets/icons/abilities/yakir_w.svg")
+	w.icon = load("res://assets/icons/abilities/yakir_w.png")
 	w.targeting = AbilityData.Targeting.NONE
 	w.cooldown = PackedFloat32Array([12.0, 11.0, 10.0, 9.0, 8.0])
 	w.mana_cost = PackedFloat32Array([55.0, 55.0, 55.0, 55.0, 55.0])
@@ -689,7 +689,7 @@ func _build_yakir() -> void:
 	e.display_name = "Sugar Surge"
 	e.description = "Splashes a bubbly puddle of energy soda, damaging and slowing enemies caught in the fizz."
 	e.color = Color(0.4, 0.5, 0.95)
-	e.icon = load("res://assets/icons/abilities/yakir_e.svg")
+	e.icon = load("res://assets/icons/abilities/yakir_e.png")
 	e.targeting = AbilityData.Targeting.POINT
 	e.center = AreaAbility.Center.POINT
 	e.cast_range = 6.0
@@ -707,7 +707,7 @@ func _build_yakir() -> void:
 	r.display_name = "The Grand Feast"
 	r.description = "Deploys a banquet table on the battlefield, unleashing a wave of refreshment that damages and stuns foes."
 	r.color = Color(0.15, 0.85, 0.4)
-	r.icon = load("res://assets/icons/abilities/yakir_r.svg")
+	r.icon = load("res://assets/icons/abilities/yakir_r.png")
 	r.targeting = AbilityData.Targeting.POINT
 	r.center = AreaAbility.Center.POINT
 	r.cast_range = 7.0
@@ -855,7 +855,7 @@ func _build_edgy() -> void:
 	champ.color = Color(0.95, 0.45, 0.65)
 	champ.difficulty = 1
 	champ.model_scene = load("res://entities/champion/models/EdgyModel.tscn")
-	champ.portrait = load("res://assets/icons/champions/edgy.svg")
+	champ.portrait = load("res://assets/icons/champions/edgy.png")
 
 	champ.max_health = 880.0
 	champ.health_per_level = 120.0
@@ -969,7 +969,7 @@ func _build_arcanist() -> void:
 	champ.lore = "A master of spatial manipulation who bends arcane energy across dimensions."
 	champ.color = Color(0.4, 0.7, 1.0)
 	champ.model_scene = load("res://entities/champion/models/StephenModel.tscn")
-	champ.portrait = load("res://assets/icons/champions/stephen.svg")
+	champ.portrait = load("res://assets/icons/champions/stephen.png")
 	champ.max_health = 720.0
 	champ.health_per_level = 90.0
 	champ.health_regen = 2.8
@@ -1071,7 +1071,7 @@ func _build_warden() -> void:
 	champ.lore = "An immovable bastion whose armor absorbs punishment and protects allies."
 	champ.color = Color(0.2, 0.8, 0.4)
 	champ.model_scene = load("res://entities/champion/models/RogoModel.tscn")
-	champ.portrait = load("res://assets/icons/champions/rogo.svg")
+	champ.portrait = load("res://assets/icons/champions/rogo.png")
 	champ.max_health = 920.0
 	champ.health_per_level = 120.0
 	champ.health_regen = 4.0
@@ -1173,7 +1173,7 @@ func _build_ranger() -> void:
 	champ.lore = "A deadly marksman with unmatched accuracy and agility."
 	champ.color = Color(0.9, 0.6, 0.2)
 	champ.model_scene = load("res://entities/champion/models/AmitModel.tscn")
-	champ.portrait = load("res://assets/icons/champions/amit.svg")
+	champ.portrait = load("res://assets/icons/champions/amit.png")
 	champ.max_health = 700.0
 	champ.health_per_level = 88.0
 	champ.health_regen = 2.6
