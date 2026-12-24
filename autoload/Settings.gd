@@ -162,6 +162,8 @@ func apply() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(master_volume, 0.0001)))
 	if DisplayServer.get_name() == "headless":
 		return
+	# Weak graphics chips switch to the lighter version of a model a little earlier.
+	get_tree().root.mesh_lod_threshold = [1.0, 3.5, 2.0, 1.0][effective_quality()]
 
 	var screen_id: int = DisplayServer.window_get_current_screen()
 	match window_mode_idx:

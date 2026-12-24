@@ -196,14 +196,21 @@ def crystal(r, h, sides=6, seed=0, tip=0.3, base=0.55):
 
 # --- Builder ---------------------------------------------------------------------------------
 
-class Builder:
-    """Collects coloured parts into one mesh, with optional bone weights."""
+# What a part of a hero is made of, stored in the alpha of the vertex colour (see hero.gdshader).
+KINDS = {"skin": .1, "cloth": .3, "leather": .5, "hair": .7, "armor": .9, "glow": 1.0}
 
-    def __init__(self, name):
-        self.name = name
+
+class Builder:
+    """Collects coloured parts into one mesh, with optional bone weights. `unified` puts all KINDS into one
+    surface called "body" and adds UVs in metres, measured on the body at rest."""
+
+    def __init__(self, name, unified=False):
+        self.name, self.unified = name, unified
         self.bm = bmesh.new()
         self.col = self.bm.loops.layers.float_color.new("Col")
         self.dl = self.bm.verts.layers.deform.verify()
+        self.soft = self.bm.verts.layers.float.new("soft")
+        self.uv = self.bm.loops.layers.uv.new("UVMap") if unified else None
         self.mats, self.groups = [], []
 
     def _gid(self, bone):
@@ -211,9 +218,12 @@ class Builder:
             self.groups.append(bone)
         return self.groups.index(bone)
 
-    def add(self, tmp, M=None, color=(0.5, 0.5, 0.5), mat="stone", bone=None, angle=38, jitter=0.0, mirror=False):
+    def add(self, tmp, M=None, color=(0.5, 0.5, 0.5), mat="stone", bone=None, angle=38, jitter=0.0, mirror=False, ao=1.0):
         """`bone` is a bone name, or a function (pos) -> {bone: weight}. `mirror` also adds the X-flipped copy
         with _l bones swapped to _r."""
+        kind = KINDS.get(mat, 1.0) if self.unified else 1.0
+        if self.unified and mat in KINDS:
+            mat = "body"
         if mat not in self.mats:
             self.mats.append(mat)
         mi = self.mats.index(mat)
@@ -227,6 +237,7 @@ class Builder:
                 if flip:
                     co.x = -co.x
                 nv = self.bm.verts.new(co)
+                nv[self.soft] = ao
                 vmap[v] = nv
                 if bone is not None:
                     w = bone(src) if callable(bone) else {bone: 1.0}
@@ -249,7 +260,13 @@ class Builder:
                 nf.normal_update()
                 for lo in nf.loops:
                     c = color(lo.vert.co, nf.normal) if callable(color) else color
-                    lo[self.col] = (min(1, c[0] * tint), min(1, c[1] * tint), min(1, c[2] * tint), 1.0)
+                    lo[self.col] = (min(1, c[0] * tint), min(1, c[1] * tint), min(1, c[2] * tint), kind)
+                if self.uv:
+                    n = nf.normal
+                    a = max(range(3), key=lambda i: abs(n[i]))
+                    for lo in nf.loops:
+                        q = lo.vert.co
+                        lo[self.uv].uv = (q.y if a == 0 else q.x, q.y if a == 2 else q.z)
             for e in tmp.edges:
                 if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(angle):
                     ne = self.bm.edges.get((vmap[e.verts[0]], vmap[e.verts[1]]))
@@ -282,7 +299,7 @@ class Builder:
                 loc, _, _, t = tree.ray_cast(o, d2, dist)
                 if loc is not None:
                     hit += (1.0 - t / dist) ** 0.5
-            f = 1.0 - ao * min(1.0, hit / samples * 1.35)
+            f = 1.0 - ao * v[self.soft] * min(1.0, hit / samples * 1.35)
             curv = 0.0
             for e in v.link_edges:
                 curv -= n.dot((e.other_vert(v).co - v.co).normalized())
@@ -298,7 +315,9 @@ class Builder:
             for lo in face.loops:
                 f = fac[lo.vert]
                 c = lo[self.col]
-                lo[self.col] = (min(1, c[0] * f), min(1, c[1] * f), min(1, c[2] * f), 1.0)
+                if self.unified and c[3] > .95:
+                    continue
+                lo[self.col] = (min(1, c[0] * f), min(1, c[1] * f), min(1, c[2] * f), c[3])
         return self
 
     def object(self, arm=None):
@@ -337,6 +356,82 @@ def make_armature(name, bones):
     for pb in arm.pose.bones:
         pb.rotation_mode = 'QUATERNION'
     return arm
+
+
+def gauss(x, s):
+    return math.exp(-(x / s) ** 2)
+
+
+def smooth(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def spline(points, radii, n):
+    """Smooth curve through the points: n + 1 pairs of position and radius."""
+    pts = [Vector(p) for p in points]
+    pts = [pts[0] * 2 - pts[1]] + pts + [pts[-1] * 2 - pts[-2]]
+    out, m = [], len(points) - 1
+    for i in range(n + 1):
+        t = i / n * m
+        k = min(int(t), m - 1)
+        f = t - k
+        a, b, c, d = pts[k:k + 4]
+        out.append((0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f ** 3),
+                    radii[k] + (radii[k + 1] - radii[k]) * f * f * (3 - 2 * f)))
+    return out
+
+
+def limb(points, radii, segs=14, rings=14, folds=(), freq=9.0, seed=0.0, flat=1.0, ref=None, caps=True):
+    """Smooth sleeve, finger or strand of hair. folds = [(where, width, depth)] press soft cloth folds into it;
+    `flat` squashes it along `ref`."""
+    bm = bmesh.new()
+    line = spline(points, radii, rings)
+    rows, side = [], None
+    for i, (p, r) in enumerate(line):
+        d = (line[min(rings, i + 1)][0] - line[max(0, i - 1)][0]).normalized()
+        if side is None:
+            n = Vector(ref) if ref is not None else (Vector((0, 1, 0)) if abs(d.y) < 0.9 else Vector((0, 0, 1)))
+            side = d.cross(n)
+            side = side.normalized() if side.length > 1e-4 else d.orthogonal().normalized()
+        else:
+            side = (side - d * side.dot(d)).normalized()
+        up, t, row = side.cross(d), i / rings, []
+        for k in range(segs):
+            a = math.tau * k / segs
+            q = r
+            for at, w, depth in folds:
+                q += r * depth * gauss(t - at, w) * math.sin(freq * math.tau * t + 1.7 * math.sin(a + seed) + seed)
+            row.append(bm.verts.new(p + (side * math.cos(a) + up * math.sin(a) * flat) * q))
+        rows.append(row)
+    for a, b in zip(rows, rows[1:]):
+        for i in range(segs):
+            j = (i + 1) % segs
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    if caps:
+        bm.faces.new(rows[0])
+        bm.faces.new(rows[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
+def dome(rad, angle, segs=14, rings=2):
+    """Cap of a sphere around +Y: iris, pupil, light in the eye."""
+    bm = bmesh.new()
+    pole = bm.verts.new((0, rad, 0))
+    rows = [[bm.verts.new((rad * math.sin(a) * math.cos(math.tau * i / segs), rad * math.cos(a), rad * math.sin(a) * math.sin(math.tau * i / segs))) for i in range(segs)]
+            for a in (math.radians(angle) * (j + 1) / rings for j in range(rings))]
+    for i in range(segs):
+        bm.faces.new((pole, rows[0][i], rows[0][(i + 1) % segs]))
+    for a, b in zip(rows, rows[1:]):
+        for i in range(segs):
+            j = (i + 1) % segs
+            bm.faces.new((a[i], b[i], b[j], a[j]))
+    for f in bm.faces:
+        f.normal_update()
+        if f.normal.dot(f.calc_center_median()) < 0:
+            f.normal_flip()
+    return bm
 
 
 def near(bones, names, falloff=6.0):
@@ -384,11 +479,11 @@ def reset():
     bpy.context.scene.render.fps = 30
 
 
-def export(filename, animations=False):
+def export(filename, animations=False, uvs=False):
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, filename)
     kw = dict(filepath=path, export_format='GLB', export_yup=True, export_apply=not animations,
-              export_vertex_color='NAME', export_vertex_color_name='Col', export_all_vertex_colors=False, export_texcoords=False, export_tangents=False,
+              export_vertex_color='NAME', export_vertex_color_name='Col', export_all_vertex_colors=False, export_texcoords=uvs, export_tangents=False,
               export_animations=animations, export_skins=animations, export_morph=False)
     if animations:
         kw.update(export_animation_mode='ACTIONS', export_force_sampling=True, export_optimize_animation_size=True)

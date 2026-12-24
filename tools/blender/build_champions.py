@@ -6,6 +6,7 @@ from common import *
 
 STEEL, STEEL_D, GOLD, LEATHER = hexc("#b9c4d6"), hexc("#5c6880"), hexc("#f0b545"), hexc("#7a4a2c")
 BLACK, WHITE = hexc("#1b1c24"), hexc("#f4f6fb")
+BLUSH = hexc("#b4452f")  # Blood under the skin: cheeks, nose, lids, fingertips.
 
 
 class Hero:
@@ -26,56 +27,244 @@ class Hero:
             B["shin_" + s] = (m((hip * .72, .03, .46)), m((hip * .76, 0, .06)), "thigh_" + s)
         self.B, self.wrist = B, w
         self.arm = make_armature("Rig", B)
-        b = self.b = Builder("Body")
-        torso = near(B, ["hips", "spine", "chest"], 5)
+        b = self.b = Builder("Body", unified=True)
         skin, top, pants, boots = c["skin"], c["top"], c["pants"], c["boots"]
-        gloves = c.get("gloves", skin)
-        b.add(lathe([(hip * .55, .74), (hip, .82), (hip * 1.02, .93), (belly, 1.05), (chest * .96, 1.25), (chest, 1.38), (chest * .82, 1.49), (.13, 1.56), (.12, 1.62)], 20, 1, .74), None,
-              lambda p, n: mix(pants, pants, 0) if p.z < .9 else mix(mix(top, BLACK, .25), top, (p.z - .9) / .5), "cloth", torso)
-        b.add(tube([(sw - .03, 0, 1.42), (sw + .07, -.02, 1.27), e, (sw + .16, .04, .99), w], [arm * 1.25, arm * 1.12, arm, arm * .95, arm * .8], 12), None, c.get("sleeve", top), "cloth", near(B, ["arm_l", "fore_l"], 7) if False else self._sided("arm", "fore"), mirror=False)
-        b.add(tube([(-sw + .03, 0, 1.42), (-sw - .07, -.02, 1.27), (-e[0], e[1], e[2]), (-sw - .16, .04, .99), (-w[0], w[1], w[2])], [arm * 1.25, arm * 1.12, arm, arm * .95, arm * .8], 12), None, c.get("sleeve", top), "cloth", self._sided("arm", "fore", "l"))
+        gloves, sleeve = c.get("gloves", skin), c.get("sleeve", top)
+        # Trunk with waist folds and a chest, then neck and collar.
+        line = spline([(v, 0, q) for v, q in ((hip * .55, .74), (hip, .82), (hip * 1.02, .93), (belly, 1.05), (chest * .96, 1.25), (chest, 1.38), (chest * .80, 1.48), (.15, 1.54))], [1] * 8, 18)
+        trunk = lathe([(max(.02, p.x), p.z) for p, _ in line], 22, 1, .74)
+        for v in trunk.verts:
+            a = math.atan2(v.co.y, v.co.x)
+            q = 1 + .030 * math.sin(v.co.z * 88 + 2.2 * math.sin(a * 2 + 1)) * gauss(v.co.z - 1.04, .09) + .016 * math.sin(a * 11) * gauss(v.co.z - 1.2, .16)
+            v.co.x, v.co.y = v.co.x * q, v.co.y * q
+            if v.co.y > 0:
+                v.co.y += .022 * gauss(abs(v.co.x) - chest * .42, .10) * gauss(v.co.z - 1.36, .09)
+        b.add(trunk, None, lambda p, n: pants if p.z < .9 else mix(mix(top, BLACK, .25), top, (p.z - .9) / .5), "cloth", near(B, ["hips", "spine", "chest"], 5), angle=70)
+        b.add(limb([(0, -.02, 1.46), (0, -.005, 1.56), (0, .02, 1.70)], [.155, .118, .112], 12, 5), None, mix(skin, BLUSH, .2), "skin", near(B, ["chest", "head"], 6), angle=80, ao=.6)
+        b.add(lathe([(.150, -.01), (.178, 0), (.186, .03), (.172, .055), (.150, .05)], 22, 1, .86, cap=False), T(0, -.005, 1.51), c.get("collar", mix(top, BLACK, .3)), "cloth", "chest", angle=70)
         for s, k in (("r", 1), ("l", -1)):
-            b.add(ball(hand, hand * .95, hand * 1.15, 12, 8), T(w[0] * k, w[1] + .03, w[2] - .09), gloves, "cloth", "hand_" + s)
-            b.add(ball(hand * .38, hand * .45, hand * .6, 8, 6), T((w[0] - hand * .85) * k, w[1] + .09, w[2] - .06), gloves, "cloth", "hand_" + s)
-            b.add(tube([(hip * .6 * k, 0, .84), (hip * .7 * k, .03, .47), (hip * .75 * k, 0, .16)], [leg * 1.12, leg * .9, leg * .74], 12), None, pants, "cloth", self._sided("thigh", "shin", s))
-            b.add(lathe([(leg * .98, .02), (leg * 1.02, .2), (leg * 1.12, .36), (leg * 1.2, .4), (leg * 1.0, .41)], 14), T(hip * .75 * k, 0, 0), boots, "cloth", "shin_" + s)
-            b.add(ball(leg * .95, leg * 1.75, leg * .8, 14, 8), T(hip * .76 * k, .09, .085), boots, "cloth", "shin_" + s)
+            m = lambda p: Vector((p[0] * k, p[1], p[2]))
+            bare = sleeve == skin
+            b.add(limb([m((sw - .10, 0, 1.425)), m((sw - .02, 0, 1.42)), m((sw + .07, -.02, 1.28)), m(e), m((sw + .16, .04, .99)), m(w)], [arm * .9, arm * 1.34, arm * (1.24 if bare else 1.18), arm, arm * (1.08 if bare else .98), arm * .78], 13, 16, [] if bare else [(.57, .12, .085), (.88, .09, .06)], 9, k + 1),
+                  None, sleeve if bare else grad(mix(sleeve, BLACK, .16), sleeve, .9, 1.35), "skin" if bare else "cloth", self._sided("arm", "fore", s), angle=80)
+            b.add(limb([m(e).lerp(m(w), f) for f in (.86, .93, 1.0)], [arm * .96, arm * 1.05, arm * .97], 13, 4), None, c.get("cuff", mix(sleeve, WHITE, .3)), "cloth", "fore_" + s, angle=60)
+            self.make_hand(s, c.get("hand_" + s, "grip"), gloves, "skin" if gloves == skin else "leather")
+            b.add(limb([(hip * .58 * k, 0, .86), (hip * .66 * k, .015, .66), (hip * .72 * k, .03, .47), (hip * .74 * k, .01, .30), (hip * .75 * k, 0, .14)], [leg * 1.16, leg * 1.06, leg * .92, leg * .86, leg * .72], 13, 15, [(.50, .12, .07), (.04, .10, .04), (.86, .08, .06)], 8, 2 * k),
+                  None, grad(mix(pants, BLACK, .22), pants, .2, .8), "cloth", self._sided("thigh", "shin", s), angle=80)
+            self.boot(s, k, leg, hip, boots)
         self.face()
+
+    def make_hand(self, s, pose, col, mat):
+        """Four fingers and a thumb: "grip" closes around a handle that points forward, "open" carries, "relaxed" hangs."""
+        if pose == "none":
+            return
+        k, q, w = (1 if s == "r" else -1), self.hand / .12, self.wrist
+        C = T(w[0] * k, w[1] + .05, w[2] - .1) @ S(k * q, q, q)
+        kw = dict(mat=mat, bone="hand_" + s, angle=80, ao=.55 if mat == "skin" else .9)
+        tip = mix(col, BLUSH, .28) if mat == "skin" else mix(col, BLACK, .18)
+        self.b.add(limb([(0, -.05 / q, .115 / q), (.012, -.02, .07), (.028, 0, .03)], [.056, .060, .064], 10, 4), C, col, **kw)
+        self.b.add(box(.078, .176, .125, .032, 2), C @ T(.030, 0, -.035), col, **kw)
+        for i in range(4):
+            y, f = .066 - i * .044, (.96, 1.06, 1.0, .84)[i]
+            if pose == "grip":
+                way = [(.046, y, -.005), (.057, y, -.054 * f), (.018, y, -.090 * f), (-.031, y, -.080 * f), (-.048, y, -.038)]
+            elif pose == "open":
+                way = [(.032, y, -.02), (.032, y * 1.15, -.075 * f), (.020, y * 1.25, -.125 * f), (0, y * 1.3, -.168 * f)]
+            else:
+                way = [(.036, y, -.015), (.038, y * 1.08, -.070 * f), (.012, y * 1.1, -.118 * f), (-.024, y * 1.1, -.138 * f)]
+            self.b.add(limb(way, [.0265, .027, .025, .0235, .017][:len(way) - 1] + [.017], 7, 6), C, lambda p, n: mix(col, tip, smooth(-.03, -.11, (p.z - w[2] + .1) / q)), **kw)
+            self.b.add(ball(.022, .021, .018, 6, 4), C @ T(.058, y, -.012), mix(col, WHITE, .10), **kw)
+        way = {"grip": [(.005, .070, .055), (-.040, .104, .012), (-.057, .078, -.028), (-.052, .040, -.050)], "open": [(.005, .070, .055), (-.022, .118, .012), (-.022, .150, -.036)]}.get(pose, [(.005, .070, .055), (-.026, .108, .008), (-.036, .112, -.045)])
+        self.b.add(limb(way, [.031, .029, .025, .018][:len(way) - 1] + [.018], 7, 6), C, col, **kw)
+
+    def boot(self, s, k, leg, hip, col):
+        b, kw = self.b, dict(mat="leather", bone="shin_" + s)
+        dark, at = mix(col, BLACK, .5), T(hip * .75 * k, 0, 0)
+        b.add(lathe([(leg * .92, .05), (leg * .97, .11), (leg * .89, .155), (leg * .98, .20), (leg * .94, .25), (leg * 1.07, .33), (leg * 1.14, .385)], 14), at, grad(mix(col, BLACK, .32), col, .04, .3), angle=70, **kw)
+        b.add(lathe([(leg * 1.08, .345), (leg * 1.26, .352), (leg * 1.31, .385), (leg * 1.25, .43), (leg * 1.08, .425)], 14), at, mix(col, WHITE, .15), angle=50, **kw)
+        b.add(lathe([(leg * .95, -.018), (leg * 1.07, -.012), (leg * 1.07, .014), (leg * .95, .02)], 14, cap=False), at @ T(0, 0, .205), dark, **kw)
+        b.add(box(.05, .022, .05, .008), at @ T(.01 * k, leg * 1.07, .182), GOLD, "armor", "shin_" + s)
+        foot = ball(leg * .98, leg * 1.62, leg * 1.05, 14, 9)
+        for v in foot.verts:
+            f = v.co.y / (leg * 1.62)
+            v.co = Vector((v.co.x * (1 + .10 * max(0, f) - .08 * max(0, -f)), v.co.y, max(-leg * .42, v.co.z * (1 - .30 * max(0, f)))))
+        b.add(foot, T(hip * .76 * k, .085, .035 + leg * .42), lambda p, n: mix(col, BLACK, .30) if p.y > .085 + leg * .85 else col, angle=70, **kw)
+        b.add(plate([(leg * 1.05 * math.cos(a) * (1 + .10 * math.sin(a)), -leg * 1.70 * math.sin(a)) for a in (math.tau * i / 14 for i in range(14))], .042, .008), T(hip * .76 * k, .085, .021) @ R('X', 90), mix(col, BLACK, .7), **kw)
 
     def _sided(self, a, b, s="r"):
         return near(self.B, [a + "_" + s, b + "_" + s], 7)
 
     def face(self):
+        """A sculpted head from one dense surface; eyes, lids, brows, lips, ears and beard sit on it."""
         b, r, c = self.b, self.hr, self.c
-        z = 1.62 + r * .86
-        self.hz = z
-        skin = c["skin"]
-        b.add(ball(r * .92, r * .92, r, 20, 14), T(0, 0, z), grad(mix(skin, hexc("#a0452f"), .22), skin, z - r, z), "cloth", "head")
-        b.add(ball(r * .58, r * .5, r * .36, 14, 8), T(0, r * .2, z - r * .66), skin, "cloth", "head")
-        b.add(tube([(-r * .3, r * .74, z - r * .42), (-r * .12, r * .82, z - r * .52), (r * .12, r * .82, z - r * .52), (r * .3, r * .74, z - r * .42)], [r * .02, r * .045, r * .045, r * .02], 7), None, hexc("#7a2a26"), "cloth", "head")
-        b.add(ball(r * .13, r * .16, r * .15, 8, 6), T(0, r * .95, z - r * .18), mix(skin, hexc("#a0452f"), .2), "cloth", "head")
-        for k in (-1, 1):
-            b.add(ball(r * .19, r * .08, r * .23, 10, 8), T(r * .36 * k, r * .83, z + r * .06) @ R('Z', -20 * k), WHITE, "cloth", "head")
-            b.add(ball(r * .115, r * .06, r * .16, 8, 6), T(r * .35 * k, r * .89, z + r * .05) @ R('Z', -20 * k), c.get("eyes", hexc("#2a1a12")), "cloth", "head")
-            b.add(ball(r * .035, r * .03, r * .04, 6, 4), T(r * .39 * k, r * .955, z + r * .12), WHITE, "glow", "head")
-            b.add(box(r * .46, r * .13, r * .11, .015), T(r * .37 * k, r * .84, z + r * .36) @ R('Y', -11 * k) @ R('Z', -18 * k), c["hair"], "cloth", "head")
-            b.add(ball(r * .12, r * .2, r * .24, 8, 6), T(r * .93 * k, 0, z - r * .05), skin, "cloth", "head")
+        z = self.hz = 1.62 + r * .86
+        f = dict(brow=1, jaw=1, nose=1, nose_w=1, cheek=1, chin=1, eye=1, lid=27, low=36, anger=0, smile=.25, brow_w=1, lash=1, lips=.45, teeth=0)
+        f.update(c.get("face", {}))
+        skin, hair, beard = c["skin"], c["hair"], c.get("beard")
+        origin, warm, deep = Vector((0, 0, z)), mix(skin, BLUSH, .42), mix(skin, hexc("#4a2030"), .35)
 
-    def hair(self, spikes=(), cap=1.07, back=.0, front=.25):
+        def relief(x, q):
+            t = max(0, min(1, (.24 - q) / .42))
+            v = .07 * f["brow"] * gauss(q - .31, .10) * math.exp(-(abs(x) / .62) ** 4)
+            v -= .13 * gauss(abs(x) - .385, .19) * gauss(q - .07, .17)
+            v += f["nose"] * (.05 + .20 * t ** 1.4) * gauss(x, (.075 + .055 * t) * f["nose_w"]) * smooth(-.31, -.20, q) * smooth(.36, .16, q)
+            v += .07 * f["nose"] * gauss(abs(x) - .115 * f["nose_w"], .06) * gauss(q + .20, .06)
+            v += .06 * f["cheek"] * gauss(abs(x) - .47, .20) * gauss(q + .17, .17)
+            v += .06 * gauss(x, .32) * gauss(q + .47, .17) - .035 * gauss(x, .22) * gauss(q + .61, .05)
+            return v + .10 * f["chin"] * gauss(x, .20) * gauss(q + .74, .12)
+
+        def skull(az, el):
+            x, y, q = math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)
+            wide = 1 + .13 * f["jaw"] * gauss(q + .52, .30) - .05 * gauss(abs(x) - .9, .25) * gauss(q - .35, .25)
+            p = Vector((x * .90 * wide, y * .93 * (1 + .06 * gauss(q + .55, .3)), q))
+            if y > 0:
+                p.y += relief(x, q) * smooth(0, .35, y)
+            return p * r + origin
+
+        def front(x, q, out=0.0):
+            y = math.sqrt(max(0, 1 - x * x - q * q))
+            return skull(math.atan2(x, y), math.asin(q)) + Vector((x * .6, y, q * .3)).normalized() * out * r
+        self.front = front
+
+        def tone(p, n):
+            d = (p - origin) / r
+            x, q = abs(d.x) / .9, d.z
+            col = skin
+            if d.y > 0:
+                col = mix(col, warm, min(1, .6 * gauss(x - .5, .2) * gauss(q + .2, .16) + .6 * gauss(x, .14) * gauss(q + .17, .09)))
+                col = mix(col, deep, .55 * gauss(x - .385, .2) * gauss(q - .08, .15))
+            if beard:
+                edge = -.36 + .42 * max(0, x - .35)
+                lip = gauss(x, .22) * gauss(q + .48, .07)
+                col = mix(col, mix(beard["col"], BLACK, .35), beard.get("cover", 1.0) * smooth(edge + .05, edge - .06, q) * (1 - lip) * smooth(-.25, .05, d.y))
+            return col
+        bm, U, V = bmesh.new(), 46, 32
+        rows = []
+        for i in range(1, V):
+            a = math.pi * (i / V - .5)
+            el = a - .20 * math.sin(2 * a)
+            rows.append([bm.verts.new(skull(u - .56 * math.sin(u), el)) for u in (math.tau * k / U - math.pi for k in range(U))])
+        for lo, hi in zip(rows, rows[1:]):
+            for k in range(U):
+                bm.faces.new((lo[k], hi[k], hi[(k + 1) % U], lo[(k + 1) % U]))
+        bm.faces.new(rows[0])
+        bm.faces.new(rows[-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        b.add(bm, None, tone, "skin", "head", angle=180, ao=.45)
+
+        R0, iris, line = .205 * r * f["eye"], c.get("eyes", hexc("#4a2a18")), mix(hair, BLACK, .72)
+        for k in (-1, 1):
+            E = T(.350 * r * k, .640 * r, z + .07 * r) @ R('Z', -7 * k)
+            kw = dict(bone="head", angle=180, ao=.25)
+            b.add(ball(R0, R0, R0, 14, 9), E, lambda p, n: mix(hexc("#f3efe9"), hexc("#b9a9a6"), smooth(.02, .16, (p.z - z) / r)), "leather", **kw)
+            b.add(dome(R0 * 1.012, 37), E, mix(iris, BLACK, .72), "leather", **kw)
+            b.add(dome(R0 * 1.024, 32), E, lambda p, n: mix(mix(iris, WHITE, .35), mix(iris, BLACK, .45), smooth(-.02, .15, (p.z - z) / r)), "leather", **kw)
+            b.add(dome(R0 * 1.036, 15), E, hexc("#0b0a10"), "leather", **kw)
+            b.add(dome(R0 * 1.050, 7.5, 8, 1), E @ R('Z', -13) @ R('X', 15), WHITE, "glow", "head")
+            tilt = 9 * f["anger"] * k
+            for el, sign in ((f["lid"], 1), (-f["low"], -1)):
+                lid = ball(R0 * 1.12, R0 * 1.12, R0 * 1.12, 14, 10)
+                a = math.radians(el)
+                bmesh.ops.bisect_plane(lid, geom=lid.verts[:] + lid.edges[:] + lid.faces[:], plane_co=(0, 0, 0), plane_no=(0, -math.sin(a) * sign, math.cos(a) * sign), clear_inner=True)
+                F = E @ R('Y', tilt if sign > 0 else 0)
+                b.add(lid, F, mix(skin, BLUSH, .22), "skin", "head", angle=180, ao=.3)
+                D, arc = Vector((0, math.cos(a), math.sin(a))), []
+                for i in range(7):
+                    g = math.radians(-84 + 28 * i)
+                    arc.append(Vector((math.sin(g) * k, 0, 0)) * R0 * 1.09 + D * math.cos(g) * R0 * 1.09)
+                if sign > 0:
+                    arc.append(arc[-1] + Vector((.05 * k, -.02, .02 + .02 * f["lash"])) * r * f["lash"])
+                    b.add(limb(arc, [v * r * f["lash"] for v in (.008, .016, .021, .024, .026, .026, .022, .005)], 5, 10), F, line, "hair", "head", angle=80, ao=.2)
+                else:
+                    b.add(limb(arc, [.012 * r] * 7, 5, 7), F, mix(skin, BLUSH, .45), "skin", "head", angle=80, ao=.2)
+            q, w = .33 - .075 * f["anger"], f["brow_w"]
+            for j in range(3):
+                o = .035 * (j - 1)
+                b.add(limb([front(k * (.12 + .05 * j), q + o * .6, .035), front(k * .36, .415 + .02 * f["anger"] + o * .5, .045), front(k * (.58 + .05 * j), .345 + .03 * f["anger"] + o * .3, .025)],
+                           [v * r * w for v in (.036, .046, .010)], 6, 6, flat=.6, ref=(0, 1, 0)), None, mix(hair, BLACK, .15 + .08 * j), "hair", "head", angle=80, ao=.4)
+            M = T(.885 * r * k, -.03 * r, z - .02 * r) @ R('Z', 24 * k) @ R('Y', -8 * k)
+            b.add(ball(r * .085, r * .165, r * .25, 10, 8), M, lambda p, n: mix(skin, BLUSH, .25), "skin", "head", angle=180, ao=.5)
+            b.add(ball(r * .055, r * .105, r * .165, 8, 6), M @ T(.052 * r * k, .025 * r, .01 * r), mix(skin, hexc("#7a2f22"), .55), "skin", "head", angle=180, ao=.3)
+        if f["lips"] > 0:
+            lip, up = mix(skin, hexc("#b03a3a"), f["lips"]), .10 * f["smile"]
+            b.add(limb([front(x, q + up * abs(x) * 3, .012) for x, q in ((-.23, -.468), (-.10, -.425), (0, -.440), (.10, -.425), (.23, -.468))], [v * r for v in (.010, .036, .030, .036, .010)], 6, 10, flat=.8, ref=(0, 1, 0)), None, mix(lip, BLACK, .12), "leather", "head", angle=80, ao=.3)
+            b.add(limb([front(x, q + up * abs(x) * 3, .010) for x, q in ((-.19, -.485 - .02 * f["teeth"]), (0, -.525 - .05 * f["teeth"]), (.19, -.485 - .02 * f["teeth"]))], [v * r for v in (.010, .048, .010)], 6, 8, flat=.8, ref=(0, 1, 0)), None, lip, "leather", "head", angle=80, ao=.3)
+            b.add(limb([front(x, q + up * abs(x) * 3, .040) for x, q in ((-.26, -.470), (0, -.480), (.26, -.470))], [v * r for v in (.006, .013, .006)], 5, 8), None, hexc("#4a1a1c"), "skin", "head", ao=.2)
+            if f["teeth"]:
+                b.add(limb([front(x, q + up * abs(x) * 3, .030) for x, q in ((-.20, -.478), (0, -.496), (.20, -.478))], [v * r * f["teeth"] for v in (.012, .036, .012)], 6, 8, flat=.6, ref=(0, 1, 0)), None, hexc("#f2efe8"), "leather", "head", angle=80, ao=.1)
+        if beard:
+            self.beard(**beard)
+
+    def strand(self, way, width, col, tipc=None, ref=(0, 1, 0), flat=.6, segs=6, rings=6, bone="head"):
+        a, d = Vector(way[0]), Vector(way[-1]) - Vector(way[0])
+        l2 = max(1e-6, d.length_squared)
+        tipc = tipc or mix(col, WHITE, .22)
+        n = len(way)
+        rad = [width * (.62, 1.0, .86, .55)[min(3, int(i * 4 / n))] for i in range(n - 1)] + [width * .08]
+        self.b.add(limb(way, rad, segs, rings, flat=flat, ref=ref), None, lambda p, n: mix(mix(col, BLACK, .30), tipc, max(0, min(1, (p - a).dot(d) / l2))), "hair", bone, angle=80, jitter=.07, ao=.8)
+
+    def beard(self, col, length=.5, width=.15, n=9, moustache=1.0, curl=0.0, cover=1.0, chin_only=False):
+        r, rnd = self.hr, random.Random(len(self.name) * 7)
+        for layer, (span, count, L) in enumerate(((.80, n + 2, length), (.52, n, length * .82), (.26, max(3, n // 2), length * .7))):
+            if chin_only and layer == 0:
+                continue
+            for i in range(count):
+                a = -1 + 2 * i / max(1, count - 1)
+                x = span * a
+                q = (-.72 + .56 * abs(a) ** 1.6, -.64 + .16 * abs(a), -.60)[layer]
+                p, out = self.front(x, q, .01), Vector((x * .55, 1, -.25)).normalized()
+                l = r * L * (1 - .42 * abs(a)) * rnd.uniform(.88, 1.12)
+                inward = Vector((-p.x * .45, 0, 0))
+                way = [p - out * .05 * r, p + out * (.055 + .02 * layer) * r + Vector((0, 0, -.30 * l)), p + out * (.06 + .03 * layer) * r + inward * .45 + Vector((0, 0, -.68 * l)), p + out * (.02 + curl) * r + inward + Vector((0, 0, -l))]
+                self.strand(way, width * r * (1.05 - .25 * abs(a)), col, ref=out, flat=.7)
+        if moustache:
+            for k in (-1, 1):
+                for j in range(2):
+                    way = [self.front(.02 * k, -.335 - .02 * j, .03), self.front(.17 * k, -.36 - .05 * j, .075), self.front(.33 * k, -.44 - .06 * j, .06), self.front((.46 - .05 * j) * k, -.50 - .08 * j + curl * 2.2, .05)]
+                    self.strand(way, .082 * r * moustache * (1 - .2 * j), mix(col, WHITE, .10), ref=(0, 1, 0), flat=.75)
+
+    def hair(self, spikes=(), cap=1.07, back=.0, front=.25, split=3):
+        """A combed cap, and for every (x, y, z, dx, dy, dz, width) a lock of three strands."""
         b, r, z, h = self.b, self.hr, self.hz, self.c["hair"]
-        tmp = ball(r * cap, r * cap, r * cap, 20, 14)
+        rnd = random.Random(len(self.name))
+        tmp = ball(r * cap, r * cap, r * cap, 36, 14)
+        for v in tmp.verts:
+            a = math.atan2(v.co.x, v.co.y)
+            v.co *= 1 + .020 * math.sin(a * 11 + 4 * v.co.z / r) * smooth(1.0, .75, abs(v.co.z) / (r * cap))
         bmesh.ops.bisect_plane(tmp, geom=tmp.verts[:] + tmp.edges[:] + tmp.faces[:], plane_co=(0, r * .12, r * front), plane_no=(0, .78, -.62), clear_outer=True)
-        b.add(tmp, T(0, -r * .03, z + r * .05), grad(mix(h, BLACK, .35), h, z - r * .5, z + r), "cloth", "head")
+        b.add(tmp, T(0, -r * .03, z + r * .05), grad(mix(h, BLACK, .42), mix(h, BLACK, .08), z - r * .5, z + r), "hair", "head", angle=60)
         for (x, y, zz, dx, dy, dz, w) in spikes:
             p = Vector((x, y, zz)) * r + Vector((0, 0, z))
-            d = Vector((dx, dy, dz)) * r
-            b.add(tube([p, p + d * .55 + Vector((0, 0, .08 * r)), p + d], [w * r, w * r * .72, .02 * r], 7), None, grad(h, mix(h, WHITE, .22), z, z + r * 1.6), "cloth", "head")
+            d, out = Vector((dx, dy, dz)) * r, Vector((x, y, zz + .001)).normalized()
+            side = d.cross(out)
+            side = side.normalized() if side.length > 1e-4 else Vector((1, 0, 0))
+            for o, l, q in ((0, 1.0, .74), (-.62, .84, .52), (.62, .78, .50))[:split]:
+                g = p + side * o * w * r - out * .06 * r
+                e = d * l + side * o * w * r * .5 + Vector((rnd.uniform(-.05, .05), rnd.uniform(-.05, .05), rnd.uniform(-.05, .05))) * r
+                self.strand([g, g + e * .38 + out * .10 * r, g + e * .74 + out * .07 * r, g + e], w * r * q, h, ref=out, flat=.62)
 
     def cape(self, col, trim, width=.62, length=1.15, col2=None):
         def fn(u, v):
             x = (u - .5) * width * (1 + .75 * v)
-            return Vector((x, -.25 - .10 * v - .13 * math.cos((u - .5) * 3.0) - .035 * math.sin(u * 19) * v, 1.5 - length * v))
-        self.b.add(sheet(fn, 12, 9, .03), None, lambda p, n: trim if p.z < 1.5 - length * .94 else mix(col2 or col, col, (p.z - .4)), "cloth", near(self.B, ["cape1", "cape2"], 5))
+            return Vector((x, -.25 - .10 * v - .13 * math.cos((u - .5) * 3.0) - (.052 * math.sin(u * 21) + .018 * math.sin(u * 47 + 1)) * v ** .8, 1.5 - length * v + .012 * math.sin(u * 21)))
+        wf = near(self.B, ["cape1", "cape2"], 5)
+        self.b.add(sheet(fn, 26, 9, .03), None, lambda p, n: mix(col2 or col, col, (p.z - .4)), "cloth", wf, angle=70)
+        self.b.add(limb([fn(u / 20, .985) for u in range(21)], [.026] * 21, 5, 34), None, trim, "cloth", wf, angle=80)
+        for u in (.012, .988):
+            self.b.add(limb([fn(u, v / 8) for v in range(9)], [.017] * 9, 5, 10), None, trim, "cloth", wf, angle=80)
+
+    def cuirass(self, profile, col, trim, sy=.8, bones=("spine", "chest"), segs=24):
+        """Breastplate with a chest, a middle ridge and trimmed edges."""
+        line = spline([(r, 0, z) for r, z in profile], [1] * len(profile), 11)
+        t = lathe([(p.x, p.z) for p, _ in line], segs, 1, sy, cap=False)
+        low, high, wide, wf = profile[0][1], profile[-1][1], max(r for r, _ in profile), near(self.B, list(bones))
+        for v in t.verts:
+            if v.co.y > 0:
+                q, x = (v.co.z - low) / (high - low), v.co.x / wide
+                v.co.y += .034 * gauss(abs(x) - .42, .26) * gauss(q - .62, .20) + .016 * gauss(x, .10) * smooth(1, .7, q) - .012 * gauss(q - .28, .06) * gauss(x, .6)
+        self.b.add(t, None, col, "armor", wf, angle=50)
+        for r, z in (profile[0], profile[-1]):
+            self.b.add(lathe([(r - .014, -.016), (r + .014, -.010), (r + .017, .010), (r - .010, .020)], segs, 1, sy, cap=False), T(0, 0, z), trim, "armor", wf, angle=50)
 
     def pauldron(self, r, col, trim, x=0, both=True, spike=0):
         for k in ((-1, 1) if both else (1,)):
@@ -153,6 +342,19 @@ class Hero:
                       {"arm_l": (135, 35, 0), "arm_r": (135, -35, 0), "fore_l": (18, 0, 0), "fore_r": (18, 0, 0), "spine": (12, 0, 0), "chest": (8, 0, 0), "head": (14, 0, 0), "hips": (0, 0, 0, 0, 0, .14), "thigh_l": (18, 6, 0), "shin_l": (-40, 0, 0)},
                       {"arm_l": (95, 30, 0), "arm_r": (95, -30, 0), "fore_l": (10, 0, 0), "fore_r": (10, 0, 0), "spine": (-14, 0, 0)})
         add_action(A, "cast", .8, strike(*up), step=2)
+        def groove(base, moves):
+            """Dance: every move swings one axis of a bone; "up" only outwards, "hop" twice per swing, "turn" goes round."""
+            def fn(t):
+                p = {k: list((tuple(v) + (0,) * 6)[:6]) for k, v in {**st, **base}.items()}
+                for bone, axis, amp, freq, phase, *kind in moves:
+                    w = math.sin(math.tau * (freq * t + phase))
+                    w = {"up": max(0, w), "hop": abs(w), "turn": freq * t}.get(kind[0], w) if kind else w
+                    p.setdefault(bone, [0] * 6)[axis] += amp * w
+                return {k: tuple(v) for k, v in p.items()}
+            return fn
+        ult, (beat, base, moves) = ULTS[self.name], DANCES[self.name]
+        add_action(A, "ult", 1.25, strike(*ult), step=1)
+        add_action(A, "dance-loop", beat, groove(base, moves), step=2)
         fall = {"root": (84, 0, 0, 0, -.1, .16), "spine": (-6, 0, 0), "head": (-12, 0, 24), "arm_l": (30, 75, 0), "arm_r": (20, -80, 0), "fore_l": (20, 0, 0), "fore_r": (30, 0, 0), "thigh_l": (26, 10, 0), "shin_l": (-48, 0, 0), "thigh_r": (4, -10, 0), "shin_r": (-8, 0, 0)}
         hurt = {"hips": (0, 0, 0, 0, -.05, -.2), "spine": (22, 0, 10), "chest": (14, 0, 0), "head": (26, 0, 0), "arm_l": (-30, 45, 0), "arm_r": (-30, -45, 0), "thigh_l": (46, 5, 0), "shin_l": (-80, 0, 0), "thigh_r": (30, -5, 0), "shin_r": (-76, 0, 0), "root": (10, 0, 0)}
         for p in (fall, hurt):
@@ -163,7 +365,7 @@ class Hero:
         self.b.shade(ao=.62, dist=.34, samples=22, edge=.4)
         ob = self.b.object(self.arm)
         self.arm.scale = (self.scale,) * 3
-        export("champ_%s.glb" % self.name, True)
+        export("champ_%s.glb" % self.name, True, uvs=True)
 
 
 # --- Shared strike poses: (wind-up, contact, follow-through); contact lands at 40% of the clip ---
@@ -173,6 +375,53 @@ SLASH = ({"arm_r": (150, -30, 0), "fore_r": (50, 0, 0), "hand_r": (10, 0, 0), "c
 SWEEP = ({"arm_r": (70, -20, -70), "fore_r": (30, 0, 0), "hand_r": (-50, 0, 0), "chest": (0, 0, -52), "spine": (-6, 0, -22), "arm_l": (55, 10, 0), "hips": (0, 0, -14, 0, -.05, -.05)},
          {"arm_r": (84, 0, 34), "fore_r": (8, 0, 0), "hand_r": (-78, 0, 0), "chest": (-6, 0, 38), "spine": (-14, 0, 20), "arm_l": (-20, 50, 0), "hips": (0, 0, 12, 0, .2, -.08), "thigh_l": (40, 4, 0), "shin_l": (-40, 0, 0), "thigh_r": (-22, -4, 0), "cape1": (-36, 0, 14)},
          {"arm_r": (76, 0, 74), "fore_r": (24, 0, 0), "hand_r": (-70, 0, 0), "chest": (-6, 0, 58), "spine": (-12, 0, 24), "arm_l": (-24, 46, 0), "hips": (0, 0, 14, 0, .18, -.08), "thigh_l": (40, 4, 0), "shin_l": (-40, 0, 0), "thigh_r": (-22, -4, 0), "cape1": (-20, 0, 20)})
+
+
+# --- Ultimates: (wind-up, contact, follow-through) like the strikes above ---
+_LUNGE = {"thigh_l": (54, 4, 0), "shin_l": (-54, 0, 0), "thigh_r": (-30, -4, 0), "shin_r": (-14, 0, 0)}
+_KNEEL = {"thigh_l": (84, 6, 0), "shin_l": (-88, 0, 0), "thigh_r": (6, -6, 0), "shin_r": (-92, 0, 0)}
+_LEAP = {"thigh_l": (62, 8, 0), "shin_l": (-96, 0, 0), "thigh_r": (34, -8, 0), "shin_r": (-98, 0, 0)}
+ULTS = {
+    "erez": ({"arm_r": (172, -10, 0), "fore_r": (8, 0, 0), "hand_r": (-10, 0, 0), "arm_l": (56, 62, 0), "fore_l": (40, 0, 0), "spine": (14, 0, 0), "chest": (12, 0, -10), "head": (26, 0, 0), "hips": (0, 0, 0, 0, -.04, .05), "cape1": (-30, 0, 0)},
+             {"arm_r": (52, 4, 16), "fore_r": (10, 0, 0), "hand_r": (-74, 0, 0), "arm_l": (-34, 46, 0), "fore_l": (30, 0, 0), "spine": (-30, 0, 8), "chest": (-14, 0, 18), "head": (30, 0, -10), "hips": (0, 0, 6, 0, .16, -.40), "cape1": (-58, 0, 0), **_KNEEL},
+             {"arm_r": (46, 4, 18), "fore_r": (10, 0, 0), "hand_r": (-74, 0, 0), "arm_l": (-28, 50, 0), "fore_l": (30, 0, 0), "spine": (-24, 0, 6), "chest": (-10, 0, 14), "head": (30, 0, -8), "hips": (0, 0, 6, 0, .16, -.38), "cape1": (-30, 0, 0), **_KNEEL}),
+    "stephen": ({"arm_r": (70, -30, 0), "fore_r": (70, 0, 0), "arm_l": (70, 30, 0), "fore_l": (90, 0, 0), "spine": (-16, 0, 0), "head": (-10, 0, 0), "hips": (0, 0, 0, 0, 0, -.16), "thigh_l": (40, 8, 0), "shin_l": (-66, 0, 0), "thigh_r": (36, -8, 0), "shin_r": (-64, 0, 0)},
+                {"arm_r": (158, -38, 0), "fore_r": (6, 0, 0), "hand_r": (-10, 0, 0), "arm_l": (158, 52, 0), "fore_l": (6, 0, 0), "spine": (16, 0, 0), "chest": (14, 0, 0), "head": (28, 0, 0), "hips": (0, 0, 0, 0, 0, .34), "thigh_l": (22, 6, 0), "shin_l": (-60, 0, 0), "thigh_r": (-12, -4, 0), "shin_r": (-34, 0, 0), "cape1": (-24, 0, 0)},
+                {"arm_r": (128, -62, 0), "fore_r": (10, 0, 0), "arm_l": (124, 74, 0), "fore_l": (10, 0, 0), "spine": (10, 0, 0), "chest": (10, 0, 0), "head": (18, 0, 0), "hips": (0, 0, 0, 0, 0, .20), "thigh_l": (14, 6, 0), "shin_l": (-40, 0, 0), "thigh_r": (-8, -4, 0), "shin_r": (-24, 0, 0)}),
+    "amit": ({"arm_r": (150, -30, 0), "fore_r": (30, 0, 0), "spine": (16, 0, 0), "chest": (8, 0, -16), "head": (22, 0, 0), "hips": (0, 0, 0, 0, 0, .46), **_LEAP},
+             {"arm_r": (26, -6, 0), "fore_r": (66, 0, 0), "spine": (18, 0, 6), "chest": (12, 0, 10), "head": (26, 0, 14), "hips": (-10, 0, 0, 0, .10, -.30), "thigh_l": (70, 22, 0), "shin_l": (-98, 0, 0), "thigh_r": (20, -26, 0), "shin_r": (-70, 0, 0)},
+             {"arm_r": (70, -20, 0), "fore_r": (60, 0, 0), "spine": (22, 0, 4), "chest": (12, 0, 6), "head": (30, 0, 8), "hips": (-10, 0, 0, 0, .12, -.28), "thigh_l": (70, 22, 0), "shin_l": (-98, 0, 0), "thigh_r": (20, -26, 0), "shin_r": (-70, 0, 0)}),
+    "nissim": ({"arm_l": (60, 50, 0), "fore_l": (60, 0, 0), "arm_r": (164, -14, 0), "fore_r": (26, 0, 0), "spine": (12, 0, 0), "chest": (8, 0, -14), "head": (18, 0, 0), "hips": (0, 0, 0, 0, -.05, .05), "cape1": (-20, 0, 0), "orbit": (0, 0, 120, 0, 0, .3)},
+               {"arm_l": (-24, 50, 0), "fore_l": (40, 0, 0), "arm_r": (66, -4, 16), "fore_r": (4, 0, 0), "spine": (-20, 0, 8), "chest": (-10, 0, 24), "head": (12, 0, -14), "hips": (0, 0, 0, 0, .20, -.14), "cape1": (-46, 0, 0), "orbit": (0, 0, 300, 0, 0, -.2), **_LUNGE},
+               {"arm_l": (-20, 50, 0), "fore_l": (40, 0, 0), "arm_r": (60, -4, 20), "fore_r": (8, 0, 0), "spine": (-16, 0, 8), "chest": (-8, 0, 24), "head": (12, 0, -14), "hips": (0, 0, 0, 0, .18, -.12), "cape1": (-24, 0, 0), "orbit": (0, 0, 330), **_LUNGE}),
+    "rogo": ({"arm_l": (168, 22, 0), "arm_r": (168, -22, 0), "fore_l": (40, 0, 0), "fore_r": (40, 0, 0), "spine": (20, 0, 0), "chest": (10, 0, 0), "head": (20, 0, 0), "hips": (0, 0, 0, 0, 0, .50), **_LEAP},
+             {"arm_l": (58, 8, 0), "arm_r": (58, -8, 0), "fore_l": (6, 0, 0), "fore_r": (6, 0, 0), "spine": (-42, 0, 0), "chest": (-14, 0, 0), "head": (40, 0, 0), "hips": (0, 0, 0, 0, .10, -.30), "thigh_l": (72, 18, 0), "shin_l": (-82, 0, 0), "thigh_r": (62, -20, 0), "shin_r": (-86, 0, 0)},
+             {"arm_l": (52, 14, 0), "arm_r": (52, -14, 0), "fore_l": (10, 0, 0), "fore_r": (10, 0, 0), "spine": (-36, 0, 0), "chest": (-10, 0, 0), "head": (38, 0, 0), "hips": (0, 0, 0, 0, .10, -.26), "thigh_l": (66, 18, 0), "shin_l": (-76, 0, 0), "thigh_r": (56, -20, 0), "shin_r": (-80, 0, 0)}),
+    "yakir": ({"arm_l": (110, 60, 0), "fore_l": (30, 0, 0), "arm_r": (40, -40, 0), "fore_r": (90, 0, 0), "root": (0, 0, -70), "spine": (6, 0, -16), "hips": (0, 0, 0, 0, 0, -.10), "thigh_l": (30, 8, 0), "shin_l": (-50, 0, 0), "thigh_r": (24, -8, 0), "shin_r": (-48, 0, 0)},
+              {"arm_l": (96, -6, 0), "fore_l": (4, 0, 0), "arm_r": (100, 6, 0), "fore_r": (4, 0, 0), "root": (0, 0, 360), "spine": (-14, 0, 0), "head": (10, 0, 0), "hips": (0, 0, 0, 0, .14, -.06), **_LUNGE},
+              {"arm_l": (120, 24, 0), "fore_l": (10, 0, 0), "arm_r": (120, -24, 0), "fore_r": (10, 0, 0), "root": (0, 0, 360), "spine": (4, 0, 0), "head": (16, 0, 0), "hips": (0, 0, 0, 0, .06, 0)}),
+    "edgy": ({"arm_l": (70, 40, 0), "arm_r": (60, -50, 0), "fore_l": (60, 0, 0), "fore_r": (50, 0, 0), "root": (0, 0, -90), "spine": (-10, 0, 0), "hips": (0, 0, 0, 0, 0, -.14), "thigh_l": (36, 6, 0), "shin_l": (-60, 0, 0), "thigh_r": (32, -6, 0), "shin_r": (-58, 0, 0)},
+             {"arm_l": (118, 22, 0), "arm_r": (150, -40, 0), "fore_l": (10, 0, 0), "fore_r": (6, 0, 0), "root": (0, 0, 360), "spine": (10, 0, 0), "chest": (10, 0, 0), "head": (20, 0, 0), "hips": (0, 0, 0, 0, 0, .36), "thigh_r": (44, 0, 0), "shin_r": (-96, 0, 0), "cape1": (-56, 0, 0)},
+             {"arm_l": (96, 14, 0), "arm_r": (120, -60, 0), "fore_l": (16, 0, 0), "fore_r": (10, 0, 0), "root": (0, 0, 360), "spine": (6, 0, 0), "head": (12, 0, 0), "hips": (0, 0, 0, 0, 0, .10), "thigh_r": (22, 0, 0), "shin_r": (-44, 0, 0), "cape1": (-34, 0, 0)}),
+}
+# --- Victory dances: (seconds, pose, moves); a move is (bone, axis, amount, swings per loop, phase[, kind]) ---
+_STEP = [("thigh_l", 0, 40, 2, 0, "up"), ("shin_l", 0, -62, 2, 0, "up"), ("thigh_r", 0, 40, 2, .5, "up"), ("shin_r", 0, -62, 2, .5, "up")]
+DANCES = {
+    "erez": (2.0, {"arm_r": (160, -18, 0), "fore_r": (24, 0, 0), "hand_r": (-24, 0, 0), "arm_l": (-8, 46, 0), "fore_l": (96, 0, 0), "head": (14, 0, 0)},
+             [("arm_r", 0, 17, 4, 0), ("fore_r", 0, 16, 4, .1), ("hips", 5, .07, 2, 0, "hop"), ("hips", 2, 12, 2, 0), ("chest", 1, 6, 2, .1), ("cape1", 0, -14, 4, .2), ("pet_l", 5, .42, 1, 0, "hop"), ("pet_r", 5, .42, 1, .25, "hop"), ("pet_l", 2, 360, 1, 0, "turn"), ("pet_r", 2, -360, 1, 0, "turn")] + _STEP),
+    "stephen": (2.4, {"arm_l": (128, 50, 0), "arm_r": (128, -50, 0), "fore_l": (16, 0, 0), "fore_r": (16, 0, 0), "head": (14, 0, 0)},
+                [("root", 2, 360, 1, 0, "turn"), ("arm_l", 0, 30, 2, 0), ("arm_r", 0, 30, 2, .5), ("fore_l", 0, 26, 2, .15), ("fore_r", 0, 26, 2, .65), ("hips", 3, .07, 2, 0), ("hips", 1, 9, 2, 0), ("hips", 5, .06, 2, 0, "hop"), ("head", 1, 10, 2, .25)] + _STEP),
+    "amit": (2.0, {"spine": (-12, 0, 0), "thigh_l": (22, 20, 0), "thigh_r": (6, -20, 0), "shin_l": (-34, 0, 0), "shin_r": (-20, 0, 0), "hips": (0, 0, 0, 0, 0, -.09)},
+             [("head", 0, 30, 4, 0), ("spine", 0, 10, 4, .05), ("chest", 2, 8, 2, 0), ("fore_r", 0, 30, 8, 0), ("arm_r", 0, 10, 4, 0), ("root", 5, .20, 1, .0, "up"), ("hips", 2, 14, 1, .1), ("thigh_r", 0, 46, 1, 0, "up"), ("shin_r", 0, -40, 1, 0, "up")]),
+    "nissim": (2.0, {"arm_l": (66, 24, 0), "fore_l": (62, 0, 0), "arm_r": (74, -26, 0), "fore_r": (44, 0, 10)},
+               [("arm_l", 0, 24, 2, 0), ("hand_l", 0, -18, 2, 0), ("arm_r", 1, 16, 2, .25), ("arm_r", 0, 14, 2, .5), ("hips", 3, .09, 1, 0), ("hips", 1, 8, 1, 0), ("hips", 2, 14, 2, .1), ("hips", 5, .05, 2, 0, "hop"), ("head", 1, 11, 2, .25), ("cape1", 0, -12, 2, .2), ("orbit", 2, 360, 1, 0, "turn"), ("orbit", 5, .16, 1, 0)] + _STEP),
+    "rogo": (2.0, {"arm_l": (52, 30, 0), "arm_r": (52, -30, 0), "fore_l": (92, 0, 0), "fore_r": (92, 0, 0), "spine": (-12, 0, 0), "hips": (0, 0, 0, 0, 0, -.10), "head": (14, 0, 0)},
+             [("arm_l", 0, 34, 2, 0), ("arm_r", 0, 34, 2, .5), ("fore_l", 0, 26, 2, .1), ("fore_r", 0, 26, 2, .6), ("chest", 2, 12, 2, 0), ("hips", 5, .08, 2, 0, "hop"), ("head", 0, 12, 4, 0), ("thigh_l", 0, 58, 1, 0, "up"), ("shin_l", 0, -66, 1, 0, "up"), ("thigh_r", 0, 58, 1, .5, "up"), ("shin_r", 0, -66, 1, .5, "up"), ("thigh_l", 1, 14, 1, 0, "up"), ("thigh_r", 1, -14, 1, .5, "up")]),
+    "yakir": (2.0, {"arm_l": (150, 26, 0), "fore_l": (24, 0, 0), "hand_l": (-60, 0, 0), "arm_r": (96, -34, 0), "fore_r": (18, 0, 0)},
+              [("arm_r", 0, 58, 2, 0), ("arm_r", 1, 16, 2, .25), ("arm_l", 1, 12, 2, 0), ("hips", 2, 20, 2, 0), ("chest", 2, -14, 2, 0), ("hips", 3, .08, 2, .25), ("hips", 5, .06, 2, 0, "hop"), ("head", 1, 10, 2, .1)] + _STEP),
+    "edgy": (2.4, {"arm_l": (72, 48, 0), "arm_r": (140, -44, 0), "fore_l": (30, 0, 0), "fore_r": (12, 0, 0), "head": (10, 0, 0), "cape1": (-34, 0, 0), "thigh_r": (26, -4, 0), "shin_r": (-66, 0, 0)},
+             [("root", 2, 360, 1, 0, "turn"), ("hips", 5, .09, 1, 0, "hop"), ("arm_l", 0, 18, 1, 0), ("arm_r", 0, 18, 1, .25), ("chest", 1, 9, 1, 0), ("hips", 1, 6, 1, .1), ("head", 1, 9, 1, .3), ("cape1", 0, -10, 2, 0), ("shin_r", 0, 22, 1, 0)]),
+}
 
 
 def punch(s):
@@ -197,30 +446,44 @@ THROW = ({"arm_r": (165, -26, 0), "fore_r": (70, 0, 0), "chest": (16, 0, -36), "
 
 
 def fox(b, x, y, bone, col, s=1.0):
-    M = T(x, y, 0) @ S(s)
-    cr = hexc("#fff0dc")
-    b.add(ball(.13, .25, .14, 14, 9), M @ T(0, 0, .27), lambda p, n: mix(cr, col, (n.z + .7) * 1.2), "cloth", bone)
-    b.add(ball(.13, .14, .125, 14, 9), M @ T(0, .27, .42), col, "cloth", bone)
-    b.add(tube([(0, .36, .4), (0, .48, .375)], [.065, .035], 8), M, cr, "cloth", bone)
-    b.add(ball(.022), M @ T(0, .51, .385), BLACK, "cloth", bone)
+    M, cr, dark = T(x, y, 0) @ S(s), hexc("#fff0dc"), mix(col, BLACK, .5)
+    fur = dict(mat="hair", bone=bone, angle=80)
+    def tuft(way, w, c0, c1, ref=(0, 0, 1)):
+        a, d = M @ Vector(way[0]), (M @ Vector(way[-1])) - (M @ Vector(way[0]))
+        b.add(limb(way, [w * .7, w, w * .75, w * .08], 6, 5, flat=.65, ref=ref), M, lambda p, n: mix(c0, c1, max(0, min(1, (p - a).dot(d) / d.length_squared))), **fur)
+    b.add(ball(.13, .25, .14, 14, 10), M @ T(0, 0, .27), lambda p, n: mix(cr, col, (n.z + .7) * 1.2), **fur)
+    b.add(ball(.128, .135, .118, 14, 10), M @ T(0, .27, .42), lambda p, n: mix(cr, col, smooth(-.5, -.05, n.z)), **fur)
+    b.add(limb([(0, .35, .402), (0, .43, .385), (0, .495, .372)], [.066, .044, .026], 10, 5), M, lambda p, n: mix(cr, col, smooth(.1, .8, n.z)), **fur)
+    b.add(ball(.022, .018, .018, 8, 6), M @ T(0, .515, .382), BLACK, "leather", bone)
     for k in (-1, 1):
-        b.add(lathe([(.055, 0), (0, .17)], 5), M @ T(.075 * k, .24, .5) @ R('Y', 14 * k), mix(col, BLACK, .35), "cloth", bone, angle=20)
-        b.add(ball(.018), M @ T(.06 * k, .385, .455), BLACK, "cloth", bone)
+        b.add(lathe([(.058, 0), (.040, .07), (0, .18)], 6, 1, .55), M @ T(.076 * k, .245, .495) @ R('Y', 16 * k), lambda p, n: mix(col, dark, smooth(.56 * s, .68 * s, p.z)), "hair", bone, angle=30)
+        b.add(lathe([(.034, 0), (0, .115)], 5, 1, .4), M @ T(.076 * k, .268, .508) @ R('Y', 16 * k), cr, "hair", bone, angle=30)
+        b.add(ball(.021, .014, .025, 8, 6), M @ T(.060 * k, .378, .452), BLACK, "leather", bone)
+        b.add(ball(.006, .005, .006, 5, 4), M @ T(.065 * k, .392, .461), WHITE, "glow", bone)
+        for i in range(2):
+            tuft([(.09 * k, .27, .40 - .03 * i), (.135 * k, .255, .375 - .035 * i), (.165 * k, .225, .345 - .04 * i), (.175 * k, .195, .315 - .04 * i)], .036, col, cr)
         for yy in (.14, -.15):
-            b.add(tube([(.075 * k, yy, .22), (.08 * k, yy + .02, .03)], [.045, .032], 7), M, mix(col, BLACK, .45), "cloth", bone)
-    b.add(tube([(0, -.22, .3), (0, -.4, .4), (0, -.55, .58)], [.05, .1, .03], 9), M, grad(col, cr, .35 * s, .62 * s), "cloth", bone)
+            b.add(limb([(.075 * k, yy, .24), (.08 * k, yy - .01, .13), (.08 * k, yy + .015, .035)], [.054, .034, .032], 8, 5), M, lambda p, n: mix(dark, col, smooth(.10 * s, .22 * s, p.z)), **fur)
+            b.add(ball(.036, .050, .026, 8, 5), M @ T(.08 * k, yy + .032, .024), dark, "hair", bone, angle=80)
+    for i in range(3):
+        tuft([(.05 * (i - 1), .20, .37), (.055 * (i - 1), .265, .31), (.045 * (i - 1), .27, .24), (.02 * (i - 1), .24, .18)], .050, cr, WHITE, ref=(0, 1, 0))
+    for i, (dx, dz) in enumerate(((0, .05), (-.06, 0), (.06, 0), (-.03, -.05), (.03, -.05))):
+        tuft([(0, -.20, .30), (dx * .8, -.36, .38 + dz * .6), (dx, -.50, .50 + dz), (dx * .3, -.58, .66 + dz)], .066, col, cr)
 
 
 def erez():
-    h = Hero("erez", 1.03, sw=.37, chest=.35, skin=hexc("#e0a67e"), hair=hexc("#3a2418"), top=hexc("#2450b8"), pants=hexc("#2b3350"), boots=hexc("#5b3a26"), gloves=LEATHER, eyes=hexc("#2a4a7a"))
+    h = Hero("erez", 1.03, sw=.37, chest=.35, skin=hexc("#e0a67e"), hair=hexc("#3a2418"), top=hexc("#2450b8"), pants=hexc("#2b3350"), boots=hexc("#5b3a26"), gloves=LEATHER, eyes=hexc("#3f7fc4"), cuff=STEEL_D, collar=hexc("#1a3478"),
+             face=dict(brow=1.25, jaw=1.35, chin=1.2, nose=1.05, lid=32, anger=.75, brow_w=1.35), beard=dict(col=hexc("#3f281a"), length=.50, moustache=1.05))
     b = h.b
-    h.hair([(0, .5, .85, 0, .5, .5, .34), (-.45, .4, .8, -.3, .4, .45, .3), (.45, .4, .8, .3, .4, .45, .3), (0, -.1, 1.0, 0, -.4, .55, .36), (-.4, -.4, .8, -.4, -.5, .3, .32), (.4, -.4, .8, .4, -.5, .3, .32), (0, -.8, .4, 0, -.6, 0, .36)])
-    b.add(ball(.21, .13, .13, 12, 8), T(0, .19, h.hz - .22), h.c["hair"], "cloth", "head")
-    b.add(lathe([(.30, 1.04), (.345, 1.18), (.39, 1.36), (.35, 1.48), (.24, 1.53)], 18, 1, .8, cap=False), None, grad(STEEL_D, STEEL, 1.0, 1.45), "armor", near(h.B, ["spine", "chest"]))
-    b.add(plate([(0, -.16), (.13, .05), (.07, .16), (-.07, .16), (-.13, .05)], .06, .02), T(0, .31, 1.34) @ R('X', -8), GOLD, "armor", "chest")
-    for i in range(14):
-        a = math.tau * i / 14
-        b.add(tube([(math.cos(a) * .27, math.sin(a) * .22, 1.52), (math.cos(a) * .42, math.sin(a) * .35, 1.47)], [.09, .025], 6), None, grad(hexc("#8b7a6c"), hexc("#e8ddd0"), 1.44, 1.56), "cloth", "chest", jitter=.15)
+    h.hair([(x, .60 - .25 * x * x, .74 - .3 * x * x, x * .45, .02, .50, .25) for x in (-.62, -.32, 0, .32, .62)] + [(x, .12, .97 - .35 * x * x, x * .5, -.42, .36, .28) for x in (-.55, -.2, .2, .55)]
+           + [(-.62, -.45, .55, -.28, -.40, -.05, .30), (0, -.62, .72, 0, -.50, .05, .32), (.62, -.45, .55, .28, -.40, -.05, .30), (-.48, -.80, .05, -.06, -.18, -.42, .30), (0, -.92, .05, 0, -.18, -.46, .32), (.48, -.80, .05, .06, -.18, -.42, .30), (-.86, .10, .16, -.04, .10, -.40, .17), (.86, .10, .16, .04, .10, -.40, .17)], split=2)
+    h.cuirass([(.30, 1.04), (.345, 1.18), (.39, 1.36), (.35, 1.48), (.24, 1.53)], grad(STEEL_D, STEEL, 1.0, 1.45), GOLD)
+    b.add(plate([(0, -.16), (.13, .05), (.07, .16), (-.07, .16), (-.13, .05)], .06, .02), T(0, .345, 1.33) @ R('X', -8), GOLD, "armor", "chest")
+    for n, rise, reach in ((15, 1.545, .40), (12, 1.575, .33)):
+        for i in range(n):
+            a = math.tau * (i + .5 * (n == 12)) / n
+            c, d = math.cos(a), math.sin(a)
+            h.strand([(c * .20, d * .165, rise), (c * .29, d * .24, rise + .015), (c * reach, d * reach * .84, rise - .06 - .03 * (i % 2)), (c * (reach + .05), d * (reach + .05) * .84, rise - .15 - .05 * (i % 2))], .072, hexc("#a8937f"), hexc("#f0e6da"), ref=(c, d, 1), flat=.6, rings=5, bone="chest")
     h.pauldron(.235, STEEL, GOLD, .02, spike=2)
     h.bracer(STEEL, GOLD); h.belt(LEATHER, GOLD, .30)
     for k in (-1, 0, 1):
@@ -239,15 +502,25 @@ def erez():
 
 def stephen():
     gold, teal, cream = hexc("#ffc230"), hexc("#17a8a8"), hexc("#fff3d6")
-    h = Hero("stephen", .86, sw=.29, chest=.28, belly=.25, hip=.24, arm=.095, leg=.12, head=.36, skin=hexc("#c98a5c"), hair=hexc("#1c1512"), top=cream, pants=hexc("#0f6f78"), boots=hexc("#8a5a2e"), eyes=hexc("#3a2010"))
+    h = Hero("stephen", .86, sw=.29, chest=.28, belly=.25, hip=.24, arm=.095, leg=.12, head=.36, skin=hexc("#c98a5c"), hair=hexc("#1c1512"), top=cream, pants=hexc("#0f6f78"), boots=hexc("#8a5a2e"), eyes=hexc("#8a4f1e"), cuff=gold, collar=gold,
+             face=dict(eye=1.12, lid=23, low=38, smile=1.1, teeth=1, nose=.9, nose_w=1.2, jaw=.9, cheek=1.25, lips=.5, brow=.8, anger=-.2))
     b = h.b
-    h.hair([(0, .55, .8, .15, .35, .3, .34), (-.45, .4, .75, -.2, .35, .2, .32), (.45, .4, .75, .25, .3, .25, .32), (0, 0, 1.0, .1, .1, .35, .4), (.3, -.5, .8, .1, -.35, .15, .36), (-.3, -.5, .8, -.1, -.35, .15, .36)])
-    b.add(ball(.075, .02, .03, 12, 6), T(0, .315, h.hz - .175), WHITE, "cloth", "head")
+    h.hair(front=.30)
+    rnd, r, z = random.Random(3), h.hr, h.hz
+    for i in range(66):
+        q, a = 1 - (i + .5) / 66 * 1.45, i * 2.39996
+        c = Vector((math.sin(a) * math.sqrt(1 - q * q), math.cos(a) * math.sqrt(1 - q * q), q))
+        if .78 * (c.y - .12) - .62 * (c.z - .30) > .06:
+            continue
+        t1 = c.orthogonal().normalized()
+        t1 = t1 * math.cos(i * 1.7) + c.cross(t1) * math.sin(i * 1.7)
+        t2, o, w = c.cross(t1), Vector((0, -.02, z + .02)) + c * r * 1.02, r * rnd.uniform(.11, .15)
+        h.strand([o - t1 * w, o + c * w * 1.0 - t1 * w * .4 + t2 * w * .8, o + c * w * 1.5 + t1 * w * .7 + t2 * w * .3, o + c * w * .9 + t1 * w * 1.0 - t2 * w * .7, o + c * w * .1 + t1 * w * .2 - t2 * w * .9], w * .74, h.c["hair"], hexc("#5a3b28"), ref=c, flat=.9, segs=5, rings=6)
     def robe(u, v):
         a = math.tau * u
-        r = .27 + .20 * v ** 1.2 + .018 * math.cos(a * 8) * v
+        r = .27 + .20 * v ** 1.2 + (.030 * math.cos(a * 9) + .010 * math.cos(a * 20 + 1)) * v
         return Vector((math.cos(a) * r, math.sin(a) * r * .85, .98 - .72 * v))
-    b.add(sheet(robe, 32, 6, .025), None, lambda p, n: gold if p.z < .34 else mix(teal, cream, (p.z - .4) * 1.1), "cloth", lambda p: {"hips": .55, "thigh_r" if p.x > 0 else "thigh_l": .45} if abs(p.x) > .05 else {"hips": 1.0})
+    b.add(sheet(robe, 40, 7, .025), None, lambda p, n: gold if p.z < .34 else mix(teal, cream, (p.z - .4) * 1.1), "cloth", lambda p: {"hips": .55, "thigh_r" if p.x > 0 else "thigh_l": .45} if abs(p.x) > .05 else {"hips": 1.0})
     for k in range(12):
         a = math.tau * k / 12
         b.add(plate([(-.09, 0), (0, -.24), (.09, 0), (0, .05)], .03, .008), R('Z', math.degrees(a)) @ T(0, .25, 1.5) @ R('X', 42), [gold, teal][k % 2], "cloth", "chest")
@@ -260,17 +533,28 @@ def stephen():
     b.add(tube([(0, .0, -.85), (.02, 0, 0), (0, 0, .95)], [.035, .042, .035], 8), M, hexc("#8a5a2e"), "cloth", "hand_r")
     for k in range(10):
         b.add(plate([(-.05, .2), (.05, .2), (0, .37)], .04, .01), M @ T(0, 0, 1.2) @ R('Y', k * 36), gold, "armor", "hand_r")
-    b.add(ball(.19, .1, .19, 16, 10), M @ T(0, 0, 1.2), hexc("#ffe27a"), "glow", "hand_r")
+    b.add(ball(.19, .1, .19, 18, 12), M @ T(0, 0, 1.2), lambda p, n: mix(hexc("#ff9a1e"), hexc("#ffd94a"), .5 + .5 * n.y), "glow", "hand_r")
+    for zz, rr in ((-.62, .040), (-.30, .044), (.30, .044), (.62, .040), (.96, .040)):
+        b.add(lathe([(rr, -.022), (rr + .018, -.008), (rr + .018, .008), (rr, .022)], 12, cap=False), M @ T(0, 0, zz), gold, "armor", "hand_r")
+    b.add(limb([(math.cos(math.tau * i / 16) * (.27 + .20 + .030 * math.cos(math.tau * i / 16 * 9)), math.sin(math.tau * i / 16) * .47 * .85, .275) for i in range(17)], [.017] * 17, 5, 48), None, gold, "armor", lambda p: {"hips": .55, "thigh_r" if p.x > 0 else "thigh_l": .45}, angle=80)
     h.animate(THRUST, None, {"arm_r": (30, -14, 0), "fore_r": (24, 0, 0), "hand_r": (-54, 0, 0)}, .5)
     h.finish()
 
 
 def amit():
     pink, red = hexc("#ff3f96"), hexc("#e8203c")
-    h = Hero("amit", 1.0, sw=.33, chest=.31, belly=.25, skin=hexc("#e8b48e"), hair=hexc("#2a1a14"), top=hexc("#23222e"), pants=hexc("#2c3a5e"), boots=hexc("#d8dce6"), sleeve=hexc("#2a2834"), eyes=hexc("#3b2416"))
+    h = Hero("amit", 1.0, sw=.33, chest=.31, belly=.25, skin=hexc("#e8b48e"), hair=hexc("#2a1a14"), top=hexc("#23222e"), pants=hexc("#2c3a5e"), boots=hexc("#d8dce6"), sleeve=hexc("#2a2834"), eyes=hexc("#a8452a"), cuff=pink, collar=hexc("#3a3946"),
+             face=dict(brow=1.05, anger=.4, smile=.9, lid=30, lips=.35, jaw=1.1, brow_w=1.15))
     b = h.b
     h.hair([(0, .45, .9, .1, .55, .75, .34), (-.4, .35, .85, -.25, .4, .7, .3), (.4, .35, .85, .35, .35, .6, .3), (0, -.05, 1.0, 0, -.2, .85, .38), (-.4, -.3, .85, -.45, -.4, .55, .33), (.4, -.3, .85, .45, -.4, .55, .33), (0, -.7, .6, 0, -.7, .25, .38)])
-    b.add(tube([(-.02, .24, h.hz + .27), (0, .36, h.hz + .44), (.05, .44, h.hz + .60)], [.09, .07, .01], 7), None, pink, "cloth", "head")
+    for i in range(7):
+        a = math.radians(62 - 24 * i)
+        out = Vector((0, math.sin(a), math.cos(a)))
+        root = Vector((0, 0, h.hz + .02)) + out * h.hr * .96
+        l = (.30, .40, .46, .44, .38, .30, .22)[i]
+        for x, k in ((0, 1.0), (.10, .82), (-.10, .78)):
+            side = Vector((x * h.hr, 0, 0))
+            h.strand([root + side, root + side * 1.3 + out * l * .4, root + side * 1.1 + out * l * .75 + Vector((0, -.03, 0)), root + side * .6 + out * l * k + Vector((0, -.10, 0))], h.hr * .20 * k, pink, hexc("#ffa6d8"), ref=(1, 0, 0), flat=.9)
     for k in (-1, 1):
         b.add(lathe([(.12, 0), (.13, .03), (.13, .09), (.09, .11)], 14), T(.27 * k, 0, h.hz - .02) @ R('Y', 90 * k), BLACK, "armor", "head")
         b.add(lathe([(.075, 0), (.07, .015), (0, .015)], 14), T(.38 * k, 0, h.hz - .02) @ R('Y', 90 * k), pink, "glow", "head")
@@ -288,6 +572,13 @@ def amit():
     b.add(plate([(x * .6, z * .6 - .06) for x, z in body], .115, .008), G, WHITE, "cloth", "chest")
     b.add(box(.085, .06, 1.0, .012), G @ T(0, .03, .05), hexc("#6e4426"), "cloth", "chest")
     b.add(plate([(-.06, 0), (.06, 0), (.12, .24), (-.05, .19)], .06, .012), G @ T(0, .03, 1.03), red, "armor", "chest")
+    for zz in (-.27, -.14):
+        b.add(box(.15, .03, .045, .008), G @ T(0, .062, zz), BLACK, "armor", "chest")
+    for zz in (.20, .32, .44, .56, .68, .80, .92):
+        b.add(box(.088, .010, .010, 0), G @ T(0, .062, zz), GOLD, "armor", "chest")
+    for i in range(6):
+        b.add(ball(.020, .020, .020, 6, 5), G @ T((-.075, .115)[i % 2], .03, 1.07 + .055 * (i // 2)), GOLD, "armor", "chest")
+    b.add(plate([(-.02, .14), (.07, .14), (.02, .02), (.075, .02), (-.05, -.16), (-.005, -.02), (-.06, -.02)], .02, .003), T(0, .262, 1.36), pink, "cloth", "chest")
     for i in range(3):
         b.add(box(.012, .012, 1.3, 0), G @ T(-.022 + .022 * i, .068, -.25), hexc("#ffd0ea"), "glow", "chest")
     grip = {"arm_l": (46, 22, 0), "fore_l": (70, 0, -30), "arm_r": (28, -12, 0), "fore_r": (66, 0, 34)}
@@ -299,57 +590,76 @@ def amit():
 
 
 def nissim():
-    green, cream, grey = hexc("#1f8a5a"), hexc("#efe6d0"), hexc("#c9ced6")
-    h = Hero("nissim", 1.0, sw=.32, chest=.32, belly=.33, hip=.28, skin=hexc("#dba47c"), hair=grey, top=green, pants=hexc("#4e463c"), boots=hexc("#4a2f1e"), eyes=hexc("#2a3a30"))
+    green, cream, grey, silver = hexc("#1f8a5a"), hexc("#efe6d0"), hexc("#c9ced6"), hexc("#e4e8ef")
+    h = Hero("nissim", 1.0, sw=.32, chest=.32, belly=.33, hip=.28, skin=hexc("#dba47c"), hair=grey, top=green, pants=hexc("#4e463c"), boots=hexc("#5a3823"), eyes=hexc("#3f7a4c"), cuff=GOLD, collar=cream,
+             face=dict(nose=1.2, nose_w=1.15, brow_w=1.35, lid=33, low=30, anger=-.45, cheek=1.3), beard=dict(col=silver, length=.62, moustache=1.25, curl=.03))
     b = h.b
-    h.hair([(-.75, .1, .35, -.25, .1, .2, .3), (.75, .1, .35, .25, .1, .2, .3), (-.6, -.5, .4, -.35, -.3, .15, .34), (.6, -.5, .4, .35, -.3, .15, .34), (0, -.9, .2, 0, -.35, .05, .4), (0, .35, .95, .2, .3, .2, .3)], front=.42)
+    h.hair([(-.78, .12, .30, -.26, .02, .10, .30), (.78, .12, .30, .26, .02, .10, .30), (-.80, -.15, .05, -.24, -.10, -.02, .28), (.80, -.15, .05, .24, -.10, -.02, .28), (-.62, -.5, .42, -.32, -.26, .12, .32), (.62, -.5, .42, .32, -.26, .12, .32),
+            (0, -.85, .30, 0, -.34, .02, .40), (-.35, -.80, .05, -.12, -.28, -.16, .34), (.35, -.80, .05, .12, -.28, -.16, .34), (-.10, .32, .96, -.16, .20, .20, .20), (.14, .28, .96, .22, .14, .16, .20)], front=.42)
     r, z = h.hr, h.hz
-    b.add(ball(r * .62, r * .34, r * .5, 14, 9), T(0, r * .5, z - r * .72), grey, "cloth", "head")
     for k in (-1, 1):
-        b.add(tube([(.01 * k, r * 1.0, z - r * .36), (r * .4 * k, r * .86, z - r * .5)], [.042, .012], 7), None, WHITE, "cloth", "head")
-        b.add(lathe([(.088, -.012), (.1, 0), (.088, .012), (.076, 0)], 16, cap=False), T(r * .37 * k, r * 1.0, z + r * .07) @ R('X', 90) @ R('Y', 14 * k), GOLD, "armor", "head")
-        b.add(tube([(r * .66 * k, r * .9, z + r * .08), (r * .95 * k, 0, z + r * .1)], [.012, .012], 5), None, GOLD, "armor", "head")
-        b.add(plate([(0, 0), (.13, .02), (.2, -.62), (.03, -.62)], .04, .012), T(.045 * k, .25, 1.5) @ S(k, 1, 1) @ R('X', 2), hexc("#146644"), "cloth", near(h.B, ["chest", "spine", "hips"]))
-    b.add(box(.08, .02, .02, 0), T(0, r * 1.03, z + r * .08), GOLD, "armor", "head")
-    b.add(ball(.17, .08, .27, 12, 8), T(0, .19, 1.28), cream, "cloth", "chest")
+        b.add(lathe([(.082, -.010), (.095, -.004), (.095, .006), (.082, .011), (.076, 0)], 24, cap=False), T(r * .365 * k, r * 1.05, z + r * .06) @ R('X', 90) @ R('Y', 10 * k), GOLD, "armor", "head", angle=60)
+        b.add(limb([(r * .66 * k, r * 1.0, z + r * .10), (r * .90 * k, r * .55, z + r * .12), (r * .97 * k, 0, z + r * .10)], [.010, .010, .010], 6, 10), None, GOLD, "armor", "head", angle=80)
+        lapel = [(0, 0), (.13, .02), (.205, -.30), (.17, -.62), (.03, -.62)]
+        W = T(.045 * k, .25, 1.5) @ S(k, 1, 1) @ R('X', 2)
+        b.add(plate(lapel, .04, .012), W, hexc("#146644"), "cloth", near(h.B, ["chest", "spine", "hips"]))
+        b.add(limb([(x, .024, zz) for x, zz in lapel[1:4]] + [(.03, .024, -.62)], [.010] * 4, 5, 10), W, GOLD, "armor", near(h.B, ["chest", "spine", "hips"]), angle=80)
+    b.add(limb([(-.030, r * 1.10, z + r * .07), (0, r * 1.14, z + r * .11), (.030, r * 1.10, z + r * .07)], [.010] * 3, 6, 8), None, GOLD, "armor", "head", angle=80)
+    b.add(ball(.17, .085, .27, 18, 12), T(0, .19, 1.28), lambda p, n: mix(cream, hexc("#b8a888"), .5 * (.5 + .5 * math.sin(p.x * 120))), "cloth", "chest", angle=80)
+    for i in range(3):
+        b.add(ball(.014, .010, .014, 10, 6), T(0, .274 - .012 * i, 1.38 - .075 * i), GOLD, "armor", "chest")
     def coat(u, v):
         a = math.radians(-60 - 240 * u) + math.pi
-        rr = .30 + .13 * v + .012 * math.cos(u * 30) * v
+        rr = .30 + .13 * v + (.010 + .020 * v) * math.cos(u * 44) * v + .008 * math.sin(u * 90) * v
         return Vector((math.sin(a) * rr, math.cos(a) * rr * .9 * -1, 1.02 - .66 * v))
-    b.add(sheet(coat, 24, 6, .03), None, grad(hexc("#0e4a32"), green, .35, 1.0), "cloth", lambda p: {"hips": .6, "cape2": .4} if p.y < -.1 else {"hips": .7, "thigh_r" if p.x > 0 else "thigh_l": .3})
+    tails = lambda p: {"hips": .6, "cape2": .4} if p.y < -.1 else {"hips": .7, "thigh_r" if p.x > 0 else "thigh_l": .3}
+    b.add(sheet(coat, 32, 7, .03), None, grad(hexc("#0e4a32"), green, .35, 1.0), "cloth", tails, angle=70)
+    b.add(limb([coat(u / 30, .985) for u in range(31)], [.019] * 31, 5, 44), None, GOLD, "armor", tails, angle=80)
+    for u in (.005, .995):
+        b.add(limb([coat(u, v / 6) for v in range(7)], [.013] * 7, 5, 9), None, GOLD, "armor", tails, angle=80)
     h.belt(hexc("#4a2f1e"), GOLD, .30)
-    for k in range(10):
-        a = math.tau * k / 10
-        b.add(ball(.085), T(math.cos(a) * .20, math.sin(a) * .17, 1.53), hexc("#d8a83a"), "cloth", "chest", jitter=.08)
+    for k in range(12):
+        a = math.tau * k / 12
+        b.add(ball(.062, .062, .062, 9, 6), T(math.cos(a) * .195, math.sin(a) * .165, 1.545 - .035 * math.sin(a)), hexc("#d8902a"), "leather", "chest", jitter=.12, angle=80)
     M = h.in_hand("l") @ T(0, .1, .03)
-    b.add(lathe([(.09, 0), (.105, .02), (.105, .2), (.085, .2), (.085, .16), (0, .16)], 16), M, WHITE, "cloth", "hand_l")
-    b.add(lathe([(.083, 0), (0, .001)], 14), M @ T(0, 0, .172), hexc("#5a2e14"), "cloth", "hand_l")
-    b.add(tube([(-.1, 0, .16), (-.17, 0, .13), (-.17, 0, .07), (-.1, 0, .04)], [.018] * 4, 6), M, WHITE, "cloth", "hand_l")
+    b.add(lathe([(.084, 0), (.102, .012), (.106, .05), (.104, .19), (.110, .205), (.096, .21), (.088, .19), (.088, .16), (0, .16)], 24), M, lambda p, n: mix(WHITE, green, .0), "leather", "hand_l", angle=50)
+    b.add(lathe([(.1065, .085), (.1085, .09), (.1085, .125), (.1065, .13)], 24, cap=False), M, green, "leather", "hand_l")
+    b.add(lathe([(.086, 0), (0, .001)], 20), M @ T(0, 0, .176), hexc("#5a2e14"), "leather", "hand_l")
+    b.add(limb([(-.098, 0, .165), (-.158, 0, .150), (-.172, 0, .10), (-.150, 0, .055), (-.098, 0, .045)], [.017] * 5, 8, 14), M, WHITE, "leather", "hand_l", angle=80)
     P = h.in_hand() @ T(0, .1, -.02) @ R('X', -28)
-    b.add(plate([(-.24, -.02), (.24, -.02), (.24, .5), (-.24, .5)], .045, .015), P, hexc("#7a5230"), "cloth", "hand_r")
-    b.add(plate([(-.2, .02), (.2, .02), (.2, .46), (-.2, .46)], .06, .004), P, hexc("#1ed39a"), "glow", "hand_r")
+    b.add(plate([(-.25, -.03), (.25, -.03), (.25, .51), (-.25, .51)], .045, .015), P, hexc("#7a5230"), "leather", "hand_r")
+    for x, zz in ((-.235, -.015), (.235, -.015), (-.235, .495), (.235, .495)):
+        b.add(ball(.034, .034, .034, 10, 7), P @ T(x, 0, zz), GOLD, "armor", "hand_r")
+    b.add(plate([(-.21, .01), (.21, .01), (.21, .47), (-.21, .47)], .058, .004), P, hexc("#0c3a33"), "leather", "hand_r")
+    for i in range(4):
+        for j in range(4):
+            if (i + j) % 2:
+                x, zz = -.186 + .093 * i, .054 + .093 * j
+                col = hexc("#ffc04a") if (i, j) == (2, 1) else hexc("#1fc48e")
+                b.add(plate([(x + .006, zz + .006), (x + .087, zz + .006), (x + .087, zz + .087), (x + .006, zz + .087)], .070, .003), P, col, "glow", "hand_r")
     for i in range(3):
-        a, M = i * 120, None
-        O = R('Z', a) @ T(.86, 0, 1.12 + .12 * i)
-        prof = [[(.09, 0), (.1, .03), (.045, .08), (.035, .16), (.065, .19), (.055, .27), (0, .29)], [(.09, 0), (.1, .03), (.05, .08), (.045, .2), (.085, .23), (.085, .31), (0, .31)], [(.09, 0), (.1, .03), (.045, .08), (.035, .2), (.07, .24), (.03, .32), (0, .37)]][i]
-        b.add(lathe(prof, 12), O, mix(cream, hexc("#59ffc0"), .25), "armor", "orbit")
-        b.add(lathe([(.13, 0), (.12, .012), (0, .012)], 14), O @ T(0, 0, -.05), hexc("#28e6a4"), "glow", "orbit")
+        O = R('Z', i * 120) @ T(.86, 0, 1.12 + .12 * i)
+        prof = [[(.09, 0), (.1, .03), (.075, .05), (.045, .08), (.035, .16), (.065, .19), (.055, .27), (.03, .285), (0, .29)], [(.09, 0), (.1, .03), (.07, .05), (.05, .08), (.045, .2), (.085, .23), (.085, .31), (.06, .312), (.055, .28), (0, .28)], [(.09, 0), (.1, .03), (.075, .05), (.045, .08), (.035, .2), (.055, .215), (.07, .25), (.055, .30), (.03, .33), (.02, .35), (.026, .37), (0, .385)]][i]
+        b.add(lathe(prof, 18), O, [hexc("#d8c08a"), hexc("#3f9c78"), hexc("#d8c08a")][i], "leather", "orbit", angle=50)
+        b.add(lathe([(.125, 0), (.132, .006), (.112, .014), (.106, .006)], 24, cap=False), O @ T(0, 0, -.05), hexc("#22cf95"), "glow", "orbit")
     h.animate(THRUST, None, {"arm_l": (22, 12, 0), "fore_l": (62, 0, 0), "hand_l": (-84, 0, 0), "arm_r": (22, -12, 0), "fore_r": (56, 0, 10)}, .15)
     h.finish()
 
 
 def rogo():
     red, iron = hexc("#c8202a"), hexc("#4a4e5c")
-    h = Hero("rogo", 1.2, sw=.50, chest=.50, belly=.52, hip=.36, arm=.16, leg=.18, head=.27, hand=.17, skin=hexc("#d99a74"), hair=hexc("#2a1712"), top=hexc("#7a1820"), pants=hexc("#33303a"), boots=hexc("#2a2a32"), sleeve=hexc("#d99a74"), eyes=hexc("#3a1410"))
+    h = Hero("rogo", 1.2, sw=.50, chest=.50, belly=.52, hip=.36, arm=.16, leg=.18, head=.27, hand=.17, skin=hexc("#d99a74"), hair=hexc("#2a1712"), top=hexc("#7a1820"), pants=hexc("#33303a"), boots=hexc("#2a2a32"), sleeve=hexc("#d99a74"), eyes=hexc("#c4541e"), cuff=iron, collar=iron, hand_r="none", hand_l="none",
+             face=dict(brow=1.4, jaw=1.3, chin=1.2, nose=1.25, nose_w=1.3, lid=34, low=34, anger=1.0, brow_w=1.5), beard=dict(col=hexc("#33190f"), length=.95, width=.17, moustache=1.4, curl=.02))
     b = h.b
     r, z = h.hr, h.hz
     tmp = ball(r * 1.14, r * 1.14, r * 1.1, 20, 14)
     bmesh.ops.bisect_plane(tmp, geom=tmp.verts[:] + tmp.edges[:] + tmp.faces[:], plane_co=(0, r * .4, r * .3), plane_no=(0, .75, -.66), clear_outer=True)
     b.add(tmp, T(0, -.02, z + .02), grad(iron, hexc("#7d8494"), z, z + r), "armor", "head")
     b.add(box(.08, .7, .13, .03), T(0, -.02, z + r * .92), GOLD, "armor", "head")
-    b.add(ball(r * .85, r * .5, r * .55, 14, 9), T(0, r * .42, z - r * .72), h.c["hair"], "cloth", "head")
+    b.add(limb([h.front(x, q, .10) for x, q in ((-.86, .22), (-.52, .40), (0, .50), (.52, .40), (.86, .22))], [r * .075] * 5, 8, 16, flat=.6, ref=(0, 1, 0)), None, GOLD, "armor", "head", angle=80)
     for k in (-1, 1):
-        b.add(tube([(r * .95 * k, 0, z + .1), (r * 1.7 * k, .02, z + .16), (r * 2.05 * k, .1, z + .42), (r * 1.85 * k, .2, z + .64)], [.095, .085, .058, .008], 9), None, grad(hexc("#c9b28a"), WHITE, z, z + .6), "cloth", "head")
+        b.add(limb([(r * .95 * k, 0, z + .1), (r * 1.7 * k, .02, z + .16), (r * 2.05 * k, .1, z + .42), (r * 1.85 * k, .2, z + .64)], [.098, .088, .058, .006], 11, 24, [(.18, .30, .10)], 15), None, grad(hexc("#8d7346"), hexc("#f3ead6"), z + .05, z + .55), "leather", "head", angle=80)
+        b.add(lathe([(.10, 0), (.125, .015), (.125, .055), (.10, .07)], 14), T(r * 1.02 * k, 0, z + .105) @ R('Y', 80 * k), GOLD, "armor", "head")
     P = near(h.B, ["hips", "spine", "chest"], 5)
     b.add(lathe([(.42, .86), (.56, .98), (.60, 1.12), (.56, 1.3), (.53, 1.42), (.38, 1.53)], 22, 1, .86, cap=False), None, grad(hexc("#6e1219"), red, .9, 1.4), "armor", P)
     b.add(lathe([(.02, .09), (.15, .075), (.24, .03), (.26, -.02)], 20), T(0, .47, 1.12) @ R('X', -86), GOLD, "armor", "spine")
@@ -380,7 +690,8 @@ def rogo():
 
 def yakir():
     green, orange, blue = hexc("#18b070"), hexc("#ff9a2a"), hexc("#2f6fe0")
-    h = Hero("yakir", .98, sw=.33, chest=.32, belly=.31, hip=.27, head=.32, skin=hexc("#e3aa80"), hair=hexc("#33211a"), top=green, pants=hexc("#3b4562"), boots=hexc("#f0f2f6"), sleeve=hexc("#e3aa80"), eyes=hexc("#2e1c12"))
+    h = Hero("yakir", .98, sw=.33, chest=.32, belly=.31, hip=.27, head=.32, skin=hexc("#e3aa80"), hair=hexc("#33211a"), top=green, pants=hexc("#3b4562"), boots=hexc("#f0f2f6"), sleeve=hexc("#e3aa80"), eyes=hexc("#6a4426"), cuff=orange, collar=hexc("#0f7a4c"), hand_l="open",
+             face=dict(smile=1.2, teeth=.9, lid=27, nose=1.1, cheek=1.2, anger=-.15, lips=.3, brow_w=1.2), beard=dict(col=hexc("#33211a"), length=.26, width=.11, chin_only=True, moustache=.85, cover=.8))
     b = h.b
     r, z = h.hr, h.hz
     h.hair([(-.6, .3, .5, -.2, .3, -.05, .26), (.6, .3, .5, .2, .3, -.05, .26), (0, -.85, .1, 0, -.3, -.2, .4)])
@@ -389,11 +700,17 @@ def yakir():
     b.add(tmp, T(0, -.01, z + .05), grad(hexc("#0f7a4c"), green, z, z + r), "cloth", "head")
     b.add(lathe([(r * .95, 0), (r * .92, .035), (0, .06)], 18, .85, .9), T(0, -r * .85, z + r * .38) @ R('X', 14), orange, "cloth", "head")
     b.add(ball(.035), T(0, 0, z + r * 1.05 + .05), orange, "cloth", "head")
-    b.add(ball(r * .5, r * .3, r * .2, 12, 7), T(0, r * .56, z - r * .72), h.c["hair"], "cloth", "head")
-    b.add(tube([(.36, 0, 1.44), (.42, -.02, 1.27)], [.16, .15], 12), None, green, "cloth", "arm_r"); b.add(tube([(-.36, 0, 1.44), (-.42, -.02, 1.27)], [.16, .15], 12), None, green, "cloth", "arm_l")
+    for i in range(6):
+        a = math.tau * (i + .5) / 6
+        b.add(limb([Vector((math.sin(a) * math.cos(e) * r * 1.135, math.cos(a) * math.cos(e) * r * 1.135 - .01, z + .05 + math.sin(e) * r * 1.005)) for e in (.30, .65, 1.0, 1.35)], [.010] * 4, 5, 7), None, hexc("#0c6a42"), "cloth", "head", angle=80)
+    for k, n in ((1, "arm_r"), (-1, "arm_l")):
+        b.add(limb([(.24 * k, 0, 1.43), (.33 * k, 0, 1.425), (.415 * k, -.02, 1.27)], [.10, .165, .158], 14, 9, [(.8, .25, .05)], 5, k), None, grad(hexc("#0f8a55"), green, 1.25, 1.45), "cloth", n, angle=80)
+        b.add(limb([(.408 * k, -.018, 1.285), (.422 * k, -.022, 1.255)], [.166, .164], 14, 2), None, orange, "cloth", n, angle=50)
     b.add(plate([(-.2, .98), (.2, .98), (.24, .62), (.2, .5), (-.2, .5), (-.24, .62)], .03, .01), T(0, .27, 0), orange, "cloth", "hips")
     b.add(plate([(-.18, .98), (.18, .98), (.15, 1.36), (-.15, 1.36)], .03, .01), T(0, .265, 0) @ R('X', 1), orange, "cloth", near(h.B, ["spine", "chest"]))
     b.add(plate([(0, -.08), (.09, .08), (-.09, .08)], .03, .008), T(0, .30, 1.2), hexc("#ffe08a"), "cloth", "chest")
+    b.add(plate([(-.13, .60), (.13, .60), (.12, .80), (-.12, .80)], .035, .012), T(0, .288, 0), hexc("#e07f16"), "cloth", "hips")
+    b.add(limb([(-.236, .288, .62), (-.196, .288, .505), (0, .288, .503), (.196, .288, .505), (.236, .288, .62)], [.010] * 5, 5, 16), None, WHITE, "cloth", "hips", angle=80)
     h.belt(hexc("#5b3a26"), WHITE, .29)
     C = T(0, -.52, 1.0)
     b.add(box(.78, .46, .62, .06, 2), C, blue, "armor", "chest")
@@ -409,6 +726,7 @@ def yakir():
         b.add(tube([(.22 * k, -.27, 1.5), (.24 * k, .02, 1.56), (.22 * k, .26, 1.4), (.24 * k, .22, 1.1), (.28 * k, -.1, 1.02)], [.035] * 5, 6, .6), None, hexc("#1d2d5c"), "cloth", "chest")
     can(h.in_hand() @ T(0, .07, -.12), "hand_r", hexc("#20242e"), 1.35)
     P = h.in_hand("l") @ T(0, .16, .02)
+    b.add(limb([(math.cos(math.tau * i / 16) * .272, math.sin(math.tau * i / 16) * .272, .055) for i in range(17)], [.030, .034] * 8 + [.030], 6, 34), P, hexc("#c47a2c"), "leather", "hand_l", angle=80)
     b.add(lathe([(.3, 0), (.32, .02), (.3, .03), (0, .03)], 20), P, hexc("#c9ced6"), "armor", "hand_l")
     for i in range(5):
         a = 72 * i
@@ -420,16 +738,20 @@ def yakir():
 
 def edgy():
     pink, rose, white = hexc("#ff8fb8"), hexc("#eeb09a"), hexc("#fff4f8")
-    h = Hero("edgy", 1.08, sw=.33, chest=.30, belly=.215, hip=.235, arm=.09, leg=.115, head=.29, skin=hexc("#f0c4a8"), hair=hexc("#f7e3b0"), top=white, pants=hexc("#e9d3e4"), boots=rose, gloves=white, eyes=hexc("#8a3a9a"))
+    h = Hero("edgy", 1.08, sw=.33, chest=.30, belly=.215, hip=.235, arm=.09, leg=.115, head=.29, skin=hexc("#f0c4a8"), hair=hexc("#f7e3b0"), top=white, pants=hexc("#e9d3e4"), boots=rose, gloves=white, eyes=hexc("#a04ac0"), cuff=rose, collar=rose,
+             face=dict(eye=1.14, lid=24, low=41, lash=1.45, lips=.75, brow=.5, brow_w=.7, nose=.72, nose_w=.75, jaw=.7, chin=.75, cheek=.9, smile=.6, anger=.1))
     b = h.b
     r, z = h.hr, h.hz
-    h.hair([(-.5, .55, .6, -.35, .2, -.55, .26), (.5, .55, .6, .35, .2, -.55, .26), (0, .3, .98, .5, .25, .05, .3)])
-    for x in (-.5, -.17, .17, .5):
-        b.add(tube([(x * r, -r * .75, z + .1), (x * r * 1.7, -r * 1.45, z - .22), (x * r * 1.9, -r * 1.5, z - .55), (x * r * 1.5, -r * 1.75, z - .86)], [.12, .13, .10, .015], 8), None, grad(hexc("#ff9ec4"), hexc("#fff0c4"), z - .85, z), "cloth", lambda p: {"head": max(0, min(1, (p.z - z + .5) * 2.2)), "cape1": 1 - max(0, min(1, (p.z - z + .5) * 2.2))})
+    h.hair([(-.10, .70, .72, -.52, .12, -.30, .24), (.14, .70, .72, .50, .12, -.32, .24), (-.42, .62, .58, -.40, .06, -.70, .22), (.42, .62, .58, .40, .06, -.70, .22), (-.84, .22, .20, -.10, .10, -1.15, .20), (.84, .22, .20, .10, .10, -1.15, .20),
+            (0, .25, 1.0, -.10, -.60, .12, .30), (-.45, .1, .88, -.30, -.55, -.10, .30), (.45, .1, .88, .30, -.55, -.10, .30)], split=2)
+    flow = lambda p: {"head": max(0, min(1, (p.z - z + .5) * 2.2)), "cape1": 1 - max(0, min(1, (p.z - z + .5) * 2.2))}
+    for i in range(9):
+        x = -.8 + .2 * i
+        h.strand([(x * r, -r * .62, z + r * .42), (x * r * 1.45, -r * 1.28, z - .10), (x * r * 1.65, -r * 1.55, z - .42), (x * r * 1.5 + .02 * (-1) ** i, -r * 1.70, z - .72), (x * r * 1.1, -r * 1.85, z - .92 - .06 * (i % 2))], .072, hexc("#f7dfae"), hexc("#ff9ec4"), ref=(0, -1, 0), flat=.6, rings=9, bone=flow)
     b.add(tube([(-r * 1.0, .02, z + .1), (-r * .6, r * .85, z + r * .52), (0, r * 1.08, z + r * .62), (r * .6, r * .85, z + r * .52), (r * 1.0, .02, z + .1)], [.022] * 5, 7), None, rose, "armor", "head")
     b.add(crystal(.055, .2, 6, 4), T(0, r * 1.08, z + r * .5), hexc("#ffc4ea"), "glow", "head")
-    b.add(lathe([(.225, 1.02), (.245, 1.1), (.325, 1.32), (.31, 1.44), (.2, 1.51)], 20, 1, .8, cap=False), None, grad(rose, white, 1.0, 1.3), "armor", near(h.B, ["spine", "chest"]))
-    b.add(plate([(0, -.13), (.075, 0), (0, .13), (-.075, 0)], .05, .015), T(0, .27, 1.35), hexc("#ff9ee0"), "glow", "chest")
+    h.cuirass([(.225, 1.02), (.245, 1.1), (.325, 1.32), (.31, 1.44), (.2, 1.51)], grad(rose, hexc("#f2e6ee"), 1.0, 1.3), rose)
+    b.add(plate([(0, -.13), (.075, 0), (0, .13), (-.075, 0)], .05, .015), T(0, .305, 1.35), hexc("#ff7fd0"), "glow", "chest")
     h.pauldron(.2, white, rose, .02, spike=1); h.bracer(white, rose, 1.4); h.belt(rose, hexc("#ff9ee0"), .245)
     for i in range(7):
         a = -120 + 40 * i
@@ -440,7 +762,13 @@ def edgy():
     M = h.in_hand("l") @ T(-.10, .14, .14)
     out = [(0, -.72), (.27, -.4), (.37, .05), (.35, .45), (.2, .62), (0, .54), (-.2, .62), (-.35, .45), (-.37, .05), (-.27, -.4)]
     b.add(plate(out, .07, .025), M @ R('Z', 14), rose, "armor", "hand_l")
-    b.add(plate([(x * .83, zz * .83 + .01) for x, zz in out], .10, .02), M @ R('Z', 14), hexc("#d9f0ff"), "mirror", "hand_l")
+    b.add(plate([(x * .83, zz * .83 + .01) for x, zz in out], .10, .02), M @ R('Z', 14), hexc("#7fa9d8"), "mirror", "hand_l")
+    Q = M @ R('Z', 14)
+    for x, zz in out[1:5] + out[6:]:
+        b.add(limb([(x * .16, .062, zz * .16 - .02), (x * .5, .066, zz * .5 - .01), (x * .82, .060, zz * .82)], [.017, .012, .007], 5, 5), Q, rose, "armor", "hand_l", angle=80)
+    b.add(lathe([(.115, -.012), (.135, 0), (.115, .014), (.10, 0)], 20, cap=False), Q @ T(0, .058, .03) @ R('X', 90), rose, "armor", "hand_l", angle=50)
+    for x, zz in ((0, .50), (0, -.62), (.33, .02), (-.33, .02)):
+        b.add(ball(.032, .026, .032, 8, 6), Q @ T(x, .045, zz), hexc("#ff8fd8"), "glow", "hand_l")
     b.add(crystal(.10, .34, 6, 9), M @ R('Z', 14) @ T(0, .04, -.12), hexc("#ffb0ea"), "glow", "hand_l")
     M = h.in_hand() @ R('X', -80) @ T(0, 0, -.05)
     b.add(plate([(-.035, .16), (.035, .16), (.028, .95), (0, 1.1), (-.028, .95)], .03, .012), M @ R('Z', 90), white, "armor", "hand_r")

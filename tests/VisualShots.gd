@@ -23,6 +23,9 @@ func _wait(seconds: float) -> void:
 func _run() -> void:
 	var shot_list: PackedStringArray = String(NetworkManager.launch_options.get("shot-list", DEFAULT_SHOTS)).split(",")
 	await _wait(0.4)
+	if NetworkManager.launch_options.has("lod"):
+		get_tree().root.mesh_lod_threshold = float(NetworkManager.launch_options["lod"])
+	print("LOD threshold ", get_tree().root.mesh_lod_threshold, " quality ", Settings.effective_quality())
 	if "menu" in shot_list:
 		await _wait(3.4)
 		await _save("menu")
@@ -40,6 +43,10 @@ func _run() -> void:
 	await _wait(0.3)
 	if "lobby" in shot_list:
 		await _wait(1.2)
+		if NetworkManager.launch_options.has("hero"):
+			NetworkManager.request_champion(String(NetworkManager.launch_options["hero"]))
+			(get_tree().current_scene as Lobby)._select_preview(StringName(NetworkManager.launch_options["hero"]))
+			await _wait(1.6)
 		await _save("lobby")
 		await _measure("lobby", 1.5)
 	var patience: float = 20.0
@@ -97,6 +104,23 @@ func _run() -> void:
 				await _wait(0.28)
 				await _save("lineup_attack")
 				for m: Node3D in models:
+					m.queue_free()
+			"moves":
+				# Every ultimate and victory dance, and two steps of the run, frozen at chosen moments.
+				var movers: Array[Node3D] = _spawn_lineup(game)
+				await _look(rig, Vector3(0.0, 0.6, -4.5), 10.5)
+				rig.camera.global_position = Vector3(0.0, 2.3, 4.2)
+				rig.camera.look_at(Vector3(0.0, 1.35, -4.5))
+				for pose: Array in [["ult", 0.3], ["ult", 0.5], ["ult", 0.8], ["dance", 0.12], ["dance", 0.62], ["dance", 1.12], ["dance", 1.62], ["run", 0.08], ["run", 0.4]]:
+					for m: Node3D in movers:
+						var model := m as RiggedChampionModel
+						model.set_process(false)
+						model.anim.play(pose[0], 0.0)
+						model.anim.seek(pose[1], true)
+						model.anim.pause()
+					await _wait(0.12)
+					await _save("move_%s_%d" % [pose[0], int(float(pose[1]) * 100.0)])
+				for m: Node3D in movers:
 					m.queue_free()
 			"aim":
 				await _aim(game, rig)

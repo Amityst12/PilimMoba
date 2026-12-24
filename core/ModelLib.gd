@@ -9,6 +9,7 @@ const PROP_SHADER: Shader = preload("res://assets/shaders/frost_prop.gdshader")
 const CRYSTAL_SHADER: Shader = preload("res://assets/shaders/crystal.gdshader")
 const FLAME_SHADER: Shader = preload("res://assets/shaders/flame.gdshader")
 const CHAMPION_SHADER: Shader = preload("res://assets/shaders/champion.gdshader")
+const HERO_SHADER: Shader = preload("res://assets/shaders/hero.gdshader")
 const REED_SHADER: Shader = preload("res://assets/shaders/reed.gdshader")
 
 ## name -> [snow, metal, roughness, detail strength, rim]
@@ -26,7 +27,7 @@ const PROP_PARAMS: Dictionary = {
 const CHAR_PARAMS: Dictionary = {
 	"cloth": [0.0, 0.8, 0.55, 0.0],
 	"armor": [0.55, 0.36, 0.7, 0.0],
-	"mirror": [0.35, 0.12, 1.4, 0.12, 0.75],
+	"mirror": [0.55, 0.14, 1.0, 0.04, 0.45],
 	"char_glow": [0.0, 0.4, 0.0, 2.6],
 	"team_char": [0.0, 0.7, 0.6, 0.0],
 	"team_glow": [0.0, 0.4, 0.0, 2.2],
@@ -89,6 +90,12 @@ static func character_material(key: String, team: int = 0) -> Material:
 	if key == "glow":
 		key = "char_glow"
 	var id: String = "char_%s_%d" % [key, team if key.begins_with("team_") else 0]
+	if key == "body" and not _materials.has(id):
+		var hero := ShaderMaterial.new()
+		hero.shader = HERO_SHADER
+		hero.set_shader_parameter("noise_tex", NOISE)
+		hero.set_shader_parameter("rich", Settings.effective_quality() != Settings.Quality.LOW)
+		_materials[id] = hero
 	if not _materials.has(id):
 		var p: Array = CHAR_PARAMS.get(key, CHAR_PARAMS["cloth"])
 		var m := ShaderMaterial.new()

@@ -17,6 +17,8 @@ var _busy_locks_run: float = 0.0
 var _second_swing: bool = false
 var _contact_left: float = -1.0
 var _freeze_left: float = 0.0
+var _ease_left: float = -1.0   # Until an ultimate connects; its follow-through then plays at its own pace.
+var _ease_scale: float = 1.0
 var _step_left: float = 0.0
 var _left_foot: bool = false
 var _yaw: float = 0.0
@@ -95,7 +97,12 @@ func trigger_attack(ranged: bool = false, duration: float = 0.26) -> void:
 func trigger_ability(ability: AbilityData) -> void:
 	var area := ability as AreaAbility
 	var beam := ability as BeamAbility
-	if ability is DashAbility:
+	if ability.is_ultimate and anim != null and anim.has_animation("ult"):
+		var windup: float = clampf(ability.cast_time + (beam.charge_time if beam != null else 0.0), 0.18, 0.9)
+		_strike("ult", windup, maxf(windup, 0.32))
+		_ease_left = windup
+		_ease_scale = 1.1 * windup / (CONTACT * anim.get_animation("ult").length)
+	elif ability is DashAbility:
 		_strike("attack2", clampf(ability.cast_time, 0.2, 0.6), 0.5)
 	elif ability is ProjectileAbility or beam != null:
 		var windup: float = ability.cast_time + (beam.charge_time if beam != null else 0.0)
@@ -116,17 +123,29 @@ func _strike(clip: String, windup: float, lock: float) -> void:
 	_reset_swing()
 	if anim == null:
 		return
-	var speed: float = CONTACT / windup
+	var length: float = anim.get_animation(clip).length
+	var speed: float = CONTACT * length / windup
 	anim.stop(true)
 	anim.play(clip, 0.06, speed)
-	_busy_left = 0.92 / speed
+	_busy_left = 0.92 * length / speed
 	_busy_locks_run = lock
+
+
+## The champion's own victory dance, until it moves or acts again.
+func dance(seconds: float = INF) -> void:
+	_reset_swing()
+	if anim == null or not anim.has_animation("dance"):
+		return
+	anim.play("dance", 0.25)
+	_busy_left = seconds
+	_busy_locks_run = 0.0
 
 
 ## Forgets a swing in progress, so its pause on contact cannot leak into the next animation.
 func _reset_swing() -> void:
 	_contact_left = -1.0
 	_freeze_left = 0.0
+	_ease_left = -1.0
 	if anim:
 		anim.speed_scale = 1.0
 
@@ -153,6 +172,11 @@ func _process(delta: float) -> void:
 		_busy_left += delta
 		if _freeze_left <= 0.0:
 			anim.speed_scale = 1.0
+	if _ease_left > 0.0:
+		_ease_left -= delta
+		if _ease_left <= 0.0:
+			anim.speed_scale = _ease_scale
+			_busy_left = anim.current_animation_length * (0.94 - CONTACT)
 	_busy_left -= delta
 	_busy_locks_run -= delta
 	var speed: float = 0.0

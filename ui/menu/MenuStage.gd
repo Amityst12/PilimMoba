@@ -35,6 +35,7 @@ var _time: float = 0.0
 
 func _ready() -> void:
 	_low = Settings.effective_quality() == Settings.Quality.LOW
+	get_viewport().scaling_3d_scale = 0.85 if _low else 1.0
 	camera = Camera3D.new()
 	camera.fov = FOV
 	camera.near = 0.1
@@ -253,7 +254,7 @@ func gesture(id: StringName) -> void:
 	if model == null or model.anim == null:
 		return
 	if randf() < 0.5:
-		model.trigger_attack(true, 0.42)
+		model.dance(4.6)
 	else:
 		model.trigger_ability(ChampionDB.get_champion(id).abilities[3])
 
