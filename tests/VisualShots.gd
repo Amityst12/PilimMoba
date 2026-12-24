@@ -46,7 +46,9 @@ func _run() -> void:
 	while with_client and NetworkManager.players.size() < 2 and patience > 0.0:
 		await _wait(0.2)
 		patience -= 0.2
-	await _wait(0.3)
+	if NetworkManager.launch_options.has("hero"):
+		NetworkManager.request_champion(String(NetworkManager.launch_options["hero"]))
+	await _wait(float(NetworkManager.launch_options.get("lobby-time", 0.3)))
 	if "kits" in shot_list:
 		await _fill_lobby()
 	NetworkManager.start_match()
@@ -64,6 +66,11 @@ func _run() -> void:
 		return
 	while LoadingScreen.current != null:
 		await _wait(0.1)
+	if "start" in shot_list:
+		await _wait(0.62)
+		await _save("start_fade")
+		await _wait(0.3)
+		await _save("start")
 	# Not saved to the player's settings file.
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
@@ -95,6 +102,19 @@ func _run() -> void:
 				await _aim(game, rig)
 			"smooth":
 				await _smoothness(game, "host")
+			"again":
+				# Back to the lobby and into a second match in the same session.
+				NetworkManager.return_to_lobby()
+				while Game.current != null:
+					await _wait(0.1)
+				await _wait(2.0)
+				await _save("again_lobby")
+				NetworkManager.start_match()
+				await _match_open()
+				await _save("again_match")
+				print("AGAIN host: phase %d, champions %d" % [Game.current.phase, Game.current.champions.size()])
+				await _wait(2.0)
+				break
 			"units":
 				var units: Array[Node3D] = []
 				for i: int in range(4):
@@ -222,7 +242,35 @@ func _run() -> void:
 
 
 ## Runs on a joined client: records which animations and reactions arrive over the network.
+## Waits until a match is running and its loading screen is gone.
+func _match_open() -> void:
+	var left: float = 30.0
+	while left > 0.0 and (Game.current == null or Game.current.phase != Game.Phase.PLAYING or LoadingScreen.current != null):
+		await _wait(0.1)
+		left -= 0.1
+	await _wait(1.0)
+
+
 func _observe() -> void:
+	if NetworkManager.launch_options.has("stay"):
+		while get_tree().current_scene == null or get_tree().current_scene.name != "Lobby":
+			await _wait(0.1)
+		await _wait(1.6)
+		await _save("client_lobby")
+		(get_tree().current_scene as Lobby)._on_lock_in_pressed()
+		await _wait(0.5)
+		await _save("client_locked")
+		await _match_open()
+		await _save("client_first")
+		while Game.current != null:
+			await _wait(0.1)
+		await _wait(1.2)
+		await _save("client_lobby_again")
+		await _match_open()
+		await _save("client_second")
+		print("AGAIN client: phase %d, hero %s" % [Game.current.phase, Game.current.local_champion != null])
+		get_tree().quit()
+		return
 	var left: float = 40.0
 	while left > 0.0 and (Game.current == null or Game.current.phase != Game.Phase.PLAYING):
 		await _wait(0.1)
@@ -439,6 +487,8 @@ func _smoothness(game: Game, label: String) -> void:
 	rig.set_process(true)
 	rig.locked = true
 	Engine.max_fps = 144
+	if multiplayer.is_server():
+		hero.blink_to(Vector3(-22.0, 0.0, 2.0))  # Away from the gate, which throws heroes to the front.
 	game.cmd_move.rpc_id(1, hero.global_position + Vector3(-signf(hero.global_position.x) * 26.0, 0.0, 0.0))
 	await _wait(1.0)
 	var speeds: Array[float] = []

@@ -540,7 +540,7 @@ func _draw_minimap() -> void:
 	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
 		view.draw_circle(_to_map(Arena.fountain_position(team)), 6.0, Color(GameConst.team_color(team), 0.35), true, -1.0, true)
 	for relic: HealthRelic in _game.relics:
-		if is_instance_valid(relic):
+		if is_instance_valid(relic) and relic.is_inside_tree():
 			var at: Vector2 = _to_map(relic.global_position)
 			var tint: Color = Color(0.35, 1.0, 0.55) if relic.is_active else Color(0.35, 0.42, 0.48, 0.5)
 			view.draw_rect(Rect2(at - Vector2(3.0, 1.0), Vector2(6.0, 2.0)), tint)

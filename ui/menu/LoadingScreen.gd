@@ -23,6 +23,10 @@ var _root: Control
 var _time: float = 0.0
 var _rehearsal: Array[Callable] = []
 var _rehearsed: bool = false
+var _stage: Node3D
+var _hero: Champion
+var _style: Array = []           # The looks of the hero before the rehearsal.
+var _props: Dictionary = {}      # What the hero carried before the rehearsal.
 var _closing: bool = false
 
 
@@ -133,20 +137,27 @@ func _build_card(info: Dictionary, team: int) -> Control:
 
 
 ## Every look a fight can need: loaded and compiled now instead of in the middle of the first fight.
+## The local hero performs all of it in front of the camera, on a stage that is thrown away afterwards.
 func _plan_rehearsal(game: Game) -> void:
-	var stage: Node3D = game.local_fx_root()
-	var at: Vector3 = game.camera_rig.global_position
-	at.y = 0.0
+	_stage = Node3D.new()
+	game.add_child(_stage)
+	var stage: Node3D = _stage
+	var at := Vector3(game.camera_rig.focus.x, 0.0, game.camera_rig.focus.z)
+	_hero = game.local_champion
+	if _hero:
+		_style = [_hero.dash_style, _hero.dash_color, _hero.shield_style, _hero.shield_color]
+		for child: Node in _hero.visual.get_children():
+			_props[child] = true
+		for shell: int in [AbilityFx.Shell.BUBBLE, AbilityFx.Shell.FACETS]:
+			_rehearsal.append(func() -> void: AbilityFx.bubble(_hero.visual, 1.35, Color(0.5, 0.8, 1.0), shell))
 	var seen: Dictionary = {}
 	for champion: Champion in game.champions:
 		if champion.data == null or seen.has(champion.champion_id):
 			continue
 		seen[champion.champion_id] = true
 		for ability: AbilityData in champion.data.abilities:
-			_rehearsal.append(func() -> void:
-				if is_instance_valid(champion):
-					AbilityFx.cast(champion, ability)
-			)
+			if _hero:
+				_rehearsal.append(func() -> void: AbilityFx.cast(_hero, ability))
 			_rehearsal.append(func() -> void:
 				var holder := Node3D.new()
 				stage.add_child(holder)
@@ -157,6 +168,35 @@ func _plan_rehearsal(game: Game) -> void:
 			)
 	for kind: String in ["hit", "slash", "impact", "blink", "dash", "buff", "levelup", "explosion", "death", "heal", "sparkle"]:
 		_rehearsal.append(func() -> void: Fx.play(kind, stage, at, {"champion": true, "dir": Vector3.RIGHT}))
+
+
+## Plays the next looks. Meanwhile the game believes that the stage is its place for effects.
+func _rehearse(game: Game, count: int) -> void:
+	if _rehearsal.is_empty() or not is_instance_valid(_stage) or not (is_instance_valid(_hero) or _style.is_empty()):
+		_rehearsal.clear()
+		return
+	var real: Node3D = game.local_fx
+	game.local_fx = _stage
+	for i: int in range(mini(count, _rehearsal.size())):
+		(_rehearsal.pop_back() as Callable).call()
+	game.local_fx = real
+
+
+## The match opens on a clean battlefield.
+func _clear_stage() -> void:
+	if is_instance_valid(_stage):
+		_stage.queue_free()
+	if is_instance_valid(_hero) and not _style.is_empty():
+		for child: Node in _hero.visual.get_children():
+			if not _props.has(child):
+				child.queue_free()
+		_hero.renew_bubble()
+		_hero.dash_style = _style[0]
+		_hero.dash_color = _style[1]
+		_hero.shield_style = _style[2]
+		_hero.shield_color = _style[3]
+	if Game.current:
+		Game.current.camera_rig._trauma = 0.0
 
 
 func _process(delta: float) -> void:
@@ -175,8 +215,7 @@ func _process(delta: float) -> void:
 	if here and not _rehearsed:
 		_rehearsed = true
 		_plan_rehearsal(game)
-	for i: int in range(mini(2, _rehearsal.size())):
-		(_rehearsal.pop_back() as Callable).call()
+	_rehearse(game, 2)
 	if (_rehearsed and _rehearsal.is_empty() and _time > SHORTEST) or _time > LONGEST:
 		close()
 
@@ -186,5 +225,6 @@ func close() -> void:
 	current = null
 	var tween := create_tween()
 	tween.tween_interval(0.35)
+	tween.tween_callback(_clear_stage)
 	tween.tween_property(_root, "modulate:a", 0.0, 0.45)
 	tween.tween_callback(queue_free)

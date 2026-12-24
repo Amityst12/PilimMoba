@@ -144,7 +144,7 @@ func _process(delta: float) -> void:
 
 ## Where the unit is seen on screen. Camera, health bars and rings follow this position.
 func display_position() -> Vector3:
-	return global_position + _smooth
+	return (global_position if is_inside_tree() else position) + _smooth
 
 
 func _on_synchronized() -> void:
