@@ -6,6 +6,9 @@ extends CanvasLayer
 const HealthRelic = preload("res://entities/relic/HealthRelic.gd")
 const OverheadOverlay = preload("res://ui/hud/OverheadOverlay.gd")
 
+var _vignette: ShaderMaterial
+var _hurt: float = 0.0
+var _hurt_seen: float = -1.0
 var _game: Game
 var _champion: Champion
 
@@ -86,6 +89,35 @@ func _ready() -> void:
 		_game.command_failed.connect(_on_command_failed)
 		_game.ping_received.connect(_on_ping_received)
 	_build_ui()
+	_build_damage_vignette()
+
+
+## Red frame that flares when the local champion is hit and keeps pulsing at low health.
+func _build_damage_vignette() -> void:
+	var rect := ColorRect.new()
+	rect.name = "DamageVignette"
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vignette = ShaderMaterial.new()
+	_vignette.shader = preload("res://assets/shaders/damage_vignette.gdshader")
+	rect.material = _vignette
+	add_child(rect)
+	move_child(rect, 0)
+
+
+func _update_damage_vignette(delta: float) -> void:
+	_hurt = maxf(0.0, _hurt - delta * 1.8)
+	var level: float = 0.0
+	if is_instance_valid(_champion) and not _champion.dead:
+		var ratio: float = _champion.health / maxf(_champion.max_health, 1.0)
+		if _hurt_seen >= 0.0 and ratio < _hurt_seen - 0.004:
+			_hurt = minf(1.0, _hurt + 0.12 + (_hurt_seen - ratio) * 3.5)
+		_hurt_seen = ratio
+		if ratio < 0.3:
+			level = (0.3 - ratio) / 0.3 * (0.5 + 0.18 * sin(Time.get_ticks_msec() * 0.006))
+	else:
+		_hurt_seen = -1.0
+	_vignette.set_shader_parameter("amount", clampf(maxf(_hurt * 0.8, level), 0.0, 0.9))
 
 
 func _on_local_champion_changed(champ: Champion) -> void:
@@ -119,6 +151,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_damage_vignette(delta)
 	_update_clock_and_score()
 	if _champion != null and is_instance_valid(_champion):
 		_update_bars()

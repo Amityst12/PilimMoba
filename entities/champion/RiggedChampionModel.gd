@@ -16,6 +16,9 @@ var _was_casting: bool = false
 var _busy_left: float = 0.0
 var _busy_locks_run: float = 0.0
 var _second_swing: bool = false
+var _contact_left: float = -1.0
+var _freeze_left: float = 0.0
+var _step_left: float = 0.0
 
 
 func _ready() -> void:
@@ -37,7 +40,7 @@ func has_death_animation() -> bool:
 
 
 ## `duration` is the wind-up: the swing connects exactly when the damage lands.
-func trigger_attack(_ranged: bool = false, duration: float = 0.26) -> void:
+func trigger_attack(ranged: bool = false, duration: float = 0.26) -> void:
 	if anim == null:
 		return
 	var windup: float = clampf(duration, 0.1, 0.6)
@@ -45,8 +48,10 @@ func trigger_attack(_ranged: bool = false, duration: float = 0.26) -> void:
 	var speed: float = CONTACT / windup
 	anim.stop(true)
 	anim.play("attack" if _second_swing else "attack2", 0.06, speed)
+	anim.speed_scale = 1.0
 	_busy_left = 0.92 / speed
 	_busy_locks_run = windup
+	_contact_left = -1.0 if ranged else windup
 
 
 func trigger_cast() -> void:
@@ -54,6 +59,7 @@ func trigger_cast() -> void:
 		return
 	anim.stop(true)
 	anim.play("cast", 0.06, 1.35)
+	anim.speed_scale = 1.0
 	_busy_left = 0.52
 	_busy_locks_run = 0.24
 
@@ -72,12 +78,27 @@ func _process(delta: float) -> void:
 	if casting and not _was_casting:
 		trigger_cast()
 	_was_casting = casting
+	# A melee swing sticks for a few frames when it connects, which gives the blow its weight.
+	if _contact_left > 0.0:
+		_contact_left -= delta
+		if _contact_left <= 0.0:
+			_freeze_left = 0.055
+			anim.speed_scale = 0.04
+	elif _freeze_left > 0.0:
+		_freeze_left -= delta
+		_busy_left += delta
+		if _freeze_left <= 0.0:
+			anim.speed_scale = 1.0
 	_busy_left -= delta
 	_busy_locks_run -= delta
 	var speed: float = 0.0
 	if _entity != null:
 		speed = Vector2(_entity.net_velocity.x, _entity.net_velocity.z).length()
 	var running: bool = speed > 0.6
+	_step_left -= delta * speed
+	if running and _step_left <= 0.0 and Game.current:
+		_step_left = 1.7
+		Fx.snow_puff(Game.current.local_fx_root(), global_position + Vector3(0.0, 0.12, 0.0), 3, 0.7, 0.38)
 	if _busy_left > 0.0 and not (running and _busy_locks_run <= 0.0):
 		return
 	_busy_left = 0.0

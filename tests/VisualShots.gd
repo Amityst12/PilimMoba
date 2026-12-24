@@ -85,6 +85,40 @@ func _run() -> void:
 				await _save("units_front")
 				for u: Node3D in units:
 					u.get_parent().get_parent().queue_free()
+			"soak":
+				# Two and a half minutes of a real bot match, to surface script errors in the log.
+				hud.visible = true
+				rig.set_process(true)
+				rig.locked = true
+				Engine.time_scale = 4.0
+				await _wait(38.0)
+				Engine.time_scale = 1.0
+				await _wait(0.5)
+				await _save("soak")
+				await _measure("soak")
+			"fx":
+				await _look(rig, Vector3(0.0, 0.0, 0.0), 17.0)
+				for delay: float in [0.05, 0.13, 0.3]:
+					var root: Node3D = game.local_fx_root()
+					Fx.play("slash", root, Vector3(-6.5, 1.0, -5.5), {"color": GameConst.COLOR_BLUE, "dir": Vector3.RIGHT})
+					Fx.play("hit", root, Vector3(-2.5, 1.0, -5.5), {"color": GameConst.COLOR_RED})
+					Fx.play("impact", root, Vector3(2.5, 0.0, -2.5), {"color": Color(0.5, 0.8, 1.0), "radius": 2.0})
+					Fx.play("heal", root, Vector3(7.0, 0.0, -2.5), {"color": Color(0.25, 1.0, 0.5)})
+					Fx.play("levelup", root, Vector3(-6.5, 0.0, 3.0), {})
+					Fx.play("death", root, Vector3(-2.5, 0.0, 2.5), {"color": GameConst.COLOR_RED, "champion": true})
+					Fx.play("dash", root, Vector3(1.0, 0.0, 2.5), {"color": GameConst.COLOR_BLUE})
+					var shots: Array[Node3D] = []
+					for style: String in ["arcane_bolt", "ranger_attack", "tower_shot"]:
+						var bolt := Node3D.new()
+						root.add_child(bolt)
+						bolt.position = Vector3(5.0 + 2.2 * shots.size(), 1.2, 2.5)
+						FxStyles.build_projectile_visual(bolt, style, Color(0.7, 0.45, 1.0), GameConst.TEAM_RED)
+						shots.append(bolt)
+					await _wait(delay)
+					await _save("fx_%d" % int(delay * 100.0))
+					for bolt: Node3D in shots:
+						bolt.queue_free()
+					await _wait(1.3)
 			"mammoth":
 				rig.set_process(false)
 				rig.camera.global_position = Vector3(-32.0, 5.0, 1.0)

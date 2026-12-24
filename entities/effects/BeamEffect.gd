@@ -20,7 +20,7 @@ var _server_done: bool = false
 var _telegraph_material: ShaderMaterial
 var _telegraph: MeshInstance3D
 var _beam: MeshInstance3D
-var _beam_material: StandardMaterial3D
+var _beam_material: ShaderMaterial
 var _light: OmniLight3D
 
 const LINGER: float = 0.55
@@ -50,17 +50,19 @@ func _ready() -> void:
 	_telegraph_material.set_shader_parameter("progress_alpha", 0.35)
 
 	_beam = MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(width * 0.8, 1.4, length)
-	_beam.mesh = box
-	_beam.position = Vector3(0.0, 1.1, -length * 0.5)
-	_beam_material = StandardMaterial3D.new()
-	_beam_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_beam_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_beam_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_beam_material.albedo_color = Color(tint.lightened(0.4), 0.0)
-	_beam_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(width * 1.5, length)
+	_beam.mesh = plane
+	_beam.position = Vector3(0.0, 1.0, -length * 0.5)
+	_beam_material = Fx.fx_material("fx_comet", tint.lightened(0.15))
+	_beam_material.set_shader_parameter("taper", 0.0)
 	_beam.material_override = _beam_material
+	var upright := MeshInstance3D.new()
+	upright.mesh = plane
+	upright.material_override = _beam_material
+	upright.rotation.z = PI * 0.5
+	upright.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beam.add_child(upright)
 	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_beam.visible = false
 	add_child(_beam)
@@ -100,8 +102,8 @@ func _process(_delta: float) -> void:
 		var fade: float = clampf(1.0 - (_elapsed - charge) / LINGER, 0.0, 1.0)
 		_telegraph.visible = false
 		_beam.visible = fade > 0.0
-		_beam.scale = Vector3(fade * 0.7 + 0.3, fade, 1.0)
-		_beam_material.albedo_color = Color(tint.lightened(0.5), fade * 0.95)
+		_beam.scale = Vector3(fade * 0.7 + 0.3, fade * 0.7 + 0.3, 1.0)
+		_beam_material.set_shader_parameter("strength", fade * 1.6)
 		_light.light_energy = fade * 6.0
 
 

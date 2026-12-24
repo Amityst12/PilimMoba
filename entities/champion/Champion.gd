@@ -709,6 +709,12 @@ func deliver_attack(target: Entity) -> void:
 			Game.current.play_fx("slash", contact_pos, {"color": data.color, "dir": attack_dir})
 
 
+func _on_health_lost(fraction: float) -> void:
+	var game := Game.current
+	if game and game.local_champion == self and fraction > 0.02:
+		game.shake_camera_at(global_position, clampf(fraction * 2.2, 0.08, 0.5))
+
+
 func _has_death_animation() -> bool:
 	return visual != null and visual.get_node_or_null("Model") is RiggedChampionModel
 

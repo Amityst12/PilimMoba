@@ -348,6 +348,7 @@ func _begin_match() -> void:
 	game_time = 0.0
 	_rpc_phase.rpc(Phase.PLAYING, 0.0)
 	announce("⚔️ Welcome to the Mammoth Bridge! ⚔️", Color(1.0, 0.9, 0.6), true)
+	_rpc_sound.rpc("horn", Vector3.INF)
 
 
 func _setup_aram_environment() -> void:
@@ -498,7 +499,7 @@ func on_ability_cast(champion: Champion, slot: int) -> void:
 
 
 func on_entity_killed(victim: Entity, killer: Entity) -> void:
-	play_fx("death", victim.global_position, {"color": GameConst.team_color(victim.team)})
+	play_fx("death", victim.global_position, {"color": GameConst.team_color(victim.team), "champion": victim is Champion})
 	if victim is Minion:
 		_on_minion_killed(victim as Minion, killer)
 	elif victim is Champion:
@@ -896,14 +897,33 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 			if local_champion and local_champion.planar_distance_to_point(pos) < 1.0:
 				Sfx.play("levelup")
 		"death":
-			Sfx.play_at("death", pos, -6.0)
-		"hit", "impact", "slash":
-			Sfx.play_at("hit", pos, -4.0)
+			if bool(params.get("champion", false)):
+				Sfx.play_at("death", pos, -2.0)
+				shake_camera_at(pos, 0.35)
+			else:
+				Sfx.play_at("minion_death", pos, -9.0)
+		"hit":
+			Sfx.play_at("hit", pos, -7.0)
+		"slash":
+			Sfx.play_at("slash", pos, -6.0)
+		"impact":
+			Sfx.play_at("impact", pos, -5.0)
+		"dash":
+			Sfx.play_at("dash", pos, -4.0)
+		"heal":
+			Sfx.play_at("heal", pos, -6.0)
+		"buff":
+			Sfx.play_at("buff", pos, -6.0)
+		"sparkle":
+			Sfx.play_at("shoot", pos, -12.0)
 
 
 @rpc("authority", "call_local", "unreliable")
 func _rpc_sound(sound: String, pos: Vector3) -> void:
-	Sfx.play_at(sound, pos)
+	if pos == Vector3.INF:
+		Sfx.play(sound, -5.0, 0.02)  # Heard by everyone, wherever they look.
+	else:
+		Sfx.play_at(sound, pos)
 
 
 @rpc("authority", "call_remote", "unreliable")

@@ -64,6 +64,8 @@ var _windup_target_id: int = -1
 # --- Client-side presentation ---------------------------------------------------
 var _since_sync: float = 0.0
 var _flash_left: float = 0.0
+var _seen_health: float = -1.0
+var _squash: float = 0.0
 var _lunge: float = 0.0
 var _death_anim: float = 0.0
 
@@ -375,16 +377,39 @@ func turn_towards_direction(dir: Vector3, delta: float, speed: float = 14.0) -> 
 
 # --- Client presentation -----------------------------------------------------------------
 
-func flash_hit() -> void:
-	_flash_left = 0.09
+func flash_hit(strength: float = 1.0) -> void:
+	if _flash_left <= 0.0 and visual:
+		_set_overlay(_get_flash_material())
+	_flash_left = 0.08
+	_squash = maxf(_squash, strength)
+
+
+## Health is replicated, so every client notices hits by itself.
+func _watch_health() -> void:
+	if _seen_health >= 0.0 and health < _seen_health - 1.0 and not dead:
+		var lost: float = (_seen_health - health) / maxf(max_health, 1.0)
+		flash_hit(clampf(0.35 + lost * 5.0, 0.35, 1.0))
+		_on_health_lost(lost)
+	_seen_health = health
+
+
+## Client-side hook: `fraction` of the maximum health was lost since the last frame.
+func _on_health_lost(_fraction: float) -> void:
+	pass
 
 
 func _update_presentation(delta: float) -> void:
 	if visual == null:
 		return
+	_watch_health()
+	if _squash > 0.0 and not dead:
+		_squash = maxf(0.0, _squash - delta * 6.0)
+		var k: float = sin(_squash * PI) * 0.16
+		visual.scale = Vector3(1.0 + k * 0.7, 1.0 - k, 1.0 + k * 0.7)
 	if _flash_left > 0.0:
 		_flash_left -= delta
-		_set_overlay(_get_flash_material() if _flash_left > 0.0 else null)
+		if _flash_left <= 0.0:
+			_set_overlay(null)
 	if _lunge > 0.0:
 		_lunge = maxf(0.0, _lunge - delta * 5.0)
 		var s: float = sin(_lunge * PI)
