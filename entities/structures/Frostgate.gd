@@ -21,7 +21,9 @@ var _flying_champs: Dictionary = {}
 
 
 func _ready() -> void:
-	pass
+	for old: String in ["Pedestal", "PillarLeft", "PillarRight"]:
+		($Visual.get_node(old) as Node3D).visible = false
+	visual.add_child(ModelLib.instance("env", "frostgate", team))
 
 
 func _process(delta: float) -> void:

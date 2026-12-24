@@ -1,6 +1,12 @@
 extends Node
 ## Persistent user preferences (stored in user://settings.cfg) and global UI theme setup.
 
+signal quality_changed
+
+## Graphics presets. AUTO picks HIGH on a dedicated graphics card and LOW on an integrated one.
+enum Quality { AUTO, LOW, MEDIUM, HIGH }
+const QUALITY_LABELS: Array[String] = ["Auto", "Low (integrated graphics)", "Medium", "High"]
+
 const SETTINGS_PATH: String = "user://settings.cfg"
 
 const RESOLUTIONS_16_9: Array[Vector2i] = [
@@ -37,9 +43,11 @@ var fullscreen: bool:
 	get: return window_mode_idx == 1
 	set(v): window_mode_idx = 1 if v else 0
 var vsync: bool = true
+var graphics_quality: int = Quality.AUTO
 var show_fps: bool = false
 var camera_locked: bool = true
 var screen_shake: bool = true
+var _quality_override: int = -1
 
 
 func _ready() -> void:
@@ -70,6 +78,7 @@ func load_settings() -> void:
 	resolution_idx = config.get_value("video", "resolution_idx", resolution_idx)
 	window_mode_idx = config.get_value("video", "window_mode_idx", 1 if config.get_value("video", "fullscreen", false) else 0)
 	vsync = config.get_value("video", "vsync", vsync)
+	graphics_quality = clampi(int(config.get_value("video", "quality", graphics_quality)), 0, Quality.HIGH)
 	show_fps = config.get_value("video", "show_fps", show_fps)
 	camera_locked = config.get_value("game", "camera_locked", camera_locked)
 	screen_shake = config.get_value("game", "screen_shake", screen_shake)
@@ -88,6 +97,8 @@ func save_settings() -> void:
 	config.set_value("video", "fullscreen", window_mode_idx == 1)
 	config.set_value("video", "vsync", vsync)
 	config.set_value("video", "show_fps", show_fps)
+	if _quality_override < 0:
+		config.set_value("video", "quality", graphics_quality)
 	config.set_value("game", "camera_locked", camera_locked)
 	config.set_value("game", "screen_shake", screen_shake)
 	config.save(SETTINGS_PATH)
@@ -121,11 +132,28 @@ func effective_windowed_size(area: Vector2i) -> Vector2i:
 	return Vector2i(height * 16 / 9, height)
 
 
+func effective_quality() -> int:
+	if _quality_override >= 0:
+		return _quality_override
+	if graphics_quality != Quality.AUTO:
+		return graphics_quality
+	var discrete: bool = RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU
+	return Quality.HIGH if discrete else Quality.LOW
+
+
+func set_quality(value: int) -> void:
+	_quality_override = -1
+	graphics_quality = value
+	quality_changed.emit()
+
+
 func _apply_launch_overrides() -> void:
 	# Dev/testing overrides; not written to disk unless the player changes settings.
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--window-mode="):
 			window_mode_idx = clampi(arg.get_slice("=", 1).to_int(), 0, WINDOW_MODES.size() - 1)
+		elif arg.begins_with("--quality="):
+			_quality_override = clampi(arg.get_slice("=", 1).to_int(), Quality.LOW, Quality.HIGH)
 		elif arg.begins_with("--resolution="):
 			resolution_idx = clampi(arg.get_slice("=", 1).to_int(), 0, RESOLUTIONS_16_9.size() - 1)
 

@@ -603,13 +603,11 @@ func _draw_minimap() -> void:
 		var nz: float = clampf((pos.z + Arena.HALF_Z) / (Arena.HALF_Z * 2.0), 0.0, 1.0)
 		return Vector2(nx * w, nz * h)
 
-	# 2. River channel (vertical cyan water strip in the center)
-	var river_tl: Vector2 = w2m.call(Vector3(-Arena.RIVER_HALF_WIDTH, 0.0, -Arena.HALF_Z))
-	var river_br: Vector2 = w2m.call(Vector3(Arena.RIVER_HALF_WIDTH, 0.0, Arena.HALF_Z))
-	_minimap_view.draw_rect(Rect2(river_tl.x, 0.0, river_br.x - river_tl.x, h), Color(0.12, 0.38, 0.55, 0.45), true)
-
-	# 3. Main Lane path line
-	_minimap_view.draw_line(Vector2(w * 0.08, h * 0.5), Vector2(w * 0.92, h * 0.5), Color(0.24, 0.28, 0.35, 0.65), 3.0)
+	# 2. Bridge deck and the two bases over the dark abyss
+	for walk: Rect2 in Arena.walkable_rects():
+		var tl: Vector2 = w2m.call(Vector3(walk.position.x, 0.0, walk.position.y))
+		var br: Vector2 = w2m.call(Vector3(walk.end.x, 0.0, walk.end.y))
+		_minimap_view.draw_rect(Rect2(tl, br - tl), Color(0.30, 0.38, 0.48, 1.0), true)
 
 	# 4. Brush patches (ARAM Lane Bushes)
 	for b: Vector2 in [Vector2(-14.0, 3.6), Vector2(0.0, 3.6), Vector2(14.0, 3.6)]:

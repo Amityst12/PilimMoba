@@ -1,0 +1,103 @@
+class_name ModelLib
+extends RefCounted
+## Loads meshes from the Blender-made kits and swaps their named materials for shared shaders,
+## so hundreds of props use a handful of materials.
+
+const DETAIL: Texture2D = preload("res://assets/textures/rock_detail.png")
+const NOISE: Texture2D = preload("res://assets/textures/noise_pack.png")
+const PROP_SHADER: Shader = preload("res://assets/shaders/frost_prop.gdshader")
+const CRYSTAL_SHADER: Shader = preload("res://assets/shaders/crystal.gdshader")
+const FLAME_SHADER: Shader = preload("res://assets/shaders/flame.gdshader")
+const REED_SHADER: Shader = preload("res://assets/shaders/reed.gdshader")
+
+## name -> [snow, metal, roughness, detail strength, rim]
+const PROP_PARAMS: Dictionary = {
+	"stone": [1.0, 0.0, 0.88, 0.75, 0.22],
+	"metal": [0.35, 0.75, 0.38, 0.25, 0.35],
+	"wood": [0.8, 0.0, 0.85, 0.5, 0.2],
+	"snow": [1.0, 0.0, 0.7, 0.15, 0.2],
+	"ice": [0.2, 0.0, 0.12, 0.2, 1.2],
+	"team_cloth": [0.12, 0.0, 0.8, 0.3, 0.2],
+	"team_metal": [0.2, 0.7, 0.35, 0.2, 0.4],
+}
+
+static var _kits: Dictionary = {}
+static var _materials: Dictionary = {}
+
+
+## Returns the mesh called `node_name` from assets/models/<kit>.glb with shared materials applied.
+static func mesh(kit: String, node_name: String) -> Mesh:
+	if not _kits.has(kit):
+		var meshes: Dictionary = {}
+		var scene: Node = (load("res://assets/models/%s.glb" % kit) as PackedScene).instantiate()
+		for node: Node in scene.find_children("*", "MeshInstance3D", true, false):
+			var m: Mesh = (node as MeshInstance3D).mesh
+			for i: int in range(m.get_surface_count()):
+				var source: Material = m.surface_get_material(i)
+				var key: String = source.resource_name if source else "stone"
+				m.surface_set_material(i, material(key, 0))
+				m.set_meta("mat_%d" % i, key)
+			meshes[String(node.name)] = m
+		scene.free()
+		_kits[kit] = meshes
+	assert(_kits[kit].has(node_name), "Missing model %s in kit %s" % [node_name, kit])
+	return _kits[kit][node_name]
+
+
+static func instance(kit: String, node_name: String, team: int = 0) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = node_name
+	node.mesh = mesh(kit, node_name)
+	if team != 0:
+		for i: int in range(node.mesh.get_surface_count()):
+			var key: String = node.mesh.get_meta("mat_%d" % i, "stone")
+			if key.begins_with("team_"):
+				node.set_surface_override_material(i, material(key, team))
+	return node
+
+
+static func material(key: String, team: int = 0) -> Material:
+	var id: String = "%s_%d" % [key, team if key.begins_with("team_") else 0]
+	if _materials.has(id):
+		return _materials[id]
+	var color: Color = GameConst.team_color(team) if team != 0 else Color(0.6, 0.85, 1.0)
+	var result: Material
+	match key:
+		"crystal", "team_crystal":
+			var m := ShaderMaterial.new()
+			m.shader = CRYSTAL_SHADER
+			m.set_shader_parameter("noise_tex", NOISE)
+			m.set_shader_parameter("tint", color if team != 0 else Color(0.55, 0.88, 1.0))
+			m.set_shader_parameter("energy", 2.6 if team != 0 else 0.9)
+			result = m
+		"flame":
+			var m := ShaderMaterial.new()
+			m.shader = FLAME_SHADER
+			result = m
+		"reed":
+			var m := ShaderMaterial.new()
+			m.shader = REED_SHADER
+			result = m
+		"glow", "team_glow":
+			var m := StandardMaterial3D.new()
+			m.albedo_color = color.darkened(0.4)
+			m.emission_enabled = true
+			m.emission = color
+			m.emission_energy_multiplier = 2.4
+			result = m
+		_:
+			var p: Array = PROP_PARAMS.get(key, PROP_PARAMS["stone"])
+			var m := ShaderMaterial.new()
+			m.shader = PROP_SHADER
+			m.set_shader_parameter("detail_tex", DETAIL)
+			m.set_shader_parameter("noise_tex", NOISE)
+			m.set_shader_parameter("snow", p[0])
+			m.set_shader_parameter("metal", p[1])
+			m.set_shader_parameter("rough", p[2])
+			m.set_shader_parameter("detail_strength", p[3])
+			m.set_shader_parameter("rim", p[4])
+			if team != 0:
+				m.set_shader_parameter("tint", color.darkened(0.15))
+			result = m
+	_materials[id] = result
+	return result

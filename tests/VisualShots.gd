@@ -1,0 +1,154 @@
+extends Node
+## Dev tool: renders fixed camera shots of a practice match and measures frame rate.
+## Usage: godot --path . -- --visual-shots=<dir> [--shot-list=lineup,base,...] [--window-mode=0 --resolution=3]
+## Must run windowed: headless mode skips decorations and effects.
+
+const DEFAULT_SHOTS: String = "lineup,mid,base,tower,edge,combat"
+
+var _dir: String = ""
+var _results: PackedStringArray = []
+
+
+func _ready() -> void:
+	_dir = String(NetworkManager.launch_options.get("visual-shots", "user://shots"))
+	DirAccess.make_dir_recursive_absolute(_dir)
+	_run()
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds, true, false, true).timeout
+
+
+func _run() -> void:
+	await _wait(0.4)
+	NetworkManager.start_practice("Shots")
+	while get_tree().current_scene == null or get_tree().current_scene.name != "Lobby":
+		await _wait(0.1)
+	await _wait(0.3)
+	NetworkManager.start_match()
+	var left: float = 25.0
+	while left > 0.0 and (Game.current == null or Game.current.phase != Game.Phase.PLAYING):
+		await _wait(0.2)
+		left -= 0.2
+	var game: Game = Game.current
+	if game == null:
+		push_error("VisualShots: match did not start")
+		get_tree().quit(1)
+		return
+	# Not saved to the player's settings file.
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	var rig: CameraRig = game.get_node("CameraRig")
+	var hud: CanvasLayer = game.get_node("HUD") as CanvasLayer
+	rig.edge_pan_enabled = false
+	rig.locked = false
+	await _wait(1.0)
+	for shot: String in String(NetworkManager.launch_options.get("shot-list", DEFAULT_SHOTS)).split(","):
+		if hud:
+			hud.visible = shot == "combat"
+		match shot:
+			"lineup":
+				var models: Array[Node3D] = _spawn_lineup(game)
+				await _look(rig, Vector3(0.0, 0.0, -0.3), 13.0)
+				await _save("lineup")
+				for m: Node3D in models:
+					if m.has_method("trigger_attack"):
+						m.trigger_attack(false, 0.35)
+				await _wait(0.28)
+				await _save("lineup_attack")
+				for m: Node3D in models:
+					m.queue_free()
+			"mid":
+				await _look(rig, Vector3.ZERO, 27.0)
+				await _save("mid")
+				await _measure("mid")
+			"base":
+				await _look(rig, Vector3(-52.0, 0.0, 0.0), 32.0)
+				await _save("base")
+			"redbase":
+				await _look(rig, Vector3(52.0, 0.0, 0.0), 32.0)
+				await _save("redbase")
+			"tower":
+				await _look(rig, Vector3(-22.0, 0.0, 0.0), 20.0)
+				await _save("tower")
+			"edge":
+				await _look(rig, Vector3(6.0, 0.0, 8.0), 27.0)
+				await _save("edge")
+			"combat":
+				_setup_combat(game)
+				await _look(rig, Vector3(0.0, 0.0, 0.5), 22.0)
+				await _save("combat_a")
+				await _measure("combat")
+				await _save("combat_b")
+	print("VISUAL_SHOTS gpu=%s renderer=%s size=%s" % [RenderingServer.get_video_adapter_name(),
+			RenderingServer.get_current_rendering_method(), get_viewport().get_visible_rect().size])
+	for line: String in _results:
+		print(line)
+	get_tree().quit()
+
+
+func _look(rig: CameraRig, point: Vector3, dist: float) -> void:
+	rig.set_process(false)
+	rig.focus = point
+	rig.distance = dist
+	rig.target_distance = dist
+	rig._apply(Vector3.ZERO)
+	await _wait(0.5)
+
+
+func _save(shot_name: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_dir, shot_name])
+
+
+func _measure(label: String, seconds: float = 3.0) -> void:
+	var times: Array[float] = []
+	var start: int = Time.get_ticks_usec()
+	var last: int = start
+	while last - start < int(seconds * 1000000.0):
+		await get_tree().process_frame
+		var now: int = Time.get_ticks_usec()
+		times.append(float(now - last) / 1000.0)
+		last = now
+	times.sort()
+	var total: float = 0.0
+	for t: float in times:
+		total += t
+	_results.append("FPS %s: avg=%.0f p99_frame=%.1fms draws=%d prims=%d" % [label, 1000.0 * times.size() / total,
+			times[int(times.size() * 0.99)],
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+
+
+func _spawn_lineup(game: Game) -> Array[Node3D]:
+	var models: Array[Node3D] = []
+	for i: int in range(ChampionDB.IDS.size()):
+		var data: ChampionData = ChampionDB.get_champion(ChampionDB.IDS[i])
+		var model: Node3D = data.model_scene.instantiate() as Node3D
+		game.add_child(model)
+		model.position = Vector3((float(i) - 3.0) * 2.1, 0.0, 0.0)
+		model.rotation.y = PI
+		models.append(model)
+	return models
+
+
+func _setup_combat(game: Game) -> void:
+	var blue: int = 0
+	var red: int = 0
+	for champion: Champion in game.champions:
+		var is_blue: bool = champion.team == GameConst.TEAM_BLUE
+		var index: int = blue if is_blue else red
+		var pos := Vector3(-3.0 if is_blue else 3.0, 0.0, -2.0 + 4.0 * float(index))
+		if is_blue:
+			blue += 1
+		else:
+			red += 1
+		champion.global_position = pos
+		champion.net_position = pos
+	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
+		for i: int in range(6):
+			var minion: Minion = game.spawn_minion(Minion.MinionType.MELEE if i < 3 else Minion.MinionType.CASTER, team)
+			var side: float = Arena.team_sign(team)
+			var pos := Vector3(side * (2.0 if i < 3 else 5.5), 0.0, -2.5 + 2.5 * float(i % 3))
+			minion.global_position = pos
+			minion.net_position = pos

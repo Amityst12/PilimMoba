@@ -3,25 +3,49 @@
 [ext_resource type="Script" path="res://game/Arena.gd" id="1_arena"]
 [ext_resource type="Shader" path="res://assets/shaders/ground.gdshader" id="2_ground"]
 
+[sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
+sky_top_color = Color(0.05, 0.12, 0.26, 1)
+sky_horizon_color = Color(0.32, 0.52, 0.72, 1)
+ground_bottom_color = Color(0.02, 0.06, 0.12, 1)
+ground_horizon_color = Color(0.2, 0.36, 0.52, 1)
+sky_energy_multiplier = 0.8
+
+[sub_resource type="Sky" id="Sky_arena"]
+sky_material = SubResource("Sky_mat")
+radiance_size = 1
+
 [sub_resource type="Environment" id="Environment_arena"]
 background_mode = 1
-background_color = Color(0.06, 0.08, 0.07, 1)
+background_color = Color(0.02, 0.05, 0.09, 1)
+sky = SubResource("Sky_arena")
 ambient_light_source = 2
-ambient_light_color = Color(0.62, 0.68, 0.78, 1)
-ambient_light_energy = 0.55
-tonemap_mode = 4
-tonemap_exposure = 1.05
+ambient_light_color = Color(0.36, 0.5, 0.78, 1)
+ambient_light_energy = 0.5
+reflected_light_source = 2
+tonemap_mode = 3
+tonemap_exposure = 1.0
+tonemap_white = 5.0
 ssao_enabled = true
-ssao_radius = 1.6
-ssao_intensity = 1.6
+ssao_radius = 1.4
+ssao_intensity = 2.2
+ssil_intensity = 0.8
 glow_enabled = true
-glow_intensity = 0.7
+glow_intensity = 0.6
 glow_strength = 1.0
-glow_bloom = 0.05
+glow_bloom = 0.04
 glow_blend_mode = 1
-glow_hdr_threshold = 1.1
+glow_hdr_threshold = 1.05
+fog_enabled = true
+fog_light_color = Color(0.07, 0.17, 0.27, 1)
+fog_density = 0.0008
+fog_height = -4.0
+fog_height_density = 0.045
+volumetric_fog_density = 0.006
+volumetric_fog_albedo = Color(0.7, 0.85, 1, 1)
+volumetric_fog_length = 70.0
+volumetric_fog_ambient_inject = 0.15
 adjustment_enabled = true
-adjustment_contrast = 1.06
+adjustment_contrast = 1.08
 adjustment_saturation = 1.12
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_ground"]
@@ -40,9 +64,9 @@ script = ExtResource("1_arena")
 environment = SubResource("Environment_arena")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(-0.76604, 0.50652, -0.39574, 0, 0.61566, 0.78801, 0.64279, 0.60365, -0.47162, 0, 30, 0)
-light_color = Color(1, 0.94, 0.84, 1)
-light_energy = 1.25
+transform = Transform3D(0.819152, -0.469846, 0.329, 0, 0.573576, 0.819152, -0.573576, -0.67101, 0.469846, 0, 30, 0)
+light_color = Color(0.7, 0.82, 1, 1)
+light_energy = 0.95
 shadow_enabled = true
 shadow_blur = 1.5
 directional_shadow_mode = 1

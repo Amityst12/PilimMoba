@@ -31,6 +31,9 @@ func _ready() -> void:
 			resolution_option.set_item_disabled(i, Settings.window_mode_idx == 0 and i != Settings.resolution_idx)
 	box.add_child(resolution_row)
 
+	box.add_child(_dropdown_row("Graphics", Settings.QUALITY_LABELS, Settings.graphics_quality, func(idx: int) -> void:
+		Settings.set_quality(idx)
+		Settings.save_settings()))
 	box.add_child(_toggle_row("V-Sync", Settings.vsync, func(v: bool) -> void:
 		Settings.vsync = v
 		Settings.apply()

@@ -84,6 +84,24 @@ func _run_suite() -> void:
 	game.on_healed(game.local_champion, 45.0)
 	print("  Combat text numbers dispatched (physical damage & heal)")
 
+	# Navigation must stay on the bridge and both bases, and the Frostgates must be reachable.
+	var nav_map: RID = game.get_world_3d().navigation_map
+	var escapes: int = 0
+	for target: Vector3 in [Vector3(0, 0, 20), Vector3(0, 0, -20), Vector3(49, 0, 14), Vector3(-49, 0, -14), Vector3(30, 0, 30)]:
+		var path: PackedVector3Array = NavigationServer3D.map_get_path(nav_map, Arena.fountain_position(GameConst.TEAM_BLUE), target, true)
+		for point: Vector3 in path:
+			var on_lane: bool = absf(point.x) <= 52.6 and absf(point.z) <= 7.6
+			var in_base: bool = absf(point.x) >= 50.0 and absf(point.x) <= 65.0 and absf(point.z) <= 12.6
+			if not on_lane and not in_base:
+				escapes += 1
+	print("  Navigation escapes off the bridge: %d" % escapes)
+	assert(escapes == 0, "Champions must not be able to walk off the bridge")
+	for structure: Dictionary in Arena.structure_layout():
+		if structure["kind"] == "frostgate":
+			var gap: float = NavigationServer3D.map_get_closest_point(nav_map, structure["pos"]).distance_to(structure["pos"])
+			print("  Frostgate closest walkable distance: %.2f" % gap)
+			assert(gap < 1.0, "Champions must be able to step onto the Frostgate")
+
 	# 6. Check ARAM Bridge Bush Concealment & Smart Pings
 	print("[6/7] Testing ARAM Bridge Bush Concealment & Smart Pings...")
 	var brush_test_pos := Vector3(-14.0, 0.0, 3.6)

@@ -13,9 +13,12 @@ const FOUNTAIN_X: float = 58.5
 const NEXUS_X: float = 50.0
 const INNER_TOWER: Vector2 = Vector2(-38.0, 0.0)
 const OUTER_TOWER: Vector2 = Vector2(-22.0, 0.0)
-const RIDGE_Z: float = 12.0
-const RIDGE_THICKNESS: float = 3.2
-const RIVER_HALF_WIDTH: float = 4.2
+const DECK_HALF_WIDTH: float = 9.5
+const BASE_START_X: float = 50.5
+const BASE_HALF_Z: float = 12.5
+const BAY: float = 13.0
+const FLOOR_SHADER: Shader = preload("res://assets/shaders/arena_floor.gdshader")
+const MIST_SHADER: Shader = preload("res://assets/shaders/mist.gdshader")
 
 ## Build decorations (trees, rocks, grass). Disabled automatically on headless servers.
 @export var build_decorations: bool = true
@@ -39,6 +42,8 @@ func _ready() -> void:
 	if build_decorations and DisplayServer.get_name() != "headless":
 		_build_decorations()
 		_build_fountains()
+		apply_quality()
+		Settings.quality_changed.connect(apply_quality)
 	bake_navigation()
 
 
@@ -57,6 +62,10 @@ func _define_layout() -> void:
 	# Base transition pillars
 	_add_mirrored_circle(Vector2(-52.0, 8.5), 2.0)
 	_add_mirrored_circle(Vector2(-52.0, -8.5), 2.0)
+
+	# Corner walls between the bridge railings and the base walls (closes the way off the bridge).
+	_add_mirrored_box(Vector2(-51.25, 11.0), Vector2(1.5, 4.0))
+	_add_mirrored_box(Vector2(-51.25, -11.0), Vector2(1.5, 4.0))
 
 	# ARAM Lane Bushes (along North side of the bridge, opposite Health Relics)
 	brushes.append({"center": Vector2(-14.0, 3.6), "size": Vector2(10.0, 2.4)})
@@ -194,25 +203,40 @@ func bake_navigation() -> void:
 	nav_mesh.edge_max_error = 1.0
 	nav_mesh.region_min_size = 2.0
 	var source := NavigationMeshSourceGeometryData3D.new()
-	var a := Vector3(-HALF_X, 0.0, -HALF_Z)
-	var b := Vector3(HALF_X, 0.0, -HALF_Z)
-	var c := Vector3(HALF_X, 0.0, HALF_Z)
-	var d := Vector3(-HALF_X, 0.0, HALF_Z)
-	# Both windings so the ground is walkable regardless of face orientation.
-	source.add_faces(PackedVector3Array([a, b, c, a, c, d, a, c, b, a, d, c]), Transform3D.IDENTITY)
+	# Only the bridge deck and the two bases are walkable; everything else is the abyss.
+	for rect: Rect2 in walkable_rects():
+		var a := Vector3(rect.position.x, 0.0, rect.position.y)
+		var b := Vector3(rect.end.x, 0.0, rect.position.y)
+		var c := Vector3(rect.end.x, 0.0, rect.end.y)
+		var d := Vector3(rect.position.x, 0.0, rect.end.y)
+		# Both windings so the ground is walkable regardless of face orientation.
+		source.add_faces(PackedVector3Array([a, b, c, a, c, d, a, c, b, a, d, c]), Transform3D.IDENTITY)
 	for obstacle: Dictionary in obstacles:
 		source.add_projected_obstruction(obstacle_outline(obstacle), -1.0, 5.0, false)
 	for structure: Dictionary in structure_layout():
+		if structure["kind"] == "frostgate":
+			continue  # Champions step onto the gate, so it must stay walkable.
 		var pos: Vector3 = structure["pos"]
 		var r: float = 1.25 if structure["kind"] == "tower" else 2.4
 		source.add_projected_obstruction(_circle_outline(Vector2(pos.x, pos.z), r, 12), -1.0, 5.0, false)
 	NavigationServer3D.bake_from_source_geometry_data(nav_mesh, source)
 	nav_region.navigation_mesh = nav_mesh
 	# The navigation map synchronizes on the next physics frames.
-	await get_tree().physics_frame
-	await get_tree().physics_frame
+	for i: int in range(2):
+		if not is_inside_tree():
+			return  # The match was left while the map was still loading.
+		await get_tree().physics_frame
 	nav_ready = true
 	navigation_ready.emit()
+
+
+static func walkable_rects() -> Array[Rect2]:
+	var base_length: float = HALF_X - 1.5 - BASE_START_X
+	return [
+		Rect2(-BASE_START_X - 2.0, -LANE_HALF_WIDTH, (BASE_START_X + 2.0) * 2.0, LANE_HALF_WIDTH * 2.0),
+		Rect2(-HALF_X + 1.5, -BASE_HALF_Z, base_length, BASE_HALF_Z * 2.0),
+		Rect2(BASE_START_X, -BASE_HALF_Z, base_length, BASE_HALF_Z * 2.0),
+	]
 
 
 func obstacle_outline(obstacle: Dictionary) -> PackedVector3Array:
@@ -242,107 +266,163 @@ func navigation_polygon_count() -> int:
 
 # --- Visuals ------------------------------------------------------------------------------------
 
+var _placed: Dictionary = {}
+var _torches: Array[OmniLight3D] = []
+var _mists: Array[MeshInstance3D] = []
+
+
 func _setup_ground() -> void:
-	var material := ground.material_override as ShaderMaterial
-	if material == null:
-		return
-	var noise := FastNoiseLite.new()
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.02
-	noise.fractal_octaves = 4
-	var texture := NoiseTexture2D.new()
-	texture.width = 512
-	texture.height = 512
-	texture.seamless = true
-	texture.generate_mipmaps = true
-	texture.noise = noise
-	material.set_shader_parameter("noise_tex", texture)
-	material.set_shader_parameter("map_half", Vector2(HALF_X, HALF_Z))
-	material.set_shader_parameter("lane_half_width", LANE_HALF_WIDTH)
-	material.set_shader_parameter("river_half_width", RIVER_HALF_WIDTH)
-	material.set_shader_parameter("blue_base", Vector2(-FOUNTAIN_X + 1.5, 0.0))
-	material.set_shader_parameter("red_base", Vector2(FOUNTAIN_X - 1.5, 0.0))
+	ground.visible = false
+	var material := ShaderMaterial.new()
+	material.shader = FLOOR_SHADER
+	material.set_shader_parameter("albedo_tex", preload("res://assets/textures/paving_albedo.png"))
+	material.set_shader_parameter("normal_tex", preload("res://assets/textures/paving_normal.png"))
+	material.set_shader_parameter("noise_tex", ModelLib.NOISE)
+	material.set_shader_parameter("blue_team", GameConst.COLOR_BLUE)
+	material.set_shader_parameter("red_team", GameConst.COLOR_RED)
+	var base_width: float = HALF_X + 3.0 - BASE_START_X
+	for rect: Rect2 in [
+		Rect2(-BASE_START_X, -DECK_HALF_WIDTH, BASE_START_X * 2.0, DECK_HALF_WIDTH * 2.0),
+		Rect2(-HALF_X - 3.0, -16.0, base_width, 32.0),
+		Rect2(BASE_START_X, -16.0, base_width, 32.0),
+	]:
+		var plane := PlaneMesh.new()
+		plane.size = rect.size
+		var deck := MeshInstance3D.new()
+		deck.mesh = plane
+		deck.material_override = material
+		deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		deck.position = Vector3(rect.get_center().x, 0.0, rect.get_center().y)
+		ground.get_parent().add_child(deck)
+
+
+## Queues one prop; every prop kind becomes a single MultiMesh. `yaw` is in degrees.
+func _place(prop: String, pos: Vector3, yaw: float = 0.0, size: Vector3 = Vector3.ONE) -> void:
+	if not _placed.has(prop):
+		_placed[prop] = [] as Array[Transform3D]
+	_placed[prop].append(Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)).scaled_local(size), pos))
+
+
+func _torch(pos: Vector3, reach: float, energy: float) -> void:
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.56, 0.22)
+	light.light_energy = energy
+	light.omni_range = reach
+	light.omni_attenuation = 1.3
+	light.light_specular = 0.6
+	light.light_volumetric_fog_energy = 1.6
+	light.position = pos
+	decorations_root.add_child(light)
+	_torches.append(light)
 
 
 func _build_decorations() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 424242
-	var trunk_transforms: Array[Transform3D] = []
-	var crown_transforms: Array[Transform3D] = []
-	var rock_transforms: Array[Transform3D] = []
-
-	# Rock ridges and formations with trees on top.
-	for obstacle: Dictionary in obstacles:
-		var center: Vector2 = obstacle["center"]
-		if obstacle["type"] == "box":
-			var size: Vector2 = obstacle["size"]
-			var count: int = int(size.x * size.y / 3.5) + 2
-			for i: int in range(count):
-				var p := Vector2(center.x + rng.randf_range(-0.5, 0.5) * size.x, center.y + rng.randf_range(-0.5, 0.5) * size.y)
-				rock_transforms.append(_rock_transform(rng, p, rng.randf_range(1.0, 1.9)))
-			var tree_count: int = int(size.x * size.y / 9.0) + 1
-			for i: int in range(tree_count):
-				var p := Vector2(center.x + rng.randf_range(-0.42, 0.42) * size.x, center.y + rng.randf_range(-0.35, 0.35) * size.y)
-				_add_tree(rng, p, trunk_transforms, crown_transforms, rng.randf_range(0.9, 1.4))
+	# Railings, torch posts and bridge flanks, one bay at a time. The camera looks from +z, so that side stays low.
+	for bay: int in range(8):
+		var x0: float = -52.0 + BAY * float(bay)
+		for offset: float in [3.7, 9.3]:
+			_place("rail_low", Vector3(x0 + offset, 0.0, 8.45))
+			_place("rail_high", Vector3(x0 + offset, 0.0, -8.5))
+		_place("bridge_bay", Vector3(x0 + 6.5, 0.0, -9.0))
+		_place("bridge_bay", Vector3(x0 + 6.5, 0.0, 9.0), 180.0)
+		if bay > 0:
+			_place("post_low", Vector3(x0, 0.0, 8.45))
+			_torch(Vector3(x0, 2.3, 7.4), 9.0, 3.2)
+			_place("post_high", Vector3(x0, 0.0, -8.6))
+			_torch(Vector3(x0, 5.0, -7.0), 13.0, 6.0)
+			if absf(x0) > 1.0:
+				_place("banner_blue" if x0 < 0.0 else "banner_red", Vector3(x0, 4.15, -7.95))
+		var center: float = x0 + 6.5
+		if bay in [1, 3, 4, 6]:
+			_place("statue", Vector3(center, 0.0, -11.0), 0.0, Vector3.ONE * 1.1)
 		else:
-			var r: float = float(obstacle["radius"])
-			for i: int in range(int(r * 3.0) + 2):
-				var angle: float = rng.randf() * TAU
-				var dist: float = sqrt(rng.randf()) * r * 0.8
-				rock_transforms.append(_rock_transform(rng, center + Vector2(cos(angle), sin(angle)) * dist, rng.randf_range(0.9, 1.7) * r / 2.5 + 0.4))
-			_add_tree(rng, center + Vector2(rng.randf_range(-0.3, 0.3), rng.randf_range(-0.3, 0.3)) * r, trunk_transforms, crown_transforms, 1.2)
+			_place("rock_c", Vector3(center, -1.6, -11.2), rng.randf() * 360.0, Vector3(1.9, 2.0, 1.7))
+			_place("crystals_a", Vector3(center, -0.3, -11.0), rng.randf() * 360.0, Vector3.ONE * 2.4)
 
-	# Dense forest outside the playable area.
-	for i: int in range(420):
-		var p := Vector2(rng.randf_range(-HALF_X - 14.0, HALF_X + 14.0), rng.randf_range(-HALF_Z - 12.0, HALF_Z + 12.0))
-		if absf(p.x) < HALF_X + 1.5 and absf(p.y) < HALF_Z + 1.5:
-			continue
-		_add_tree(rng, p, trunk_transforms, crown_transforms, rng.randf_range(1.1, 1.8))
-	for i: int in range(90):
-		var p := Vector2(rng.randf_range(-HALF_X - 6.0, HALF_X + 6.0), rng.randf_range(-HALF_Z - 5.0, HALF_Z + 5.0))
-		if absf(p.x) < HALF_X + 0.5 and absf(p.y) < HALF_Z + 0.5:
-			continue
-		rock_transforms.append(_rock_transform(rng, p, rng.randf_range(1.2, 2.6)))
+	for side: float in [-1.0, 1.0]:
+		# Fortress walls around each base.
+		for x: float in [53.4, 58.8, 64.2]:
+			_place("wall_high", Vector3(side * x, 0.0, -13.7))
+			_place("rail_low", Vector3(side * x, 0.0, 13.3), 0.0, Vector3(0.97, 1.0, 1.0))
+		_place("gate", Vector3(side * 66.4, 0.0, 0.0), -90.0 * side)
+		for z: float in [-8.6, 8.6]:
+			_place("wall_high", Vector3(side * 66.2, 0.0, z), -90.0 * side)
+		_place("wall_high", Vector3(side * 66.2, 0.0, -13.4), -90.0 * side)
+		for z: float in [-15.6, 15.6]:
+			_place("bridge_bay", Vector3(side * 58.0, 0.0, z), 0.0 if z < 0.0 else 180.0, Vector3(1.25, 1.0, 1.0))
+		_place("post_high", Vector3(side * 51.6, 0.0, -9.2), 0.0, Vector3.ONE * 1.35)
+		_torch(Vector3(side * 51.6, 7.0, -8.0), 15.0, 6.0)
+		_place("post_low", Vector3(side * 51.6, 0.0, 9.2), 0.0, Vector3.ONE * 1.3)
+		_torch(Vector3(side * 51.6, 2.7, 8.4), 10.0, 3.4)
+		_place("wall_high", Vector3(side * 51.1, 0.0, -11.8), -90.0 * side, Vector3(0.6, 1.0, 0.8))
+		_place("rail_low", Vector3(side * 51.1, 0.0, 11.4), 90.0, Vector3(0.62, 1.0, 1.0))
+		for corner: Vector3 in [Vector3(63.2, 0.0, -11.2), Vector3(53.8, 0.0, -11.4)]:
+			_place("crystals_b", Vector3(side * corner.x, 0.0, corner.z), rng.randf() * 360.0, Vector3.ONE * 1.5)
+			_place("rock_a", Vector3(side * corner.x + 0.8, 0.0, corner.z - 0.6), rng.randf() * 360.0, Vector3.ONE * 0.8)
 
-	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.16
-	trunk_mesh.bottom_radius = 0.28
-	trunk_mesh.height = 1.6
-	trunk_mesh.radial_segments = 6
-	trunk_mesh.material = _simple_material(Color(0.24, 0.28, 0.34), 0.9)
-	var crown_mesh := CylinderMesh.new()
-	crown_mesh.top_radius = 0.0
-	crown_mesh.bottom_radius = 1.3
-	crown_mesh.height = 3.2
-	crown_mesh.radial_segments = 7
-	crown_mesh.material = _simple_material(Color(0.88, 0.94, 0.98), 0.75)
-	var rock_mesh := SphereMesh.new()
-	rock_mesh.radius = 0.6
-	rock_mesh.height = 1.0
-	rock_mesh.radial_segments = 7
-	rock_mesh.rings = 4
-	rock_mesh.material = _simple_material(Color(0.22, 0.32, 0.42), 0.9)
-	_add_multimesh(trunk_mesh, trunk_transforms, true)
-	_add_multimesh(crown_mesh, crown_transforms, true)
-	_add_multimesh(rock_mesh, rock_transforms, true)
-	_build_grass(rng)
+	# Wind-blown snow and rubble hugging the railings, outside the walking area.
+	for i: int in range(46):
+		var z: float = (7.35 if i % 2 == 0 else -7.45) + rng.randf_range(-0.15, 0.15)
+		_place("drift", Vector3(rng.randf_range(-50.0, 50.0), 0.0, z), rng.randf_range(-12.0, 12.0) + (180.0 if i % 3 == 0 else 0.0),
+				Vector3(rng.randf_range(0.7, 1.6), rng.randf_range(0.7, 1.2), rng.randf_range(0.6, 0.9)))
+	for i: int in range(18):
+		var z: float = -7.6 if i % 3 != 0 else 7.6
+		_place("rock_%s" % ["a", "b"][i % 2], Vector3(rng.randf_range(-49.0, 49.0), 0.0, z), rng.randf() * 360.0, Vector3.ONE * rng.randf_range(0.18, 0.42))
+
+	# Ice spires rising out of the abyss. The near side stays below the deck so it never hides the lane.
+	for i: int in range(64):
+		var far: bool = i % 4 != 0
+		var z: float = rng.randf_range(-78.0, -19.0) if far else rng.randf_range(17.0, 34.0)
+		var top: float = rng.randf_range(-13.0, -3.0) + (clampf((-z - 24.0) * 0.35, 0.0, 13.0) if far else -5.0)
+		var size: float = rng.randf_range(0.7, 1.25)
+		_place("spire_%s" % ["a", "b", "c"][i % 3], Vector3(rng.randf_range(-100.0, 100.0), top - 40.0 * size, z), rng.randf() * 360.0, Vector3(size * 1.15, size, size * 1.15))
+	for side: float in [-1.0, 1.0]:
+		for i: int in range(7):
+			_place("spire_%s" % ["a", "b", "c"][i % 3], Vector3(side * rng.randf_range(76.0, 96.0), rng.randf_range(-40.0, -30.0), rng.randf_range(-30.0, 14.0)), rng.randf() * 360.0, Vector3.ONE * rng.randf_range(1.0, 1.4))
+
+	# Lane bushes.
+	for brush: Dictionary in brushes:
+		var center: Vector2 = brush["center"]
+		var size: Vector2 = brush["size"]
+		for i: int in range(int(size.x * size.y * 2.6)):
+			var p := center + Vector2(rng.randf_range(-0.5, 0.5) * size.x, rng.randf_range(-0.5, 0.5) * size.y)
+			_place("reeds", Vector3(p.x, 0.0, p.y), rng.randf() * 360.0, Vector3.ONE * rng.randf_range(0.7, 1.05))
+
+	for prop: String in _placed:
+		_flush(prop, _placed[prop])
+	_placed.clear()
+
+	for layer: Array in [[-7.0, 0.42, 0.021, Vector2(0.007, 0.002)], [-15.0, 0.75, 0.013, Vector2(-0.004, 0.003)], [-30.0, 1.0, 0.008, Vector2(0.002, -0.002)]]:
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(320.0, 220.0)
+		var material := ShaderMaterial.new()
+		material.shader = MIST_SHADER
+		material.set_shader_parameter("noise_tex", ModelLib.NOISE)
+		material.set_shader_parameter("alpha", layer[1])
+		material.set_shader_parameter("scale", layer[2])
+		material.set_shader_parameter("drift", layer[3])
+		var mist := MeshInstance3D.new()
+		mist.mesh = plane
+		mist.material_override = material
+		mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mist.position = Vector3(0.0, layer[0], -30.0)
+		decorations_root.add_child(mist)
+		_mists.append(mist)
 
 
-func _rock_transform(rng: RandomNumberGenerator, p: Vector2, size: float) -> Transform3D:
-	var basis := Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3)))
-	basis = basis.scaled(Vector3(size * rng.randf_range(1.0, 1.6), size * rng.randf_range(0.7, 1.3), size * rng.randf_range(1.0, 1.6)))
-	return Transform3D(basis, Vector3(p.x, size * 0.25, p.y))
-
-
-func _add_tree(rng: RandomNumberGenerator, p: Vector2, trunks: Array[Transform3D], crowns: Array[Transform3D], size: float) -> void:
-	var yaw: float = rng.randf() * TAU
-	var trunk_basis := Basis(Vector3.UP, yaw).scaled(Vector3.ONE * size)
-	trunks.append(Transform3D(trunk_basis, Vector3(p.x, 0.8 * size, p.y)))
-	var crown_basis := Basis(Vector3.UP, yaw).scaled(Vector3(size, size * rng.randf_range(0.9, 1.25), size))
-	crowns.append(Transform3D(crown_basis, Vector3(p.x, (1.6 + 1.5) * size, p.y)))
-
-
-func _add_multimesh(mesh: Mesh, transforms: Array[Transform3D], shadows: bool) -> void:
+func _flush(prop: String, transforms: Array[Transform3D]) -> void:
+	var team: int = 0
+	var mesh_name: String = prop
+	if prop.begins_with("banner"):
+		team = GameConst.TEAM_BLUE if prop.ends_with("blue") else GameConst.TEAM_RED
+		mesh_name = "banner"
+	var mesh: Mesh = ModelLib.mesh("env", mesh_name)
+	if team != 0:
+		mesh = mesh.duplicate()
+		for i: int in range(mesh.get_surface_count()):
+			mesh.surface_set_material(i, ModelLib.material(ModelLib.mesh("env", mesh_name).get_meta("mat_%d" % i), team))
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh
@@ -350,41 +430,39 @@ func _add_multimesh(mesh: Mesh, transforms: Array[Transform3D], shadows: bool) -
 	for i: int in range(transforms.size()):
 		multimesh.set_instance_transform(i, transforms[i])
 	var instance := MultiMeshInstance3D.new()
+	instance.name = prop
 	instance.multimesh = multimesh
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var no_shadow: bool = mesh_name.begins_with("spire") or mesh_name in ["drift", "reeds"]
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if no_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	decorations_root.add_child(instance)
 
 
-func _build_grass(rng: RandomNumberGenerator) -> void:
-	var blade_mesh := PrismMesh.new()
-	blade_mesh.size = Vector3(0.12, 0.55, 0.05)
-	var grass_material := _simple_material(Color(0.78, 0.88, 0.95), 0.9)
-	grass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	blade_mesh.material = grass_material
-	var tall_mesh := PrismMesh.new()
-	tall_mesh.size = Vector3(0.22, 1.3, 0.08)
-	var tall_material := _simple_material(Color(0.32, 0.52, 0.64), 0.9)
-	tall_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	tall_mesh.material = tall_material
-	var blades: Array[Transform3D] = []
-	var tall: Array[Transform3D] = []
-	for i: int in range(2600):
-		var p := Vector2(rng.randf_range(-HALF_X, HALF_X), rng.randf_range(-HALF_Z, HALF_Z))
-		if absf(p.y) < LANE_HALF_WIDTH + 0.5 or absf(p.x + sin(p.y * 0.12) * 1.6) < RIVER_HALF_WIDTH + 0.5:
-			continue
-		if Vector2(p.x - fountain_position(1).x, p.y).length() < 14.0 or Vector2(p.x - fountain_position(2).x, p.y).length() < 14.0:
-			continue
-		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.4))
-		blades.append(Transform3D(basis, Vector3(p.x, 0.25, p.y)))
-	for brush: Dictionary in brushes:
-		var center: Vector2 = brush["center"]
-		var size: Vector2 = brush["size"]
-		for i: int in range(int(size.x * size.y * 5.0)):
-			var p := center + Vector2(rng.randf_range(-0.5, 0.5) * size.x, rng.randf_range(-0.5, 0.5) * size.y)
-			var basis := Basis.from_euler(Vector3(rng.randf_range(-0.25, 0.25), rng.randf() * TAU, rng.randf_range(-0.25, 0.25)))
-			tall.append(Transform3D(basis.scaled(Vector3.ONE * rng.randf_range(0.8, 1.3)), Vector3(p.x, 0.55, p.y)))
-	_add_multimesh(blade_mesh, blades, false)
-	_add_multimesh(tall_mesh, tall, true)
+## Applies the player's graphics preset (see Settings.Quality).
+func apply_quality() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var quality: int = Settings.effective_quality()
+	var high: bool = quality == Settings.Quality.HIGH
+	var low: bool = quality == Settings.Quality.LOW
+	var env: Environment = ($WorldEnvironment as WorldEnvironment).environment
+	env.ssao_enabled = not low
+	env.ssil_enabled = high
+	env.volumetric_fog_enabled = high
+	env.glow_enabled = true
+	var sun: DirectionalLight3D = $Sun
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if low else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.shadow_blur = 1.0 if low else 1.6
+	RenderingServer.directional_shadow_atlas_set_size(2048 if low else 4096, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+			RenderingServer.SHADOW_QUALITY_SOFT_LOW if low else RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
+	var viewport: Viewport = get_viewport()
+	viewport.msaa_3d = Viewport.MSAA_4X if high else (Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X)
+	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if low else Viewport.SCREEN_SPACE_AA_DISABLED
+	viewport.scaling_3d_scale = 0.67 if low else 1.0
+	for i: int in range(_torches.size()):
+		_torches[i].visible = not low or i % 2 == 1
+	for i: int in range(_mists.size()):
+		_mists[i].visible = not low or i == 1
 
 
 func _build_fountains() -> void:
@@ -394,22 +472,9 @@ func _build_fountains() -> void:
 		decorations_root.add_child(root)
 		root.position = fountain_position(team)
 		var color: Color = GameConst.team_color(team)
-		var platform := MeshInstance3D.new()
-		var platform_mesh := CylinderMesh.new()
-		platform_mesh.top_radius = 3.2
-		platform_mesh.bottom_radius = 3.6
-		platform_mesh.height = 0.3
-		platform_mesh.radial_segments = 24
-		platform_mesh.material = _simple_material(Color(0.36, 0.37, 0.42), 0.6)
-		platform.mesh = platform_mesh
-		platform.position.y = 0.15
-		root.add_child(platform)
 		var ring := Fx.ground_decal(root, GameConst.FOUNTAIN_RADIUS, Fx.SHAPE_RING, Color(color, 0.55))
 		(ring.material_override as ShaderMaterial).set_shader_parameter("pulse_speed", 2.0)
 		(ring.material_override as ShaderMaterial).set_shader_parameter("edge_width", 0.03)
-		var inner := Fx.ground_decal(root, 3.0, Fx.SHAPE_DISC, Color(color, 0.5))
-		inner.position.y = 0.32
-		(inner.material_override as ShaderMaterial).set_shader_parameter("fill_alpha", 0.35)
 		var light := OmniLight3D.new()
 		light.light_color = color
 		light.light_energy = 2.5
@@ -436,10 +501,3 @@ func _build_fountains() -> void:
 		particles.mesh = spark
 		particles.position.y = 0.3
 		root.add_child(particles)
-
-
-func _simple_material(color: Color, roughness: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	return material

@@ -496,6 +496,12 @@ func _parse_launch_options() -> void:
 			var auditor: Node = audit_script.new()
 			auditor.name = "UiLayoutAudit"
 			add_child.call_deferred(auditor)
+	if launch_options.has("visual-shots"):
+		var shots_script: GDScript = load("res://tests/VisualShots.gd") as GDScript
+		if shots_script:
+			var shooter: Node = shots_script.new()
+			shooter.name = "VisualShots"
+			add_child.call_deferred(shooter)
 	if launch_options.has("autotest"):
 		var script: GDScript = load("res://tests/AutoTest.gd") as GDScript
 		if script:

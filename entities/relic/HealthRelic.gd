@@ -22,6 +22,10 @@ var _burst_pending: bool = false
 
 
 func _ready() -> void:
+	($Visual/Pedestal as Node3D).visible = false
+	var base := ModelLib.instance("env", "relic_base")
+	base.scale = Vector3.ONE * 1.3
+	visual.add_child(base)
 	if multiplayer.is_server():
 		is_active = true
 		cooldown_end = 0.0
