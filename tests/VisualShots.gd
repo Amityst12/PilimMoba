@@ -310,6 +310,19 @@ func _run() -> void:
 			"edge":
 				await _look(rig, Vector3(6.0, 0.0, 8.0), 27.0)
 				await _save("edge")
+			"flash":
+				# Heroes, minions and a tower, before and right after a hit.
+				_setup_combat(game)
+				for body: Entity in game.champions + game.minions:
+					body.global_position.x -= 16.0
+					body.net_position = body.global_position
+				await _look(rig, Vector3(-18.0, 0.0, 0.0), 17.0)
+				Engine.time_scale = 0.02
+				await _save("flash_a")
+				for body: Entity in game.entities.values():
+					body.flash_hit(0.0)
+				await _save("flash_b")
+				Engine.time_scale = 1.0
 			"combat":
 				_setup_combat(game)
 				await _look(rig, Vector3(0.0, 0.0, 0.5), 22.0)
