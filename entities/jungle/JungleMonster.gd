@@ -218,7 +218,7 @@ func _on_death(killer: Entity) -> void:
 							c.apply_status(GameConst.Status.BOSS_BUFF, 0.15, 120.0, c, &"boss_buff")
 							Game.current.play_fx("levelup", c.global_position, {"color": Color(0.9, 0.3, 1.0)})
 				var team_name: String = "Blue Team" if killer_champ.team == GameConst.TEAM_BLUE else "Red Team"
-				Game.current.announce("%s has slain the Rift Behemoth!" % team_name, Color(0.95, 0.75, 0.2), true)
+				Game.current.announce("%s has slain the Ancient Mammoth!" % team_name, Color(0.95, 0.75, 0.2), true)
 
 
 func get_kind() -> Kind:

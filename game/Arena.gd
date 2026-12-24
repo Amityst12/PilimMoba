@@ -426,6 +426,41 @@ func _build_decorations() -> void:
 		_mists.append(mist)
 
 
+## Wind-blown snow with an uneven outline that runs out softly on the stones. Keeps the material of `old`.
+func _snow_heap(old: Mesh) -> ArrayMesh:
+	const RINGS: int = 8
+	const SPOKES: int = 30
+	var noise := FastNoiseLite.new()
+	noise.seed = 5
+	noise.frequency = 0.55
+	var old_colors: Variant = old.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var snow: Color = old_colors[0] if old_colors != null and old_colors.size() > 0 else Color(0.90, 0.94, 0.98)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ring: int in range(RINGS + 1):
+		var t: float = float(ring) / RINGS
+		var shade: float = lerpf(0.88, 0.66, t)
+		for spoke: int in range(SPOKES):
+			var a: float = TAU * spoke / SPOKES
+			var reach: float = (1.0 + 0.6 * noise.get_noise_2d(cos(a) * 2.4, sin(a) * 2.4)) * t
+			var p := Vector3(cos(a) * 2.1 * reach, 0.0, sin(a) * 0.95 * reach)
+			p.y = 0.40 * pow(1.0 - t * t, 1.7) * (1.0 + 0.9 * noise.get_noise_2d(p.x * 1.7 + 9.0, p.z * 1.7)) - 0.02
+			tool.set_color(Color(snow.r * shade, snow.g * shade, snow.b * lerpf(shade, 1.0, 0.25), snow.a))
+			tool.set_uv(Vector2(p.x, p.z) * 0.3)
+			tool.add_vertex(p)
+	for ring: int in range(RINGS):
+		for spoke: int in range(SPOKES):
+			var i: int = ring * SPOKES + spoke
+			var j: int = ring * SPOKES + (spoke + 1) % SPOKES
+			for index: int in [i, i + SPOKES, j, j, i + SPOKES, j + SPOKES]:
+				tool.add_index(index)
+	tool.generate_normals()
+	tool.generate_tangents()
+	var mesh: ArrayMesh = tool.commit()
+	mesh.surface_set_material(0, old.surface_get_material(0))
+	return mesh
+
+
 func _flush(prop: String, transforms: Array[Transform3D]) -> void:
 	var team: int = 0
 	var mesh_name: String = prop
@@ -433,6 +468,8 @@ func _flush(prop: String, transforms: Array[Transform3D]) -> void:
 		team = GameConst.TEAM_BLUE if prop.ends_with("_blue") else GameConst.TEAM_RED
 		mesh_name = prop.get_slice("_", 0)
 	var mesh: Mesh = ModelLib.mesh("env", mesh_name)
+	if mesh_name == "drift":
+		mesh = _snow_heap(mesh)
 	if team != 0:
 		mesh = mesh.duplicate()
 		for i: int in range(mesh.get_surface_count()):

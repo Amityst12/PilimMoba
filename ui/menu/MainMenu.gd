@@ -79,7 +79,7 @@ func _build_ui() -> void:
 	var hint := UI.outlined(UI.title("YOUR NAME", 11, UITheme.GOLD), 3)
 	_enter(hint, Rect2(LEFT + 4.0, 203.0, WIDE, 16.0))
 
-	_enter(ForgedButton.make("PLAY", _on_practice, Vector2(WIDE, 72.0), 28, true, "You and four bots against five"), Rect2(LEFT, 274.0, WIDE, 72.0))
+	_enter(ForgedButton.make("PLAY", _on_practice, Vector2(WIDE, 72.0), 28, true, "Practice against bots"), Rect2(LEFT, 274.0, WIDE, 72.0))
 
 	_enter(ForgedButton.make("HOST A GAME", _on_host, Vector2(244.0, 48.0), 17), Rect2(LEFT, 362.0, 244.0, 48.0))
 	_port_edit = _field(str(Settings.port), "Port", 5)
@@ -171,6 +171,11 @@ func _toggle_controls() -> void:
 
 ## A click on a champion makes him show a move and puts his name on the screen.
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and is_instance_valid(_modal):
+		Settings.save_settings()
+		_modal.queue_free()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _stage != null:
 		_controls.visible = false
 		var id: StringName = _stage.champion_at(event.position)
