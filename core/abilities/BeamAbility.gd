@@ -42,4 +42,4 @@ func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) 
 
 
 func _tooltip_lines(_caster: Champion, _rank: int) -> PackedStringArray:
-	return PackedStringArray(["Charges for %.2gs, then fires a %d-unit beam." % [charge_time, roundi(beam_length)]])
+	return PackedStringArray(["Charges for %.1fs, then fires a %d-unit beam." % [charge_time, roundi(beam_length)]])

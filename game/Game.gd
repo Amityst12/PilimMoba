@@ -347,7 +347,7 @@ func _begin_match() -> void:
 	phase = Phase.PLAYING
 	game_time = 0.0
 	_rpc_phase.rpc(Phase.PLAYING, 0.0)
-	announce("⚔️ Welcome to the Mammoth Bridge! ⚔️", Color(1.0, 0.9, 0.6), true)
+	announce("Welcome to the Mammoth Bridge", Color(1.0, 0.9, 0.6), true)
 	_rpc_sound.rpc("horn", Vector3.INF)
 
 

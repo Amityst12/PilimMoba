@@ -20,8 +20,8 @@ ITEMS = ["long_sword", "amp_tome", "ruby_crystal", "sapphire_crystal", "dagger",
 SIZE = 192
 # Middle of the face and width of the portrait, as fractions of the painting; middle of the loading card.
 FACES = {
-    "erez": (0.50, 0.24, 0.23, 0.50), "stephen": (0.51, 0.25, 0.235, 0.50), "amit": (0.484, 0.215, 0.235, 0.47),
-    "nissim": (0.50, 0.24, 0.23, 0.50), "rogo": (0.511, 0.235, 0.25, 0.49), "yakir": (0.531, 0.215, 0.215, 0.53),
+    "erez": (0.507, 0.225, 0.225, 0.50), "stephen": (0.51, 0.25, 0.235, 0.50), "amit": (0.484, 0.215, 0.235, 0.47),
+    "nissim": (0.516, 0.225, 0.225, 0.515), "rogo": (0.511, 0.235, 0.25, 0.49), "yakir": (0.531, 0.215, 0.215, 0.53),
     "edgy": (0.49, 0.205, 0.215, 0.49),
 }
 

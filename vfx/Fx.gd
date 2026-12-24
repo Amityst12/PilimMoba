@@ -417,6 +417,9 @@ static func floating_text(parent: Node, pos: Vector3, text: String, color: Color
 		rise: float = 1.6, duration: float = 0.9) -> void:
 	if parent == null or is_headless():
 		return
+	if is_instance_valid(OverheadOverlay.current):
+		OverheadOverlay.current.spawn_combat_text(pos, text, color, font_size / 40.0)
+		return
 	var label := Label3D.new()
 	label.text = text
 	label.font_size = font_size

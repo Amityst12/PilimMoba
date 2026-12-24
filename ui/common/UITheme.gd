@@ -9,9 +9,14 @@ const BORDER_DIM: Color = Color(0.3, 0.33, 0.4, 0.9)
 const TEXT: Color = Color(0.92, 0.9, 0.85)
 const TEXT_DIM: Color = Color(0.62, 0.65, 0.7)
 const ACCENT: Color = Color(0.95, 0.78, 0.4)
+const GOLD: Color = Color(0.83, 0.64, 0.31)
+const ICE: Color = Color(0.55, 0.85, 1.0)
+
 
 static var _font: SystemFont
 static var _font_bold: SystemFont
+static var _font_title: Font
+static var _theme: Theme
 
 
 static func font(bold: bool = false) -> Font:
@@ -23,6 +28,14 @@ static func font(bold: bool = false) -> Font:
 		_font_bold.font_names = PackedStringArray(["Bahnschrift", "Segoe UI", "Noto Sans", "Arial"])
 		_font_bold.font_weight = 700
 	return _font_bold if bold else _font
+
+
+## Carved capitals, for titles in Latin letters only (it has no Hebrew).
+## Loaded on first use: a preload would break the first import of a fresh copy of the project.
+static func title_font() -> Font:
+	if _font_title == null:
+		_font_title = load("res://assets/fonts/Cinzel-Bold.woff2") as Font
+	return _font_title if _font_title else font(true)
 
 
 static func panel_style(bg: Color = BG, border: Color = BORDER_DIM, radius: int = 6, border_width: int = 1) -> StyleBoxFlat:
@@ -40,6 +53,14 @@ static func panel_style(bg: Color = BG, border: Color = BORDER_DIM, radius: int 
 	return style
 
 
+## One theme for the whole game. Every CanvasLayer needs it on its root control:
+## themes of the window do not pass through nodes that are not controls.
+static func shared() -> Theme:
+	if _theme == null:
+		_theme = build()
+	return _theme
+
+
 static func build() -> Theme:
 	var theme := Theme.new()
 	theme.default_font = font()
@@ -48,15 +69,17 @@ static func build() -> Theme:
 	theme.set_stylebox("panel", "PanelContainer", panel_style())
 	theme.set_stylebox("panel", "Panel", panel_style())
 
-	var button_normal := panel_style(Color(0.13, 0.15, 0.2, 0.95), BORDER_DIM, 5)
+	var button_normal := panel_style(Color(0.075, 0.100, 0.155, 0.96), Color(0.44, 0.38, 0.27, 0.95), 4)
 	button_normal.content_margin_top = 7
 	button_normal.content_margin_bottom = 7
 	button_normal.content_margin_left = 14
 	button_normal.content_margin_right = 14
 	button_normal.shadow_size = 0
 	var button_hover := button_normal.duplicate() as StyleBoxFlat
-	button_hover.bg_color = Color(0.2, 0.22, 0.28, 0.98)
-	button_hover.border_color = BORDER
+	button_hover.bg_color = Color(0.13, 0.19, 0.29, 0.98)
+	button_hover.border_color = ACCENT
+	button_hover.shadow_color = Color(0.95, 0.72, 0.30, 0.28)
+	button_hover.shadow_size = 6
 	var button_pressed := button_normal.duplicate() as StyleBoxFlat
 	button_pressed.bg_color = Color(0.3, 0.25, 0.14, 1.0)
 	button_pressed.border_color = ACCENT
@@ -116,7 +139,9 @@ static func build() -> Theme:
 	theme.set_stylebox("grabber_area", "HSlider", grabber_area)
 	theme.set_stylebox("grabber_area_highlight", "HSlider", grabber_area)
 
-	var tooltip := panel_style(Color(0.04, 0.05, 0.07, 0.97), BORDER, 4)
+	var tooltip := panel_style(Color(0.022, 0.032, 0.060, 0.98), BORDER, 3)
+	tooltip.set_content_margin_all(12)
+	tooltip.shadow_size = 10
 	theme.set_stylebox("panel", "TooltipPanel", tooltip)
 	theme.set_color("font_color", "TooltipLabel", TEXT)
 

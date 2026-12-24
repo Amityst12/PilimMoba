@@ -1,5 +1,5 @@
 class_name SettingsPanel
-extends PanelContainer
+extends ForgedPanel
 ## Settings window shared by the main menu and the in-game menu.
 
 signal closed
@@ -7,10 +7,10 @@ signal closed
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(460, 0)
-	add_theme_stylebox_override("panel", UITheme.panel_style(UITheme.BG, UITheme.BORDER, 8))
-	var box := UI.vbox(10)
+	forge(18, 18.0, 0.8, Color(0.25, 0.65, 1.0, 0.12))
+	var box := UI.vbox(9)
 	add_child(box)
-	box.add_child(UI.label("SETTINGS", 22, UITheme.ACCENT, true))
+	box.add_child(UI.gild(UI.title("SETTINGS", 26), 34.0))
 	box.add_child(HSeparator.new())
 
 	# --- Video / Display (Strict 16:9) ---

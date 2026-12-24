@@ -129,7 +129,9 @@ func _run() -> void:
 				hud._open_settings()
 				game.winner_team = GameConst.TEAM_BLUE
 				hud._on_phase_changed(Game.Phase.ENDED)
-				await _wait(1.2)
+				await _wait(0.9)
+				await _save("ui_victory_start")
+				await _wait(2.8)
 				await _save("ui_victory")
 				hud._game_over_modal.visible = false
 			"kits":

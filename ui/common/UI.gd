@@ -13,6 +13,29 @@ static func label(text: String, size: int = 15, color: Color = UITheme.TEXT, bol
 	return l
 
 
+## Title in carved capitals (Latin letters only).
+static func title(text: String, size: int = 24, color: Color = UITheme.ACCENT) -> Label:
+	var l := outlined(label(text, size, color), maxi(4, size / 6))
+	l.add_theme_font_override("font", UITheme.title_font())
+	return l
+
+
+## Polished metal on a title: light above, a dark horizon and a glint that passes now and then.
+static func gild(l: Label, height: float) -> Label:
+	var metal := ShaderMaterial.new()
+	metal.shader = preload("res://assets/shaders/ui_title.gdshader")
+	metal.set_shader_parameter("height", height)
+	l.material = metal
+	return l
+
+
+## Content of a rich tooltip; the frame comes from the theme.
+static func tip(bbcode: String) -> RichTextLabel:
+	var r := rich(bbcode)
+	r.custom_minimum_size = Vector2(300, 0)
+	return r
+
+
 static func outlined(l: Label, outline: int = 4) -> Label:
 	l.add_theme_constant_override("outline_size", outline)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))

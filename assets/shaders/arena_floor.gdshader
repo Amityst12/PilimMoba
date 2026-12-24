@@ -88,7 +88,7 @@ void fragment() {
 	col = mix(col, col * 0.45, runes * 0.7);
 
 	ALBEDO = col;
-	EMISSION = glow * runes * pulse * 0.42;  // Low on purpose: spells must stand out against it.
+	EMISSION = glow * runes * pulse * 0.24;  // Low on purpose: spells must stand out against it.
 	NORMAL_MAP = mix(texture(normal_tex, p / 8.0).rgb, vec3(0.5, 0.5, 1.0), clamp(ice * 0.8 + snow * 0.6, 0.0, 0.9));
 	NORMAL_MAP_DEPTH = 1.1;
 	ROUGHNESS = mix(mix(0.82, 0.14, ice), 0.72, snow);

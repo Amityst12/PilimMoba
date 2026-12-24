@@ -41,6 +41,7 @@ func _run() -> void:
 	await _wait(1.5)
 	var hud: HUD = game.get_node("HUD") as HUD
 	await _capture("04_hud_default")
+	_check_battlefield_is_clickable()
 
 	var champion: Champion = game.local_champion
 	champion.start_recall()
@@ -83,6 +84,17 @@ func _run() -> void:
 	get_tree().quit(0 if _issues == 0 else 2)
 
 
+## A plate that swallows the mouse over the battlefield would make the hero impossible to steer.
+func _check_battlefield_is_clickable() -> void:
+	var screen: Vector2 = get_viewport().get_visible_rect().size
+	for x: float in [0.2, 0.35, 0.5, 0.65, 0.8]:
+		for y: float in [0.25, 0.4, 0.55, 0.7]:
+			for control: Control in _visible_controls(get_tree().root):
+				if control.mouse_filter != Control.MOUSE_FILTER_IGNORE and control.get_global_rect().has_point(screen * Vector2(x, y)):
+					_issues += 1
+					print("[UI AUDIT] BLOCKS THE MOUSE at %s: %s" % [Vector2(x, y), _short_path(control)])
+
+
 func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds, true, false, true).timeout
 
@@ -100,7 +112,7 @@ func _audit(label: String) -> void:
 	var screen := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).grow(1.0)
 	var reported: int = 0
 	for control: Control in _visible_controls(get_tree().root):
-		if control.size.x < 1.0 or control.size.y < 1.0 or _is_clipped_by_ancestor(control):
+		if control.size.x < 1.0 or control.size.y < 1.0 or _is_clipped_by_ancestor(control) or _bleeds(control):
 			continue
 		var rect: Rect2 = control.get_global_rect()
 		if not screen.encloses(rect):
@@ -120,6 +132,16 @@ func _visible_controls(node: Node) -> Array[Control]:
 			result.append(child)
 		result.append_array(_visible_controls(child))
 	return result
+
+
+## Plates that hang from the edge of the screen, or titles that slam in, carry this mark.
+func _bleeds(control: Control) -> bool:
+	var node: Node = control
+	while node is Control:
+		if node.has_meta(&"bleeds"):
+			return true
+		node = node.get_parent()
+	return false
 
 
 func _is_clipped_by_ancestor(control: Control) -> bool:

@@ -1,82 +1,85 @@
 class_name HUD
 extends CanvasLayer
-## In-game MOBA HUD: health/mana bars, abilities, items, shop, minimap,
-## kill feed, announcements, scoreboard and victory/defeat screens.
+## In-game HUD: hotbar, score plate, minimap, kill feed, announcements and the respawn timer.
+## The shop, the score table and the end screen live in their own scripts.
 
 const HealthRelic = preload("res://entities/relic/HealthRelic.gd")
-const OverheadOverlay = preload("res://ui/hud/OverheadOverlay.gd")
+const BANNER: Shader = preload("res://assets/shaders/ui_banner.gdshader")
+## The lane is long and narrow, so the map shows only MAP_Z to each side of it.
+const MINIMAP := Vector2(252.0, 84.0)
+const MAP_Z: float = Arena.BASE_HALF_Z + 6.5
+const KEYS: Array[String] = ["Q", "W", "E", "R"]
+const STATS: Array = [
+	["ad", "Attack Damage", Color(1.0, 0.62, 0.45)], ["ap", "Ability Power", Color(0.66, 0.72, 1.0)],
+	["armor", "Armor", Color(1.0, 0.84, 0.45)], ["mr", "Magic Resist", Color(0.50, 0.92, 0.90)],
+	["as", "Attack Speed", Color(0.96, 0.92, 0.52)], ["ms", "Move Speed", Color(0.62, 0.92, 0.62)],
+]
 
+static var _empty: ImageTexture
+
+var _game: Game
+var _champion: Champion
+var _controller: PlayerController
 var _vignette: ShaderMaterial
 var _hurt: float = 0.0
 var _hurt_seen: float = -1.0
-var _game: Game
-var _champion: Champion
+var _grey: float = 0.0
+var _saturation: float = -1.0
 
-# --- Top Bar ---
+# Score plate
 var _clock_label: Label
 var _blue_score_label: Label
 var _red_score_label: Label
+var _faces: Dictionary = {}          # Champion -> HeroBadge
+var _face_rows: Dictionary = {}      # team -> HBoxContainer
 var _kda_label: Label
 var _cs_label: Label
 
-# --- Bottom Bar ---
-var _portrait_rect: TextureRect
-var _level_badge: Label
-var _xp_bar: ProgressBar
-var _hp_bar: ProgressBar
-var _hp_label: Label
-var _mana_bar: ProgressBar
-var _mana_label: Label
-var _ad_label: Label
-var _ap_label: Label
-var _armor_label: Label
-var _mr_label: Label
-var _as_label: Label
-var _ms_label: Label
-
-# Ability slots
-var _passive_card: Control
-var _passive_icon: TextureRect
-var _passive_stacks_label: Label
-var _ability_cards: Array[Dictionary] = []  # [{root, icon, key, cost, cd_overlay, cd_label, level_btn, pips}]
-
-# Inventory & Shop
-var _item_slots: Array[TextureRect] = []
+# Hotbar
+var _portrait: HeroBadge
+var _plate: ForgedPanel
+var _level_seen: int = 0
+var _level_light: float = 0.0
+var _hp_bar: VitalBar
+var _mana_bar: VitalBar
+var _stat_labels: Array[Label] = []
+var _passive: AbilitySlot
+var _slots: Array[AbilitySlot] = []
+var _item_slots: Array[AbilitySlot] = []
+var _items_seen: PackedStringArray = []
 var _gold_label: Label
+var _gold_shown: float = 0.0
 var _shop_button: Button
-var _recall_button: Button
+var _tip_wait: float = 0.0
 
-# Recall Channel UI
+# Above the hotbar
 var _recall_container: Control
-var _recall_progress: ProgressBar
-var _recall_timer_label: Label
+var _recall_bar: VitalBar
+var _death_box: Control
+var _death_count: Label
+var _notice_label: Label
+var _notice_tween: Tween
 
 # Minimap
 var _minimap_view: Control
 var _active_pings: Array[Dictionary] = []
 var _minimap_dragging: bool = false
 var _minimap_drag_start_time: float = 0.0
-const MINIMAP_W: float = 190.0
-const MINIMAP_H: float = 110.0
+var _circle: PackedVector2Array = []
 
-# Modals & Overlays
-var _shop_modal: Control
-var _shop_item_list: VBoxContainer
-var _shop_selected_item: String = ""
-var _shop_details_label: Label
-var _shop_buy_btn: Button
-var _shop_inv_row: HFlowContainer
-var _scoreboard_modal: Control
-var _scoreboard_blue: VBoxContainer
-var _scoreboard_red: VBoxContainer
+# Windows and messages
+var _shop_modal: ShopPanel
+var _scoreboard_modal: ForgedPanel
+var _score_table: ScoreTable
+var _score_wait: float = 0.0
 var _announcement_box: Control
 var _announcement_label: Label
+var _announcement_band: ShaderMaterial
 var _announcement_tween: Tween
 var _kill_feed_box: VBoxContainer
-var _game_over_modal: Control
-var _game_over_title: Label
-var _game_over_details: Label
+var _game_over_modal: EndScreen
 var _settings_modal: Control
+var _chrome: Array[Control] = []     # Everything that leaves when the match ends.
 
 
 func _ready() -> void:
@@ -88,8 +91,20 @@ func _ready() -> void:
 		_game.phase_changed.connect(_on_phase_changed)
 		_game.command_failed.connect(_on_command_failed)
 		_game.ping_received.connect(_on_ping_received)
+		_controller = _game.get_node_or_null("PlayerController") as PlayerController
+	for i: int in range(24):
+		_circle.append(Vector2.from_angle(TAU * float(i) / 24.0))
 	_build_ui()
 	_build_damage_vignette()
+
+
+## Dark square for slots without an item.
+static func empty_slot() -> ImageTexture:
+	if _empty == null:
+		var image := Image.create(4, 4, false, Image.FORMAT_RGB8)
+		image.fill(Color(0.055, 0.070, 0.115))
+		_empty = ImageTexture.create_from_image(image)
+	return _empty
 
 
 ## Red frame that flares when the local champion is hit and keeps pulsing at low health.
@@ -120,8 +135,25 @@ func _update_damage_vignette(delta: float) -> void:
 	_vignette.set_shader_parameter("amount", clampf(maxf(_hurt * 0.8, level), 0.0, 0.9))
 
 
+## The world loses its colour while the player is dead.
+func _update_death(delta: float) -> void:
+	var dead: bool = _champion.dead and _game != null and _game.phase == Game.Phase.PLAYING
+	_death_box.visible = dead
+	if dead:
+		_death_count.text = str(ceili(_champion.respawn_time_left()))
+	_grey = move_toward(_grey, 1.0 if dead else 0.0, delta * 1.6)
+	if _game == null or _game.arena == null:
+		return
+	var env: Environment = (_game.arena.get_node("WorldEnvironment") as WorldEnvironment).environment
+	if _saturation < 0.0:
+		_saturation = env.adjustment_saturation
+	env.adjustment_saturation = lerpf(_saturation, 0.16, _grey)
+
+
 func _on_local_champion_changed(champ: Champion) -> void:
 	_champion = champ
+	_level_seen = champ.level
+	_gold_shown = champ.gold
 	_update_kit()
 
 
@@ -138,29 +170,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_ESCAPE:
 			if _shop_modal.visible:
 				_shop_modal.visible = false
-				get_viewport().set_input_as_handled()
 			elif _scoreboard_modal.visible:
 				_scoreboard_modal.visible = false
-				get_viewport().set_input_as_handled()
 			elif is_instance_valid(_settings_modal):
 				_settings_modal.queue_free()
-				get_viewport().set_input_as_handled()
 			else:
 				_open_settings()
-				get_viewport().set_input_as_handled()
+			get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
 	_update_damage_vignette(delta)
-	_update_clock_and_score()
+	_update_scores()
 	if _champion != null and is_instance_valid(_champion):
-		_update_bars()
-		_update_abilities()
-		_update_inventory()
-		_update_recall()
+		_update_hero(delta)
+		_update_abilities(delta)
+		_update_inventory(delta)
+		_update_recall(delta)
+		_update_death(delta)
+	if _scoreboard_modal.visible:
+		_score_wait -= delta
+		if _score_wait <= 0.0:
+			_refresh_scoreboard()
 	_update_pings(delta)
-	if _minimap_view:
-		_minimap_view.queue_redraw()
+	_minimap_view.queue_redraw()
 	if _minimap_dragging and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_minimap_dragging = false
 		var hold_duration: float = (Time.get_ticks_msec() / 1000.0) - _minimap_drag_start_time
@@ -169,73 +202,100 @@ func _process(delta: float) -> void:
 
 
 func _update_pings(delta: float) -> void:
-	var i: int = _active_pings.size() - 1
-	while i >= 0:
+	for i: int in range(_active_pings.size() - 1, -1, -1):
 		_active_pings[i]["time_left"] -= delta
 		if _active_pings[i]["time_left"] <= 0.0:
 			_active_pings.remove_at(i)
-		i -= 1
 
 
-# --- UI Construction -------------------------------------------------------------------------
+# --- Construction ---------------------------------------------------------------------------
 
 func _build_ui() -> void:
-	var root := UI.full_rect(Control.new())
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(root)
-
+	# First, so that every panel covers the bars over the heads.
 	var overhead := OverheadOverlay.new()
 	overhead.name = "OverheadOverlay"
 	add_child(overhead)
-
-	_build_top_bar(root)
-	_build_bottom_bar(root)
+	var root := UI.full_rect(Control.new())
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UITheme.shared()
+	add_child(root)
+	_build_score_plate(root)
+	_build_hotbar(root)
 	_build_minimap(root)
-	_build_announcements(root)
-	_build_kill_feed(root)
-	_build_shop_modal(root)
-	_build_scoreboard_modal(root)
-	_build_game_over_modal(root)
+	_build_messages(root)
+	_shop_modal = ShopPanel.new()
+	root.add_child(_shop_modal)
+	_build_scoreboard(root)
+	_game_over_modal = EndScreen.new()
+	root.add_child(_game_over_modal)
 
 
-func _build_top_bar(parent: Control) -> void:
-	var top_panel := UI.panel(UITheme.panel_style(Color(0.04, 0.05, 0.08, 0.88), UITheme.BORDER_DIM, 4))
-	top_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top_panel.offset_left = 320
-	top_panel.offset_right = -320
-	top_panel.offset_bottom = 44
-	parent.add_child(top_panel)
+func _place(parent: Control, child: Control, rect: Rect2) -> void:
+	child.position = rect.position
+	child.size = rect.size
+	parent.add_child(child)
 
-	var hbox := UI.hbox(16)
-	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_panel.add_child(hbox)
 
-	_blue_score_label = UI.label("0", 22, Color(0.4, 0.7, 1.0), true)
-	hbox.add_child(_blue_score_label)
+func _build_score_plate(parent: Control) -> void:
+	var plate := ForgedPanel.make(0, 16.0, 0.0, Color(0.25, 0.65, 1.0, 0.20))
+	plate.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	plate.offset_left = -262.0
+	plate.offset_right = 262.0
+	plate.offset_top = -10.0
+	plate.offset_bottom = 46.0
+	parent.add_child(plate)
+	var row := UI.hbox(10)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var inset := UI.margin(0)
+	inset.add_theme_constant_override("margin_top", 10)
+	inset.add_child(row)
+	plate.add_child(inset)
+	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
+		var faces := UI.hbox(3)
+		faces.custom_minimum_size.x = 172
+		faces.alignment = BoxContainer.ALIGNMENT_END if team == GameConst.TEAM_BLUE else BoxContainer.ALIGNMENT_BEGIN
+		_face_rows[team] = faces
+	_blue_score_label = UI.title("0", 27, GameConst.team_color(GameConst.TEAM_BLUE).lightened(0.35))
+	_red_score_label = UI.title("0", 27, GameConst.team_color(GameConst.TEAM_RED).lightened(0.30))
+	for score: Label in [_blue_score_label, _red_score_label]:
+		score.custom_minimum_size.x = 32
+		score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_clock_label = UI.label("00:00", 15, UITheme.TEXT, true)
+	_clock_label.custom_minimum_size.x = 48
+	_clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for part: Control in [_face_rows[GameConst.TEAM_BLUE], _blue_score_label, _clock_label, _red_score_label, _face_rows[GameConst.TEAM_RED]]:
+		row.add_child(part)
 
-	hbox.add_child(UI.label("VS", 14, UITheme.TEXT_DIM, true))
-
-	_red_score_label = UI.label("0", 22, Color(1.0, 0.4, 0.4), true)
-	hbox.add_child(_red_score_label)
-
-	hbox.add_child(VSeparator.new())
-
-	_clock_label = UI.label("00:00", 18, UITheme.TEXT, true)
-	hbox.add_child(_clock_label)
-
-	hbox.add_child(VSeparator.new())
-
-	_kda_label = UI.label("0 / 0 / 0", 16, UITheme.ACCENT, true)
-	hbox.add_child(_kda_label)
-
-	_cs_label = UI.label("0 CS", 14, UITheme.TEXT_DIM)
-	hbox.add_child(_cs_label)
-
-	hbox.add_child(VSeparator.new())
-
-	var settings_btn := UI.button("⚙", _open_settings, 32)
-	settings_btn.tooltip_text = "Settings (Esc)"
-	hbox.add_child(settings_btn)
+	var mine := ForgedPanel.make(0, 10.0, 0.0)
+	mine.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	mine.offset_left = -232.0
+	mine.offset_right = -10.0
+	mine.offset_top = 6.0
+	plate.set_meta(&"bleeds", true)  # Hangs from the top edge on purpose.
+	mine.offset_bottom = 40.0
+	parent.add_child(mine)
+	var line := UI.hbox(7)
+	var sides := UI.margin(0)
+	sides.add_theme_constant_override("margin_left", 14)
+	sides.add_theme_constant_override("margin_right", 8)
+	sides.add_child(line)
+	mine.add_child(sides)
+	_chrome.append_array([plate, mine])
+	line.add_child(Glyph.make("swords", 17, UITheme.ACCENT))
+	_kda_label = UI.label("0 / 0 / 0", 15, UITheme.TEXT, true)
+	line.add_child(_kda_label)
+	line.add_child(UI.spacer())
+	line.add_child(Glyph.make("minion", 16, UITheme.TEXT_DIM))
+	_cs_label = UI.label("0", 15, UITheme.TEXT, true)
+	line.add_child(_cs_label)
+	var settings := UI.button("", _open_settings, 34)
+	settings.flat = true
+	settings.tooltip_text = "Settings (Esc)"
+	settings.add_child(UI.full_rect(Glyph.make("gear", 18, UITheme.ACCENT)))
+	line.add_child(settings)
+	for side: Control in [line.get_child(0), settings]:
+		side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	settings.custom_minimum_size.y = 26
 
 
 func _open_settings() -> void:
@@ -243,6 +303,7 @@ func _open_settings() -> void:
 		_settings_modal.queue_free()
 		return
 	var overlay := UI.full_rect(Control.new())
+	overlay.theme = UITheme.shared()
 	var backdrop := UI.full_rect(ColorRect.new())
 	backdrop.color = Color(0.0, 0.0, 0.0, 0.5)
 	overlay.add_child(backdrop)
@@ -255,473 +316,290 @@ func _open_settings() -> void:
 	add_child(overlay)
 
 
-func _build_bottom_bar(parent: Control) -> void:
-	# Recall Channel Bar (Positioned directly above bottom HUD)
-	_recall_container = Control.new()
-	_recall_container.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_recall_container.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_recall_container.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_recall_container.offset_left = -160.0
-	_recall_container.offset_right = 160.0
-	_recall_container.offset_top = -175.0
-	_recall_container.offset_bottom = -142.0
-	_recall_container.custom_minimum_size = Vector2(320, 33)
-	parent.add_child(_recall_container)
+func _build_hotbar(parent: Control) -> void:
+	var dock := Control.new()
+	dock.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	dock.offset_left = -351.0
+	dock.offset_right = 351.0
+	dock.offset_top = -138.0
+	dock.offset_bottom = -4.0
+	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(dock)
+	_chrome.append(dock)
 
-	var recall_panel := UI.panel(UITheme.panel_style(Color(0.04, 0.08, 0.14, 0.95), Color(0.2, 0.7, 1.0, 0.9), 6, 2))
-	recall_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_recall_container.add_child(recall_panel)
+	var stats := ForgedPanel.make(0, 10.0, 0.0)
+	_place(dock, stats, Rect2(0, 48, 134, 86))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 5)
+	var inset := UI.margin(10)
+	inset.add_theme_constant_override("margin_right", 34)
+	inset.add_child(grid)
+	stats.add_child(inset)
+	for entry: Array in STATS:
+		var cell := UI.hbox(3)
+		cell.tooltip_text = entry[1]
+		cell.custom_minimum_size.x = 43
+		cell.add_child(UI.texture_rect(load("res://assets/icons/stats/%s.svg" % entry[0]) as Texture2D, Vector2(14, 14)))
+		var value := UI.label("0", 12, entry[2], true)
+		cell.add_child(value)
+		_stat_labels.append(value)
+		grid.add_child(cell)
 
-	_recall_progress = ProgressBar.new()
-	_recall_progress.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_recall_progress.show_percentage = false
-	var recall_bg := StyleBoxFlat.new()
-	recall_bg.bg_color = Color(0.03, 0.05, 0.08, 0.6)
-	recall_bg.set_corner_radius_all(4)
-	_recall_progress.add_theme_stylebox_override("background", recall_bg)
-	var recall_fill := StyleBoxFlat.new()
-	recall_fill.bg_color = Color(0.12, 0.65, 0.95, 0.85)
-	recall_fill.set_corner_radius_all(4)
-	_recall_progress.add_theme_stylebox_override("fill", recall_fill)
-	recall_panel.add_child(_recall_progress)
+	var bag := ForgedPanel.make(0, 10.0, 0.5)
+	_place(dock, bag, Rect2(552, 14, 150, 120))
+	_plate = ForgedPanel.make(0, 18.0, 0.9, Color(0.25, 0.65, 1.0, 0.30))
+	_place(dock, _plate, Rect2(140, 10, 416, 124))
+	_portrait = HeroBadge.make(112.0, 6.0)
+	_place(dock, _portrait, Rect2(98, 16, 112, 112))
+	_portrait.mouse_filter = Control.MOUSE_FILTER_STOP
 
-	_recall_timer_label = UI.label("🌀 RECALLING... 4.0s", 12, Color(1.0, 1.0, 1.0), true)
-	_recall_timer_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_recall_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_recall_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	recall_panel.add_child(_recall_timer_label)
-
-	_recall_container.visible = false
-
-	var bottom_panel := UI.panel(UITheme.panel_style(Color(0.04, 0.05, 0.08, 0.94), UITheme.BORDER, 8))
-	bottom_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	bottom_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	bottom_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bottom_panel.offset_left = -370.0
-	bottom_panel.offset_right = 370.0
-	bottom_panel.offset_top = -130.0
-	bottom_panel.offset_bottom = -10.0
-	bottom_panel.custom_minimum_size = Vector2(740, 120)
-	parent.add_child(bottom_panel)
-
-	var main_row := UI.hbox(12)
-	bottom_panel.add_child(main_row)
-
-	# --- Left: Portrait & Stats ---
-	var avatar_box := UI.vbox(4)
-	main_row.add_child(avatar_box)
-
-	var port_wrapper := Control.new()
-	port_wrapper.custom_minimum_size = Vector2(64, 64)
-	avatar_box.add_child(port_wrapper)
-
-	_portrait_rect = TextureRect.new()
-	_portrait_rect.custom_minimum_size = Vector2(64, 64)
-	_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	port_wrapper.add_child(_portrait_rect)
-
-	_level_badge = UI.label("1", 12, UITheme.ACCENT, true)
-	_level_badge.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_level_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	port_wrapper.add_child(_level_badge)
-
-	_xp_bar = ProgressBar.new()
-	_xp_bar.custom_minimum_size = Vector2(64, 6)
-	_xp_bar.show_percentage = false
-	var xp_fill := StyleBoxFlat.new()
-	xp_fill.bg_color = Color(0.7, 0.4, 1.0)
-	_xp_bar.add_theme_stylebox_override("fill", xp_fill)
-	avatar_box.add_child(_xp_bar)
-
-	# Stats grid with vector badges
-	var stats_grid := GridContainer.new()
-	stats_grid.columns = 2
-	stats_grid.add_theme_constant_override("h_separation", 8)
-	stats_grid.add_theme_constant_override("v_separation", 3)
-	main_row.add_child(stats_grid)
-
-	var b_ad := _make_stat_badge("res://assets/icons/stats/ad.svg", Color(1.0, 0.5, 0.4), "Attack Damage")
-	var b_ap := _make_stat_badge("res://assets/icons/stats/ap.svg", Color(0.5, 0.65, 1.0), "Ability Power")
-	var b_ar := _make_stat_badge("res://assets/icons/stats/armor.svg", Color(1.0, 0.8, 0.35), "Armor")
-	var b_mr := _make_stat_badge("res://assets/icons/stats/mr.svg", Color(0.35, 0.9, 0.85), "Magic Resist")
-	var b_as := _make_stat_badge("res://assets/icons/stats/as.svg", Color(0.95, 0.9, 0.4), "Attack Speed")
-	var b_ms := _make_stat_badge("res://assets/icons/stats/ms.svg", Color(0.5, 0.9, 0.5), "Movement Speed")
-
-	_ad_label = b_ad["label"]
-	_ap_label = b_ap["label"]
-	_armor_label = b_ar["label"]
-	_mr_label = b_mr["label"]
-	_as_label = b_as["label"]
-	_ms_label = b_ms["label"]
-
-	stats_grid.add_child(b_ad["box"])
-	stats_grid.add_child(b_ap["box"])
-	stats_grid.add_child(b_ar["box"])
-	stats_grid.add_child(b_mr["box"])
-	stats_grid.add_child(b_as["box"])
-	stats_grid.add_child(b_ms["box"])
-
-	main_row.add_child(VSeparator.new())
-
-	# --- Center: Bars & Abilities ---
-	var center_box := UI.vbox(6)
-	center_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main_row.add_child(center_box)
-
-	# Health and Mana
-	_hp_bar = ProgressBar.new()
-	_hp_bar.custom_minimum_size = Vector2(0, 18)
-	_hp_bar.show_percentage = false
-	var hp_bg := StyleBoxFlat.new()
-	hp_bg.bg_color = Color(0.06, 0.08, 0.07, 0.9)
-	hp_bg.border_width_left = 1
-	hp_bg.border_width_top = 1
-	hp_bg.border_width_right = 1
-	hp_bg.border_width_bottom = 1
-	hp_bg.border_color = Color(0.12, 0.22, 0.14)
-	hp_bg.set_corner_radius_all(3)
-	_hp_bar.add_theme_stylebox_override("background", hp_bg)
-	var hp_fill := StyleBoxFlat.new()
-	hp_fill.bg_color = Color(0.16, 0.8, 0.32)
-	hp_fill.set_corner_radius_all(3)
-	_hp_bar.add_theme_stylebox_override("fill", hp_fill)
-	center_box.add_child(_hp_bar)
-
-	_hp_label = UI.outlined(UI.label("0 / 0", 11, Color(1.0, 1.0, 1.0), true), 2)
-	_hp_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_hp_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hp_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_hp_bar.add_child(_hp_label)
-
-	_mana_bar = ProgressBar.new()
-	_mana_bar.custom_minimum_size = Vector2(0, 14)
-	_mana_bar.show_percentage = false
-	var mana_bg := StyleBoxFlat.new()
-	mana_bg.bg_color = Color(0.05, 0.07, 0.1, 0.9)
-	mana_bg.border_width_left = 1
-	mana_bg.border_width_top = 1
-	mana_bg.border_width_right = 1
-	mana_bg.border_width_bottom = 1
-	mana_bg.border_color = Color(0.1, 0.18, 0.28)
-	mana_bg.set_corner_radius_all(3)
-	_mana_bar.add_theme_stylebox_override("background", mana_bg)
-	var mana_fill := StyleBoxFlat.new()
-	mana_fill.bg_color = Color(0.15, 0.56, 0.94)
-	mana_fill.set_corner_radius_all(3)
-	_mana_bar.add_theme_stylebox_override("fill", mana_fill)
-	center_box.add_child(_mana_bar)
-
-	_mana_label = UI.outlined(UI.label("0 / 0", 10, Color(0.9, 0.95, 1.0), true), 2)
-	_mana_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_mana_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_mana_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_mana_bar.add_child(_mana_label)
-
-	# Ability Cards Row
-	var kit_row := UI.hbox(8)
-	kit_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	center_box.add_child(kit_row)
-
-	# Passive
-	_passive_card = _build_passive_slot()
-	kit_row.add_child(_passive_card)
-
-	# Q, W, E, R
-	var keys: Array[String] = ["Q", "W", "E", "R"]
+	_passive = AbilitySlot.make(40.0)
+	_place(dock, _passive, Rect2(220, 40, 40, 40))
+	var x: float = 271.0
 	for i: int in range(4):
-		var card_dict := _build_ability_slot(i, keys[i])
-		kit_row.add_child(card_dict["root"])
-		_ability_cards.append(card_dict)
-
-	main_row.add_child(VSeparator.new())
-
-	# --- Right: Items, Gold, Recall & Shop ---
-	var right_box := UI.vbox(4)
-	main_row.add_child(right_box)
-
-	var inv_grid := GridContainer.new()
-	inv_grid.columns = 3
-	inv_grid.add_theme_constant_override("h_separation", 4)
-	inv_grid.add_theme_constant_override("v_separation", 4)
-	right_box.add_child(inv_grid)
+		var side: float = 66.0 if i == 3 else 56.0
+		var slot := AbilitySlot.make(side, KEYS[i], 3 if i == 3 else 5)
+		_place(dock, slot, Rect2(x, 80.0 - side, side, side + 9.0))
+		slot.learn_pressed.connect(func() -> void:
+			if _game:
+				_game.cmd_level_ability.rpc_id(1, i)
+		)
+		_slots.append(slot)
+		x += side + 11.0
+	_hp_bar = VitalBar.make(20.0, 13, Color(0.02, 0.26, 0.09), Color(0.22, 0.86, 0.34))
+	_place(dock, _hp_bar, Rect2(216, 92, 330, 20))
+	_mana_bar = VitalBar.make(14.0, 11, Color(0.02, 0.10, 0.42), Color(0.18, 0.56, 1.0))
+	_place(dock, _mana_bar, Rect2(216, 113, 330, 14))
 
 	for i: int in range(6):
-		var slot := TextureRect.new()
-		slot.custom_minimum_size = Vector2(30, 30)
-		slot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		slot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var slot_panel := UI.panel(UITheme.panel_style(Color(0.08, 0.1, 0.14), UITheme.BORDER_DIM, 3))
-		slot_panel.custom_minimum_size = Vector2(30, 30)
-		slot_panel.add_child(slot)
-		inv_grid.add_child(slot_panel)
+		var slot := AbilitySlot.make(36.0)
+		slot.show_icon(empty_slot(), UITheme.ACCENT, "")
+		_place(dock, slot, Rect2(566.0 + float(i % 3) * 42.0, 23.0 + float(i / 3) * 41.0, 36, 36))
 		_item_slots.append(slot)
-
-	var bottom_util_row := UI.hbox(6)
-	right_box.add_child(bottom_util_row)
-
-	_gold_label = UI.label("0 g", 13, GameConst.COLOR_GOLD, true)
-	bottom_util_row.add_child(_gold_label)
-
-	_shop_button = UI.button("Shop (P)", _toggle_shop, 64)
+	var purse := UI.hbox(4)
+	_place(dock, purse, Rect2(564, 104, 66, 24))
+	purse.add_child(UI.texture_rect(ItemDB.icon("gold"), Vector2(20, 20)))
+	_gold_label = UI.label("0", 15, GameConst.COLOR_GOLD, true)
+	purse.add_child(_gold_label)
+	_shop_button = UI.button("SHOP  P", _toggle_shop)
 	_shop_button.add_theme_font_size_override("font_size", 11)
-	bottom_util_row.add_child(_shop_button)
+	for look: String in ["normal", "hover", "pressed"]:
+		var style := UITheme.shared().get_stylebox(look, "Button").duplicate() as StyleBoxFlat
+		style.set_content_margin_all(2)
+		_shop_button.add_theme_stylebox_override(look, style)
+	_place(dock, _shop_button, Rect2(632, 104, 60, 23))
 
-	_recall_button = UI.button("", func() -> void:
-		if _game and GameConst.RECALL_ENABLED:
-			_game.cmd_recall.rpc_id(1)
-	, 28)
-	_recall_button.icon = load("res://assets/icons/abilities/recall.svg")
-	_recall_button.expand_icon = true
-	if not GameConst.RECALL_ENABLED:
-		_recall_button.tooltip_text = "Recall is disabled in ARAM (Howling Abyss)"
-		_recall_button.modulate = Color(0.4, 0.4, 0.45, 0.5)
-		_recall_button.disabled = true
-	else:
-		_recall_button.tooltip_text = "Recall to Fountain (B)"
-	bottom_util_row.add_child(_recall_button)
-
-
-func _make_stat_badge(icon_path: String, color: Color, tooltip: String) -> Dictionary:
-	var box := HBoxContainer.new()
-	box.add_theme_constant_override("separation", 3)
-	box.tooltip_text = tooltip
-
-	var tex := TextureRect.new()
-	tex.custom_minimum_size = Vector2(14, 14)
-	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tex.texture = load(icon_path)
-	box.add_child(tex)
-
-	var val_lbl := UI.label("0", 11, color, true)
-	box.add_child(val_lbl)
-
-	return {"box": box, "label": val_lbl}
+	_recall_container = Control.new()
+	_recall_container.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_recall_container.offset_left = -170.0
+	_recall_container.offset_right = 170.0
+	_recall_container.offset_top = -196.0
+	_recall_container.offset_bottom = -172.0
+	_recall_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_recall_container.visible = false
+	parent.add_child(_recall_container)
+	_recall_bar = UI.full_rect(VitalBar.make(24.0, 13, Color(0.03, 0.18, 0.40), Color(0.35, 0.85, 1.0))) as VitalBar
+	_recall_container.add_child(_recall_bar)
 
 
-func _build_passive_slot() -> Control:
-	var slot_panel := UI.panel(UITheme.panel_style(Color(0.06, 0.08, 0.12), UITheme.BORDER_DIM, 4))
-	slot_panel.custom_minimum_size = Vector2(44, 52)
-	slot_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-
-	var vbox := UI.vbox(1)
-	slot_panel.add_child(vbox)
-
-	var key_lbl := UI.label("P", 10, UITheme.TEXT_DIM, true)
-	key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(key_lbl)
-
-	_passive_icon = TextureRect.new()
-	_passive_icon.custom_minimum_size = Vector2(32, 32)
-	_passive_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_passive_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	vbox.add_child(_passive_icon)
-
-	_passive_stacks_label = UI.label("", 10, UITheme.ACCENT, true)
-	_passive_stacks_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_passive_stacks_label)
-
-	return slot_panel
+func _band(tint: Color) -> ColorRect:
+	var band := UI.full_rect(ColorRect.new()) as ColorRect
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var look := ShaderMaterial.new()
+	look.shader = BANNER
+	look.set_shader_parameter("tint", tint)
+	band.material = look
+	return band
 
 
-func _build_ability_slot(slot_idx: int, key_str: String) -> Dictionary:
-	var slot_root := UI.vbox(2)
+func _build_messages(parent: Control) -> void:
+	_announcement_box = Control.new()
+	_announcement_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_announcement_box.offset_left = 240.0
+	_announcement_box.offset_right = -240.0
+	_announcement_box.offset_top = 84.0
+	_announcement_box.offset_bottom = 152.0
+	_announcement_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_announcement_box.modulate.a = 0.0
+	parent.add_child(_announcement_box)
+	var band := _band(UITheme.ACCENT)
+	_announcement_band = band.material as ShaderMaterial
+	_announcement_box.add_child(band)
+	_announcement_label = UI.title("", 30)
+	UI.full_rect(_announcement_label)
+	_announcement_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_announcement_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_announcement_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_announcement_box.add_child(_announcement_label)
 
-	# Level-up "+" button
-	var lvl_btn := UI.button("+", func() -> void:
-		if _game:
-			_game.cmd_level_ability.rpc_id(1, slot_idx)
-	, 44)
-	lvl_btn.custom_minimum_size.y = 16
-	lvl_btn.add_theme_font_size_override("font_size", 12)
-	lvl_btn.add_theme_color_override("font_color", UITheme.ACCENT)
-	lvl_btn.visible = false
-	slot_root.add_child(lvl_btn)
+	_kill_feed_box = UI.vbox(4)
+	_kill_feed_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_kill_feed_box.offset_left = -290.0
+	_kill_feed_box.offset_right = -10.0
+	_kill_feed_box.offset_top = 48.0
+	_kill_feed_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_kill_feed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(_kill_feed_box)
+	_chrome.append_array([_kill_feed_box, _announcement_box])
 
-	var card_panel := UI.panel(UITheme.panel_style(Color(0.06, 0.08, 0.12), UITheme.BORDER_DIM, 4))
-	card_panel.custom_minimum_size = Vector2(48, 48)
-	slot_root.add_child(card_panel)
+	_notice_label = UI.outlined(UI.label("", 17, Color(1.0, 0.50, 0.42), true), 6)
+	_notice_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_notice_label.offset_left = -200.0
+	_notice_label.offset_right = 200.0
+	_notice_label.offset_top = -228.0
+	_notice_label.offset_bottom = -202.0
+	_notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice_label.modulate.a = 0.0
+	parent.add_child(_notice_label)
 
-	var icon_tex := TextureRect.new()
-	icon_tex.custom_minimum_size = Vector2(44, 44)
-	icon_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	card_panel.add_child(icon_tex)
+	_death_box = Control.new()
+	_death_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_death_box.offset_left = -330.0
+	_death_box.offset_right = 330.0
+	_death_box.offset_top = -86.0
+	_death_box.offset_bottom = 74.0
+	_death_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_death_box.visible = false
+	parent.add_child(_death_box)
+	_death_box.add_child(_band(Color(1.0, 0.32, 0.26)))
+	var column := UI.full_rect(UI.vbox(0)) as VBoxContainer
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_death_box.add_child(column)
+	_death_count = UI.gild(UI.title("", 62, Color(1.0, 0.86, 0.74)), 82.0)
+	for text: Label in [UI.title("RESPAWN IN", 20, Color(1.0, 0.52, 0.42)), _death_count, UI.label("Press P to open the shop", 14, UITheme.TEXT)]:
+		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(text)
 
-	# Key bind label in top-left with outline
-	var key_lbl := UI.outlined(UI.label(key_str, 11, UITheme.ACCENT, true), 3)
-	key_lbl.offset_left = 4
-	key_lbl.offset_top = 2
-	card_panel.add_child(key_lbl)
 
-	# Mana cost label in top-right with outline
-	var cost_lbl := UI.outlined(UI.label("", 10, Color(0.45, 0.75, 1.0), true), 3)
-	cost_lbl.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	cost_lbl.offset_right = -4
-	cost_lbl.offset_top = 2
-	card_panel.add_child(cost_lbl)
+func _build_scoreboard(parent: Control) -> void:
+	_scoreboard_modal = ForgedPanel.make(18, 18.0, 0.9)
+	_scoreboard_modal.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_scoreboard_modal.offset_left = -420.0
+	_scoreboard_modal.offset_right = 420.0
+	# As tall as the two teams need.
+	_scoreboard_modal.offset_top = -290.0
+	_scoreboard_modal.offset_bottom = -290.0
+	_scoreboard_modal.grow_vertical = Control.GROW_DIRECTION_END
+	_scoreboard_modal.visible = false
+	parent.add_child(_scoreboard_modal)
+	_score_table = ScoreTable.new()
+	_scoreboard_modal.add_child(_score_table)
 
-	# Cooldown overlay & countdown
-	var cd_overlay := ColorRect.new()
-	cd_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	cd_overlay.color = Color(0.0, 0.0, 0.0, 0.75)
-	cd_overlay.visible = false
-	card_panel.add_child(cd_overlay)
 
-	var cd_lbl := UI.label("", 15, Color.WHITE, true)
-	cd_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	cd_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cd_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	cd_overlay.add_child(cd_lbl)
-
-	# Rank pips row (5 pips for QWE, 3 for R)
-	var pips_row := UI.hbox(2)
-	pips_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	slot_root.add_child(pips_row)
-
-	var max_pips: int = 3 if slot_idx == 3 else 5
-	var pips_arr: Array[ColorRect] = []
-	for p: int in range(max_pips):
-		var pip := ColorRect.new()
-		pip.custom_minimum_size = Vector2(6, 3)
-		pip.color = Color(0.2, 0.25, 0.3)
-		pips_row.add_child(pip)
-		pips_arr.append(pip)
-
-	return {
-		"root": slot_root,
-		"card": card_panel,
-		"icon": icon_tex,
-		"key": key_lbl,
-		"cost": cost_lbl,
-		"cd_overlay": cd_overlay,
-		"cd_label": cd_lbl,
-		"level_btn": lvl_btn,
-		"pips": pips_arr,
-	}
-
+# --- Minimap ----------------------------------------------------------------------------------
 
 func _build_minimap(parent: Control) -> void:
-	var map_panel := UI.panel(UITheme.panel_style(Color(0.02, 0.03, 0.05, 0.9), UITheme.BORDER, 4))
-	map_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	map_panel.offset_left = -MINIMAP_W - 14
-	map_panel.offset_top = -MINIMAP_H - 14
-	map_panel.offset_right = -14
-	map_panel.offset_bottom = -14
-	map_panel.custom_minimum_size = Vector2(MINIMAP_W, MINIMAP_H)
-	parent.add_child(map_panel)
-
+	var frame := ForgedPanel.make(6, 12.0, 0.0)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	frame.offset_left = -MINIMAP.x - 22.0
+	frame.offset_top = -MINIMAP.y - 22.0
+	frame.offset_right = -8.0
+	frame.offset_bottom = -8.0
+	parent.add_child(frame)
+	_chrome.append(frame)
 	_minimap_view = Control.new()
-	_minimap_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_minimap_view.custom_minimum_size = MINIMAP
+	_minimap_view.clip_contents = true
 	_minimap_view.draw.connect(_draw_minimap)
 	_minimap_view.gui_input.connect(_on_minimap_input)
-	map_panel.add_child(_minimap_view)
+	frame.add_child(_minimap_view)
+
+
+func _to_map(pos: Vector3) -> Vector2:
+	return Vector2(clampf((pos.x + Arena.HALF_X) / (Arena.HALF_X * 2.0), 0.0, 1.0),
+			clampf((pos.z + MAP_Z) / (MAP_Z * 2.0), 0.0, 1.0)) * _minimap_view.size
 
 
 func _draw_minimap() -> void:
-	if _minimap_view == null or _game == null:
+	if _game == null or _game.arena == null:
 		return
-
-	var rect := _minimap_view.get_rect()
-	var w: float = rect.size.x
-	var h: float = rect.size.y
-
-	# 1. Base terrain background
-	_minimap_view.draw_rect(Rect2(Vector2.ZERO, rect.size), Color(0.04, 0.06, 0.09, 0.96), true)
-
-	# World to map helper
-	var w2m := func(pos: Vector3) -> Vector2:
-		var nx: float = clampf((pos.x + Arena.HALF_X) / (Arena.HALF_X * 2.0), 0.0, 1.0)
-		var nz: float = clampf((pos.z + Arena.HALF_Z) / (Arena.HALF_Z * 2.0), 0.0, 1.0)
-		return Vector2(nx * w, nz * h)
-
-	# 2. Bridge deck and the two bases over the dark abyss
+	var view: Control = _minimap_view
+	var span: Vector2 = view.size
+	view.draw_rect(Rect2(Vector2.ZERO, span), Color(0.012, 0.020, 0.045))
 	for walk: Rect2 in Arena.walkable_rects():
-		var tl: Vector2 = w2m.call(Vector3(walk.position.x, 0.0, walk.position.y))
-		var br: Vector2 = w2m.call(Vector3(walk.end.x, 0.0, walk.end.y))
-		_minimap_view.draw_rect(Rect2(tl, br - tl), Color(0.30, 0.38, 0.48, 1.0), true)
-
-	# 4. Brush patches (ARAM Lane Bushes)
+		var a: Vector2 = _to_map(Vector3(walk.position.x, 0.0, walk.position.y))
+		var b: Vector2 = _to_map(Vector3(walk.end.x, 0.0, walk.end.y))
+		view.draw_rect(Rect2(a, b - a).grow(1.5), Color(0.52, 0.66, 0.82))
+	for walk: Rect2 in Arena.walkable_rects():
+		var a: Vector2 = _to_map(Vector3(walk.position.x, 0.0, walk.position.y))
+		var b: Vector2 = _to_map(Vector3(walk.end.x, 0.0, walk.end.y))
+		view.draw_rect(Rect2(a, b - a), Color(0.135, 0.195, 0.300))
+	# The lane, tinted towards the side that owns it.
+	var middle: float = span.y * 0.5
+	for i: int in range(24):
+		var t: float = (float(i) + 0.5) / 24.0
+		var tint: Color = GameConst.team_color(GameConst.TEAM_BLUE).lerp(GameConst.team_color(GameConst.TEAM_RED), t)
+		view.draw_rect(Rect2(span.x * (0.10 + 0.80 * float(i) / 24.0), middle - 1.0, span.x * 0.026, 2.0), Color(tint, 0.35))
 	for brush: Dictionary in _game.arena.brushes:
-		var b: Vector2 = brush["center"]
-		var bs := Vector2(brush["size"]) * Vector2(w / (Arena.HALF_X * 2.0), h / (Arena.HALF_Z * 2.0))
-		var bp: Vector2 = w2m.call(Vector3(b.x, 0.0, b.y))
-		_minimap_view.draw_rect(Rect2(bp - bs * 0.5, bs), Color(0.18, 0.48, 0.24, 0.65), true)
-
-	# 5. Fountains
-	_minimap_view.draw_circle(w2m.call(Arena.fountain_position(GameConst.TEAM_BLUE)), 4.5, Color(0.2, 0.5, 1.0, 0.7))
-	_minimap_view.draw_circle(w2m.call(Arena.fountain_position(GameConst.TEAM_RED)), 4.5, Color(1.0, 0.3, 0.3, 0.7))
-
-	# 6. ARAM Health Relics
-	for r: HealthRelic in _game.relics:
-		if is_instance_valid(r):
-			var rp: Vector2 = w2m.call(r.global_position)
-			var r_col: Color = Color(0.2, 0.95, 0.5, 0.9) if r.is_active else Color(0.35, 0.4, 0.45, 0.4)
-			_minimap_view.draw_circle(rp, 2.8, r_col)
-			if r.is_active:
-				_minimap_view.draw_arc(rp, 4.0, 0, TAU, 10, Color(0.3, 1.0, 0.6, 0.8), 1.0)
-
-	# 7. Structures
-	for s: Entity in _game.structures:
-		var p: Vector2 = w2m.call(s.global_position)
-		var c: Color = Color(0.3, 0.3, 0.3) if s.dead else GameConst.team_color(s.team)
-		_minimap_view.draw_rect(Rect2(p - Vector2(2.5, 2.5), Vector2(5, 5)), c, true)
-
-	# 8. Minions
-	for m: Minion in _game.minions:
-		if m.dead:
+		var at: Vector2 = brush["center"]
+		var half := Vector2(brush["size"]) * span / Vector2(Arena.HALF_X * 2.0, MAP_Z * 2.0)
+		view.draw_rect(Rect2(_to_map(Vector3(at.x, 0.0, at.y)) - half * 0.5, half), Color(0.20, 0.55, 0.42, 0.75))
+	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
+		view.draw_circle(_to_map(Arena.fountain_position(team)), 6.0, Color(GameConst.team_color(team), 0.35), true, -1.0, true)
+	for relic: HealthRelic in _game.relics:
+		if is_instance_valid(relic):
+			var at: Vector2 = _to_map(relic.global_position)
+			var tint: Color = Color(0.35, 1.0, 0.55) if relic.is_active else Color(0.35, 0.42, 0.48, 0.5)
+			view.draw_rect(Rect2(at - Vector2(3.0, 1.0), Vector2(6.0, 2.0)), tint)
+			view.draw_rect(Rect2(at - Vector2(1.0, 3.0), Vector2(2.0, 6.0)), tint)
+	for building: Entity in _game.structures:
+		var at: Vector2 = _to_map(building.global_position)
+		var tint: Color = Color(0.30, 0.32, 0.36) if building.dead else GameConst.team_color(building.team).lightened(0.25)
+		var r: float = 4.6 if building is Tower else 5.6
+		var gem := PackedVector2Array([at + Vector2(0, -r), at + Vector2(r * 0.8, 0), at + Vector2(0, r), at + Vector2(-r * 0.8, 0)])
+		view.draw_colored_polygon(gem, tint)
+		gem.append(gem[0])
+		view.draw_polyline(gem, Color(0.01, 0.015, 0.03), 1.2, true)
+	for minion: Minion in _game.minions:
+		if not minion.dead:
+			view.draw_circle(_to_map(minion.global_position), 1.7, GameConst.team_color(minion.team).lightened(0.15))
+	for champion: Champion in _game.champions:
+		if champion.dead or not _is_seen(champion):
 			continue
-		var p: Vector2 = w2m.call(m.global_position)
-		_minimap_view.draw_circle(p, 1.5, GameConst.team_color(m.team))
-
-	# 9. Champions
-	for c: Champion in _game.champions:
-		if c.dead:
-			continue
-		if c.is_concealed and not c.is_local():
-			var local_c: Champion = _champion
-			if local_c and local_c.team != c.team:
-				var in_same_brush: bool = local_c.current_brush_idx == c.current_brush_idx and c.current_brush_idx != -1
-				if not in_same_brush:
-					continue
-		var p: Vector2 = w2m.call(c.global_position)
-		var col: Color = GameConst.team_color(c.team)
-		_minimap_view.draw_circle(p, 3.5, col)
-		if c.is_local():
-			_minimap_view.draw_arc(p, 5.0, 0, TAU, 12, Color(1.0, 0.9, 0.3), 1.5)
-
-	# 10. Camera Frustum / Viewport Box
+		_draw_face(champion, _to_map(champion.global_position), 9.0 if champion.is_local() else 8.0)
 	if _game.camera_rig:
 		# Actual ground footprint of the camera view (a trapezoid for a tilted camera).
-		var quad: PackedVector3Array = _game.camera_rig.visible_ground_quad()
 		var outline := PackedVector2Array()
-		for corner: Vector3 in quad:
-			outline.append(w2m.call(corner))
+		for corner: Vector3 in _game.camera_rig.visible_ground_quad():
+			outline.append(_to_map(corner))
 		if outline.size() == 4:
 			outline.append(outline[0])
-			_minimap_view.draw_polyline(outline, Color(1.0, 0.9, 0.45, 0.75), 1.2)
-
-	# 11. Active Smart Pings
+			view.draw_polyline(outline, Color(1.0, 0.95, 0.80, 0.85), 1.2, true)
 	for ping: Dictionary in _active_pings:
-		var p: Vector2 = w2m.call(ping["pos"])
-		var col: Color = ping["color"]
-		var t_left: float = float(ping["time_left"])
-		var alpha: float = clampf(t_left / 1.0, 0.0, 1.0)
-		var pulse: float = fmod((4.0 - t_left) * 2.5, 1.0)
-		var ring_r: float = 3.0 + pulse * 10.0
-		_minimap_view.draw_arc(p, ring_r, 0.0, TAU, 16, Color(col, (1.0 - pulse) * alpha), 2.0)
-		_minimap_view.draw_circle(p, 3.5, Color(col, alpha))
+		var at: Vector2 = _to_map(ping["pos"])
+		var left: float = float(ping["time_left"])
+		var pulse: float = fmod((4.0 - left) * 2.0, 1.0)
+		view.draw_arc(at, 3.0 + pulse * 14.0, 0.0, TAU, 24, Color(ping["color"], (1.0 - pulse) * clampf(left, 0.0, 1.0)), 2.0, true)
+		view.draw_circle(at, 3.5, Color(ping["color"], clampf(left, 0.0, 1.0)), true, -1.0, true)
 
-	# 12. Outer border frame
-	_minimap_view.draw_rect(Rect2(Vector2.ZERO, rect.size), Color(0.4, 0.45, 0.55, 0.8), false, 1.0)
+
+func _is_seen(champion: Champion) -> bool:
+	if not champion.is_concealed or champion.is_local() or _champion == null or champion.team == _champion.team:
+		return true
+	return _champion.current_brush_idx == champion.current_brush_idx and champion.current_brush_idx != -1
+
+
+func _draw_face(champion: Champion, at: Vector2, radius: float) -> void:
+	var rim: Color = UITheme.ACCENT if champion.is_local() else GameConst.team_color(champion.team)
+	_minimap_view.draw_circle(at, radius + 1.8, rim, true, -1.0, true)
+	if champion.data == null or champion.data.portrait == null:
+		return
+	var points := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	for way: Vector2 in _circle:
+		points.append(at + way * radius)
+		uvs.append(Vector2(0.5, 0.5) + way * 0.42)
+	_minimap_view.draw_colored_polygon(points, Color.WHITE, uvs, champion.data.portrait)
 
 
 func _minimap_to_world(mouse_pos: Vector2) -> Vector3:
 	var map_size: Vector2 = _minimap_view.size
 	var nx: float = clampf(mouse_pos.x / maxf(map_size.x, 1.0), 0.0, 1.0)
 	var nz: float = clampf(mouse_pos.y / maxf(map_size.y, 1.0), 0.0, 1.0)
-	return Vector3(nx * Arena.HALF_X * 2.0 - Arena.HALF_X, 0.0, nz * Arena.HALF_Z * 2.0 - Arena.HALF_Z)
+	return Vector3(nx * Arena.HALF_X * 2.0 - Arena.HALF_X, 0.0, nz * MAP_Z * 2.0 - MAP_Z)
 
 
 func _on_minimap_input(event: InputEvent) -> void:
@@ -768,44 +646,164 @@ func _on_minimap_input(event: InputEvent) -> void:
 			_game.camera_rig.update_minimap_peek(world_pos)
 
 
-func _build_announcements(parent: Control) -> void:
-	# Centered band between the top bar and the kill feed; wraps instead of running off-screen.
-	_announcement_box = Control.new()
-	_announcement_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_announcement_box.offset_left = 300
-	_announcement_box.offset_right = -300
-	_announcement_box.offset_top = 64
-	_announcement_box.offset_bottom = 150
-	_announcement_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+# --- Updates ---------------------------------------------------------------------------------
+
+func _update_kit() -> void:
+	if _champion == null or _champion.data == null:
+		return
+	var data: ChampionData = _champion.data
+	if data.passive:
+		_passive.show_icon(data.passive.icon, UITheme.ICE, "[b][color=#9fe0ff]%s[/color][/b]  [color=#9aa4b2](passive)[/color]\n%s" % [data.passive.display_name, data.passive.description])
+	for i: int in range(mini(data.abilities.size(), _slots.size())):
+		var ability: AbilityData = data.abilities[i]
+		if ability:
+			_slots[i].show_icon(ability.icon, ability.color, ability.build_tooltip(_champion, _champion.ability_ranks[i]))
+
+
+func _update_scores() -> void:
+	if _game == null:
+		return
+	var seconds: int = int(_game.game_time)
+	_clock_label.text = "%02d:%02d" % [seconds / 60, seconds % 60]
+	var kills: Dictionary = {GameConst.TEAM_BLUE: 0, GameConst.TEAM_RED: 0}
+	for champion: Champion in _game.champions:
+		kills[champion.team] = int(kills.get(champion.team, 0)) + champion.kills
+		if not _faces.has(champion) and _face_rows.has(champion.team):
+			var badge := HeroBadge.make(32.0, 0.0, GameConst.team_color(champion.team).lightened(0.15), false)
+			(_face_rows[champion.team] as HBoxContainer).add_child(badge)
+			_faces[champion] = badge
+		(_faces[champion] as HeroBadge).show_champion(champion)
+	for champion: Variant in _faces.keys():
+		if not is_instance_valid(champion):
+			(_faces[champion] as HeroBadge).queue_free()
+			_faces.erase(champion)
+	_blue_score_label.text = str(kills[GameConst.TEAM_BLUE])
+	_red_score_label.text = str(kills[GameConst.TEAM_RED])
+
+
+func _update_hero(delta: float) -> void:
+	_portrait.show_champion(_champion)
+	if _champion.level > _level_seen:
+		_level_light = 1.0
+	_level_seen = _champion.level
+	_level_light = maxf(0.0, _level_light - delta * 0.6)
+	_plate.dress("light", Color(0.25, 0.65, 1.0, 0.30).lerp(Color(1.0, 0.75, 0.25, 1.6), _level_light))
+	_hp_bar.show_amount(_champion.health, _champion.max_health, delta, _champion.shield, 100.0)
+	var ratio: float = _champion.health / maxf(_champion.max_health, 1.0)
+	_hp_bar.set_low(clampf((0.35 - ratio) / 0.2, 0.0, 1.0) if not _champion.dead else 0.0)
+	_mana_bar.show_amount(_champion.mana, _champion.max_mana, delta)
+	_kda_label.text = "%d / %d / %d" % [_champion.kills, _champion.deaths, _champion.assists]
+	_cs_label.text = str(_champion.creep_score)
+	_gold_shown = move_toward(_gold_shown, _champion.gold, delta * maxf(120.0, absf(_champion.gold - _gold_shown) * 5.0))
+	_gold_label.text = str(roundi(_gold_shown))
+	_gold_label.modulate = Color(1.5, 1.4, 1.1) if absf(_champion.gold - _gold_shown) > 1.0 else Color.WHITE
+	_shop_button.modulate = Color.WHITE.lerp(Color(1.7, 1.45, 0.9), (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)) if _champion.can_shop() else 0.0)
+	var block: PackedFloat32Array = _champion.stat_block
+	if block.size() >= 6:
+		for i: int in range(_stat_labels.size()):
+			var value: float = block[i] * (10.0 if i == 5 else 1.0)
+			_stat_labels[i].text = "%.2f" % value if i == 4 else str(int(value))
+
+
+func _update_abilities(delta: float) -> void:
+	_tip_wait -= delta
+	var refresh_tips: bool = _tip_wait <= 0.0
+	if refresh_tips:
+		_tip_wait = 0.5
+	_passive.clock.text = str(_champion.passive_stacks) if _champion.passive_stacks > 0 else ""
+	_passive.show_state(0.0, true, true, false, false, delta)
+	if _champion.passive_stacks > 0:
+		_passive.clock.text = str(_champion.passive_stacks)
+	for i: int in range(mini(_slots.size(), _champion.ability_ranks.size())):
+		var slot: AbilitySlot = _slots[i]
+		var ability: AbilityData = _champion.get_ability(i)
+		if ability == null:
+			continue
+		var rank: int = _champion.ability_ranks[i]
+		var price: float = ability.get_mana_cost(maxi(rank, 1))
+		slot.cost.text = str(roundi(price)) if price > 0.0 else ""
+		slot.show_rank(rank)
+		slot.show_state(_champion.get_cooldown_remaining(i), rank > 0, _champion.mana >= price,
+				_controller != null and _controller.aiming_slot == i, _champion.can_level_ability(i), delta)
+		if refresh_tips:
+			slot.tooltip_text = ability.build_tooltip(_champion, rank)
+
+
+func _update_inventory(delta: float) -> void:
+	var changed: bool = _items_seen != _champion.items
+	for i: int in range(_item_slots.size()):
+		if changed:
+			var id: String = _champion.items[i] if i < _champion.items.size() else ""
+			_item_slots[i].show_icon(empty_slot() if id.is_empty() else ItemDB.icon(id), UITheme.ACCENT, "" if id.is_empty() else ItemDB.stats_bbcode(id))
+		_item_slots[i].show_state(0.0, true, true, false, false, delta)
+	_items_seen = _champion.items.duplicate()
+
+
+func _update_recall(delta: float) -> void:
+	var left: float = _champion.recall_end - _game.game_time if _game != null and _champion.recall_end > 0.0 else 0.0
+	_recall_container.visible = left > 0.0
+	if left > 0.0:
+		_recall_bar.show_amount(GameConst.RECALL_DURATION - left, GameConst.RECALL_DURATION, delta)
+		_recall_bar.label.text = "RECALL  %.1f" % left
+
+
+# --- Windows ----------------------------------------------------------------------------------
+
+func _toggle_shop() -> void:
+	if _shop_modal.visible:
+		_shop_modal.visible = false
+	elif _champion != null:
+		_scoreboard_modal.visible = false
+		_shop_modal.open(_champion)
+
+
+func _select_shop_item(item_id: String) -> void:
+	_shop_modal.select(item_id)
+
+
+func _refresh_scoreboard() -> void:
+	_score_wait = 0.5
+	_score_table.refresh(_game)
+
+
+# --- Events -----------------------------------------------------------------------------------
+
+## Titles use the carved font only when every letter exists in it (player names may be in Hebrew).
+func _title_font(text: String) -> Font:
+	for i: int in range(text.length()):
+		if text.unicode_at(i) > 0x24F:
+			return UITheme.font(true)
+	return UITheme.title_font()
+
+
+func _on_announcement(text: String, color: Color, big: bool) -> void:
+	if _announcement_tween:
+		_announcement_tween.kill()
+	_announcement_label.text = text
+	_announcement_label.add_theme_font_override("font", _title_font(text))
+	_announcement_label.add_theme_color_override("font_color", color.lightened(0.25))
+	var length: int = text.length()
+	_announcement_label.add_theme_font_size_override("font_size", (32 if length < 30 else 24) if big else (22 if length < 40 else 18))
+	_announcement_band.set_shader_parameter("tint", color)
+	_announcement_box.pivot_offset = _announcement_box.size * 0.5
+	_announcement_box.scale = Vector2.ONE * (1.35 if big else 1.0)
 	_announcement_box.modulate.a = 0.0
-	parent.add_child(_announcement_box)
-
-	_announcement_label = UI.outlined(UI.label("", 28, UITheme.ACCENT, true), 6)
-	_announcement_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_announcement_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_announcement_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_announcement_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_announcement_box.add_child(_announcement_label)
-
-
-func _build_kill_feed(parent: Control) -> void:
-	_kill_feed_box = UI.vbox(4)
-	_kill_feed_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_kill_feed_box.offset_left = -280
-	_kill_feed_box.offset_top = 50
-	_kill_feed_box.offset_right = -14
-	_kill_feed_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_kill_feed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(_kill_feed_box)
+	_announcement_tween = create_tween()
+	_announcement_tween.set_parallel()
+	_announcement_tween.tween_property(_announcement_box, "modulate:a", 1.0, 0.14)
+	_announcement_tween.tween_property(_announcement_box, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_announcement_tween.tween_method(func(v: float) -> void: _announcement_band.set_shader_parameter("open", v), 0.1, 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_announcement_tween.chain().tween_interval(2.4 if big else 1.8)
+	_announcement_tween.chain().tween_property(_announcement_box, "modulate:a", 0.0, 0.5)
 
 
-## Adds a fixed-width, click-through row to the kill feed (oldest rows are dropped).
-func _add_feed_row(row: PanelContainer, lifetime: float) -> void:
+## Adds a click-through row to the feed; the oldest rows are dropped.
+func _add_feed_row(row: ForgedPanel, lifetime: float, flash: Color) -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.clip_contents = true
 	for label: Label in row.find_children("*", "Label", true, false):
 		if label.text.length() <= 3:
-			continue  # separators / assist counters keep their natural width
+			continue  # Assist counters keep their natural width.
 		label.clip_text = true
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -815,460 +813,87 @@ func _add_feed_row(row: PanelContainer, lifetime: float) -> void:
 		var oldest: Node = _kill_feed_box.get_child(0)
 		_kill_feed_box.remove_child(oldest)
 		oldest.queue_free()
-	get_tree().create_timer(lifetime).timeout.connect(func() -> void:
-		if is_instance_valid(row):
-			var tw := create_tween()
-			tw.tween_property(row, "modulate:a", 0.0, 0.5)
-			tw.tween_callback(row.queue_free)
-	)
-
-
-func _build_shop_modal(parent: Control) -> void:
-	_shop_modal = UI.panel(UITheme.panel_style(Color(0.05, 0.06, 0.09, 0.98), UITheme.BORDER, 8))
-	_shop_modal.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	# Kept above the bottom action bar (which starts at y = 720 - 130 - bar growth).
-	_shop_modal.offset_left = -280
-	_shop_modal.offset_top = -300
-	_shop_modal.offset_right = 280
-	_shop_modal.offset_bottom = 150
-	_shop_modal.visible = false
-	parent.add_child(_shop_modal)
-
-	var main_vbox := UI.vbox(8)
-	_shop_modal.add_child(main_vbox)
-
-	var hdr := UI.hbox(8)
-	main_vbox.add_child(hdr)
-	hdr.add_child(UI.label("SHOP", 18, UITheme.ACCENT, true))
-	hdr.add_child(UI.spacer(true))
-	var close_btn := UI.button("X", _toggle_shop, 30)
-	hdr.add_child(close_btn)
-
-	main_vbox.add_child(HSeparator.new())
-
-	var body := UI.hbox(12)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main_vbox.add_child(body)
-
-	# Left: Item List
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(280, 0)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(scroll)
-
-	_shop_item_list = UI.vbox(4)
-	_shop_item_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_shop_item_list)
-
-	for item_id: String in ItemDB.SHOP_ORDER:
-		var item_info: Dictionary = ItemDB.get_item(item_id)
-		var item_btn := UI.button("%s - %dg" % [item_info["name"], item_info["cost"]], func() -> void:
-			_select_shop_item(item_id)
-		)
-		item_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_shop_item_list.add_child(item_btn)
-
-	# Right: Item Details & Buy/Sell
-	var details_box := UI.vbox(8)
-	details_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(details_box)
-
-	_shop_details_label = UI.label("Select an item to view stats", 13, UITheme.TEXT)
-	_shop_details_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_shop_details_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	details_box.add_child(_shop_details_label)
-
-	_shop_buy_btn = UI.button("BUY ITEM", _buy_selected_item, 120)
-	_shop_buy_btn.disabled = true
-	details_box.add_child(_shop_buy_btn)
-
-	details_box.add_child(HSeparator.new())
-	details_box.add_child(UI.label("YOUR INVENTORY (Click to Sell)", 11, UITheme.TEXT_DIM))
-
-	# Wraps onto multiple lines so a full inventory never widens the shop window.
-	_shop_inv_row = HFlowContainer.new()
-	_shop_inv_row.add_theme_constant_override("h_separation", 4)
-	_shop_inv_row.add_theme_constant_override("v_separation", 4)
-	_shop_inv_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	details_box.add_child(_shop_inv_row)
-
-
-func _build_scoreboard_modal(parent: Control) -> void:
-	_scoreboard_modal = UI.panel(UITheme.panel_style(Color(0.04, 0.05, 0.08, 0.96), UITheme.BORDER, 8))
-	_scoreboard_modal.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_scoreboard_modal.offset_left = -380
-	_scoreboard_modal.offset_top = -290
-	_scoreboard_modal.offset_right = 380
-	_scoreboard_modal.offset_bottom = 150
-	_scoreboard_modal.visible = false
-	parent.add_child(_scoreboard_modal)
-
-	var main_vbox := UI.vbox(10)
-	_scoreboard_modal.add_child(main_vbox)
-
-	var hdr := UI.hbox(8)
-	main_vbox.add_child(hdr)
-	hdr.add_child(UI.label("SCOREBOARD (TAB)", 18, UITheme.ACCENT, true))
-	hdr.add_child(UI.spacer(true))
-	var close_btn := UI.button("X", func() -> void: _scoreboard_modal.visible = false, 30)
-	hdr.add_child(close_btn)
-
-	main_vbox.add_child(HSeparator.new())
-
-	var teams_hbox := UI.hbox(16)
-	teams_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main_vbox.add_child(teams_hbox)
-
-	var blue_box := UI.vbox(6)
-	blue_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	teams_hbox.add_child(blue_box)
-	blue_box.add_child(UI.label("BLUE TEAM", 14, Color(0.4, 0.7, 1.0), true))
-	_scoreboard_blue = UI.vbox(4)
-	blue_box.add_child(_scoreboard_blue)
-
-	var red_box := UI.vbox(6)
-	red_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	teams_hbox.add_child(red_box)
-	red_box.add_child(UI.label("RED TEAM", 14, Color(1.0, 0.4, 0.4), true))
-	_scoreboard_red = UI.vbox(4)
-	red_box.add_child(_scoreboard_red)
-
-
-func _build_game_over_modal(parent: Control) -> void:
-	_game_over_modal = UI.panel(UITheme.panel_style(Color(0.04, 0.05, 0.08, 0.98), UITheme.BORDER, 10))
-	_game_over_modal.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_game_over_modal.offset_left = -260
-	_game_over_modal.offset_top = -140
-	_game_over_modal.offset_right = 260
-	_game_over_modal.offset_bottom = 140
-	_game_over_modal.visible = false
-	parent.add_child(_game_over_modal)
-
-	var vbox := UI.vbox(14)
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	_game_over_modal.add_child(vbox)
-
-	_game_over_title = UI.outlined(UI.label("VICTORY", 48, UITheme.ACCENT, true), 8)
-	_game_over_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_game_over_title)
-
-	_game_over_details = UI.label("Match finished", 14, UITheme.TEXT)
-	_game_over_details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(_game_over_details)
-
-	var lobby_btn := UI.button("RETURN TO LOBBY", func() -> void:
-		if NetworkManager.is_host():
-			NetworkManager.return_to_lobby()
-		else:
-			NetworkManager.leave()
-	, 180)
-	lobby_btn.custom_minimum_size.y = 40
-	vbox.add_child(lobby_btn)
-
-
-# --- Updates ---------------------------------------------------------------------------------
-
-func _update_kit() -> void:
-	if _champion == null:
-		return
-	var data: ChampionData = _champion.data
-	if data == null:
-		return
-
-	if data.portrait:
-		_portrait_rect.texture = data.portrait
-
-	# Passive
-	if data.passive:
-		if _passive_icon and data.passive.icon:
-			_passive_icon.texture = data.passive.icon
-		_passive_card.tooltip_text = "%s\n%s" % [data.passive.display_name, data.passive.description]
-
-	# Abilities
-	for i: int in range(mini(data.abilities.size(), _ability_cards.size())):
-		var ab: AbilityData = data.abilities[i]
-		var card: Dictionary = _ability_cards[i]
-		if ab:
-			if ab.icon:
-				(card["icon"] as TextureRect).texture = ab.icon
-			(card["card"] as Control).tooltip_text = "%s\nCost: %d Mana | CD: %.1fs\n%s" % [
-				ab.display_name, int(ab.get_mana_cost(1)), ab.get_cooldown(1), ab.description
-			]
-
-
-func _update_clock_and_score() -> void:
-	if _game == null:
-		return
-	var secs: int = int(_game.game_time)
-	_clock_label.text = "%02d:%02d" % [secs / 60, secs % 60]
-
-	var blue_kills: int = 0
-	var red_kills: int = 0
-	for c: Champion in _game.champions:
-		if c.team == GameConst.TEAM_BLUE:
-			blue_kills += c.kills
-		else:
-			red_kills += c.kills
-
-	_blue_score_label.text = str(blue_kills)
-	_red_score_label.text = str(red_kills)
-
-
-func _update_bars() -> void:
-	_level_badge.text = str(_champion.level)
-	_xp_bar.max_value = maxf(GameConst.xp_to_next_level(_champion.level), 1.0)
-	_xp_bar.value = _champion.xp
-
-	_hp_bar.max_value = _champion.max_health
-	_hp_bar.value = _champion.health
-	_hp_label.text = "%d / %d" % [int(_champion.health), int(_champion.max_health)]
-
-	_mana_bar.max_value = _champion.max_mana
-	_mana_bar.value = _champion.mana
-	_mana_label.text = "%d / %d" % [int(_champion.mana), int(_champion.max_mana)]
-
-	_kda_label.text = "%d / %d / %d" % [_champion.kills, _champion.deaths, _champion.assists]
-	_cs_label.text = "%d CS" % _champion.creep_score
-	_gold_label.text = "%d g" % _champion.gold
-
-	# Passive stacks
-	if _passive_stacks_label:
-		_passive_stacks_label.text = str(_champion.passive_stacks) if _champion.passive_stacks > 0 else ""
-
-	# Stats block
-	if _champion.stat_block.size() >= 8:
-		_ad_label.text = "%d" % int(_champion.stat_block[0])
-		_ap_label.text = "%d" % int(_champion.stat_block[1])
-		_armor_label.text = "%d" % int(_champion.stat_block[2])
-		_mr_label.text = "%d" % int(_champion.stat_block[3])
-		_as_label.text = "%.2f" % _champion.stat_block[4]
-		_ms_label.text = "%d" % int(_champion.stat_block[5] * 10.0)
-
-
-func _update_abilities() -> void:
-	var can_level: bool = _champion.skill_points > 0
-	for i: int in range(mini(_ability_cards.size(), _champion.ability_ranks.size())):
-		var card: Dictionary = _ability_cards[i]
-		var rank: int = _champion.ability_ranks[i]
-		var ab: AbilityData = _champion.get_ability(i)
-
-		# Level up button
-		var lvl_btn: Button = card["level_btn"]
-		var can_learn_this: bool = can_level and (
-			(i < 3 and rank < 5 and _champion.level >= rank * 2) or
-			(i == 3 and rank < 3 and _champion.level >= 6 + rank * 5)
-		)
-		lvl_btn.visible = can_learn_this
-
-		# Mana cost
-		if ab:
-			var cost: int = int(ab.get_mana_cost(rank))
-			(card["cost"] as Label).text = str(cost) if cost > 0 else ""
-
-		# Cooldown
-		var cd_rem: float = _champion.get_cooldown_remaining(i)
-		var cd_overlay: ColorRect = card["cd_overlay"]
-		var cd_lbl: Label = card["cd_label"]
-		if cd_rem > 0.05:
-			cd_overlay.visible = true
-			cd_lbl.text = "%.1f" % cd_rem if cd_rem < 3.0 else str(ceili(cd_rem))
-		else:
-			cd_overlay.visible = false
-
-		# Unlocked & Mana check (Grey out unlearned abilities)
-		var has_mana: bool = ab == null or _champion.mana >= ab.get_mana_cost(rank)
-		if rank == 0:
-			(card["card"] as Control).modulate = Color(0.36, 0.38, 0.42, 0.8)
-		elif not has_mana:
-			(card["card"] as Control).modulate = Color(0.5, 0.6, 0.9, 0.85)
-		else:
-			(card["card"] as Control).modulate = Color(1.0, 1.0, 1.0, 1.0)
-
-		# Pips
-		var pips: Array = card["pips"]
-		for p_idx: int in range(pips.size()):
-			var pip: ColorRect = pips[p_idx]
-			pip.color = UITheme.ACCENT if p_idx < rank else Color(0.2, 0.25, 0.3)
-
-
-func _update_inventory() -> void:
-	for i: int in range(_item_slots.size()):
-		var slot: TextureRect = _item_slots[i]
-		if i < _champion.items.size() and not _champion.items[i].is_empty():
-			var item_id: String = _champion.items[i]
-			slot.texture = ItemDB.icon(item_id)
-			slot.tooltip_text = "%s\nSell: %dg" % [ItemDB.display_name(item_id), int(ItemDB.cost(item_id) * 0.7)]
-		else:
-			slot.texture = null
-			slot.tooltip_text = "Empty Slot"
-
-
-func _update_recall() -> void:
-	if _recall_container == null:
-		return
-	if _champion != null and _champion.recall_end > 0.0 and Game.current != null:
-		var now: float = Game.current.game_time
-		var rem: float = _champion.recall_end - now
-		if rem > 0.0:
-			_recall_container.visible = true
-			var total: float = GameConst.RECALL_DURATION
-			var progress: float = clampf((total - rem) / total, 0.0, 1.0)
-			_recall_progress.value = progress * 100.0
-			_recall_timer_label.text = "🌀 RECALLING... %.1fs" % rem
-			return
-	_recall_container.visible = false
-
-
-# --- Shop Logic ------------------------------------------------------------------------------
-
-func _toggle_shop() -> void:
-	_shop_modal.visible = not _shop_modal.visible
-	if _shop_modal.visible:
-		_refresh_shop_inv()
-
-
-func _select_shop_item(item_id: String) -> void:
-	_shop_selected_item = item_id
-	var item: Dictionary = ItemDB.get_item(item_id)
-	var stats_desc: String = ""
-	for s_key: String in item.get("stats", {}):
-		stats_desc += "\n" + ItemDB.format_stat(s_key, item["stats"][s_key])
-
-	var can_shop_state: bool = _champion != null and _champion.can_shop()
-	var can_afford: bool = _champion != null and _champion.gold >= item["cost"] and _champion.items.size() < 6
-	_shop_buy_btn.disabled = not (can_shop_state and can_afford)
-
-	if not can_shop_state:
-		_shop_details_label.text = "%s\nCost: %d Gold%s\n[color=#ff5555]ARAM: You can only buy items when dead![/color]" % [item["name"], item["cost"], stats_desc]
-	else:
-		_shop_details_label.text = "%s\nCost: %d Gold%s" % [item["name"], item["cost"], stats_desc]
-
-
-func _buy_selected_item() -> void:
-	if _game and not _shop_selected_item.is_empty():
-		_game.cmd_buy.rpc_id(1, _shop_selected_item)
-		await get_tree().create_timer(0.15).timeout
-		_refresh_shop_inv()
-		if not _shop_selected_item.is_empty():
-			_select_shop_item(_shop_selected_item)
-
-
-func _refresh_shop_inv() -> void:
-	for child: Node in _shop_inv_row.get_children():
-		child.queue_free()
-	if _champion == null:
-		return
-	for i: int in range(_champion.items.size()):
-		var item_id: String = _champion.items[i]
-		if item_id.is_empty():
-			continue
-		var btn := UI.button("Sell %s" % ItemDB.display_name(item_id), func() -> void:
-			if _game:
-				_game.cmd_sell.rpc_id(1, i)
-				await get_tree().create_timer(0.15).timeout
-				_refresh_shop_inv()
-		)
-		btn.add_theme_font_size_override("font_size", 10)
-		_shop_inv_row.add_child(btn)
-
-
-# --- Scoreboard Logic -------------------------------------------------------------------------
-
-func _refresh_scoreboard() -> void:
-	for child: Node in _scoreboard_blue.get_children():
-		child.queue_free()
-	for child: Node in _scoreboard_red.get_children():
-		child.queue_free()
-	if _game == null:
-		return
-
-	for c: Champion in _game.champions:
-		var target_col: VBoxContainer = _scoreboard_blue if c.team == GameConst.TEAM_BLUE else _scoreboard_red
-		var row := UI.hbox(8)
-		row.add_child(UI.label("Lv%d" % c.level, 12, UITheme.ACCENT))
-		row.add_child(UI.label(c.player_name, 13, UITheme.TEXT, c.is_local()))
-		row.add_child(UI.spacer(true))
-		row.add_child(UI.label("%d/%d/%d" % [c.kills, c.deaths, c.assists], 13, UITheme.TEXT))
-		row.add_child(UI.label("%d CS" % c.creep_score, 12, UITheme.TEXT_DIM))
-		row.add_child(UI.label("%dg" % c.gold, 12, GameConst.COLOR_GOLD))
-		target_col.add_child(row)
-
-
-# --- Events -----------------------------------------------------------------------------------
-
-func _on_announcement(text: String, color: Color, big: bool) -> void:
-	if _announcement_tween:
-		_announcement_tween.kill()
-	_announcement_label.text = text
-	_announcement_label.add_theme_color_override("font_color", color)
-	_announcement_label.add_theme_font_size_override("font_size", 34 if big else 22)
-	_announcement_box.pivot_offset = Vector2(_announcement_box.size.x * 0.5, 20.0)
-	_announcement_box.scale = Vector2.ONE * (1.3 if big else 1.1)
-	_announcement_box.modulate.a = 1.0
-
-	_announcement_tween = create_tween()
-	_announcement_tween.tween_property(_announcement_box, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_announcement_tween.tween_interval(2.5)
-	_announcement_tween.tween_property(_announcement_box, "modulate:a", 0.0, 0.6)
+	row.modulate.a = 0.0
+	var tween := row.create_tween()
+	tween.tween_property(row, "modulate:a", 1.0, 0.18)
+	tween.parallel().tween_method(func(v: float) -> void: row.dress("light", Color(flash, v)), 1.0, 0.25, 0.7)
+	tween.tween_interval(lifetime)
+	tween.tween_property(row, "modulate:a", 0.0, 0.5)
+	tween.tween_callback(row.queue_free)
+
+
+func _feed_row(tint: Color, mine: bool) -> ForgedPanel:
+	var row := ForgedPanel.make(4, 8.0, 0.0, Color(tint, 0.25))
+	row.dress("border", 1.2)
+	row.dress("gold", UITheme.GOLD if mine else tint.darkened(0.15))
+	var line := UI.hbox(6)
+	line.name = "Line"
+	var inset := UI.margin(0)
+	inset.add_theme_constant_override("margin_left", 5)
+	inset.add_theme_constant_override("margin_right", 5)
+	inset.add_child(line)
+	row.add_child(inset)
+	return row
+
+
+func _feed_face(champion_id: String, team: int) -> Control:
+	var badge := HeroBadge.make(26.0, 0.0, GameConst.team_color(team).lightened(0.2), false)
+	badge.face.texture = UI.champion_portrait(champion_id) if not champion_id.is_empty() else null
+	badge.visible = badge.face.texture != null
+	return badge
 
 
 func _on_kill_feed(entry: Dictionary) -> void:
-	var row := UI.panel(UITheme.panel_style(Color(0.06, 0.08, 0.12, 0.9), UITheme.BORDER_DIM, 3))
-	var hbox := UI.hbox(6)
-	row.add_child(hbox)
-
-	var k_color: Color = GameConst.team_color(int(entry["killer_team"]))
-	var v_color: Color = GameConst.team_color(int(entry["victim_team"]))
-
-	hbox.add_child(UI.label(String(entry["killer"]), 12, k_color, true))
-	hbox.add_child(UI.label("⚔️", 11, UITheme.TEXT_DIM))
-	hbox.add_child(UI.label(String(entry["victim"]), 12, v_color, true))
-
+	var tint: Color = GameConst.team_color(int(entry["killer_team"]))
+	var mine: bool = _champion != null and _champion.player_name in [String(entry["killer"]), String(entry["victim"])]
+	var row := _feed_row(tint, mine)
+	var line := row.find_child("Line", true, false) as HBoxContainer
+	line.add_child(_feed_face(String(entry.get("killer_champion", "")), int(entry["killer_team"])))
+	line.add_child(UI.label(String(entry["killer"]), 13, tint.lightened(0.35), true))
 	if int(entry.get("assists", 0)) > 0:
-		hbox.add_child(UI.label("+%d" % int(entry["assists"]), 10, UITheme.TEXT_DIM))
-
-	_add_feed_row(row, 6.0)
+		line.add_child(UI.label("+%d" % int(entry["assists"]), 11, UITheme.TEXT_DIM))
+	line.add_child(Glyph.make("swords", 16, UITheme.ACCENT if mine else UITheme.TEXT))
+	var victim := UI.label(String(entry["victim"]), 13, GameConst.team_color(int(entry["victim_team"])).lightened(0.35), true)
+	victim.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	line.add_child(victim)
+	line.add_child(_feed_face(String(entry.get("victim_champion", "")), int(entry["victim_team"])))
+	_add_feed_row(row, 6.0, tint)
 
 
 func _on_phase_changed(phase: int) -> void:
 	if phase == Game.Phase.ENDED:
-		_game_over_modal.visible = true
-		var won: bool = _champion != null and _champion.team == _game.winner_team
-		_game_over_title.text = "VICTORY" if won else "DEFEAT"
-		_game_over_title.add_theme_color_override("font_color", UITheme.ACCENT if won else Color(1.0, 0.3, 0.3))
-		var mins: int = int(_game.game_time) / 60
-		var secs: int = int(_game.game_time) % 60
-		_game_over_details.text = "Match Duration: %02d:%02d" % [mins, secs]
+		_shop_modal.visible = false
+		_scoreboard_modal.visible = false
+		for part: Control in _chrome:
+			create_tween().tween_property(part, "modulate:a", 0.0, 0.6)
+			part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_game_over_modal.open(_champion != null and _champion.team == _game.winner_team, _champion, _game)
 
 
-func _on_command_failed(_slot: int, reason: String) -> void:
-	var msg := reason
+func _on_command_failed(slot: int, reason: String) -> void:
+	var text: String = reason
 	match reason:
-		"cooldown": msg = "Ability on Cooldown!"
-		"mana": msg = "Not Enough Mana!"
-		"stunned": msg = "Cannot Cast While Stunned!"
-		"no_target": msg = "Requires a Target!"
-		"not_learned": msg = "Ability Not Learned!"
-	_on_announcement(msg, Color(1.0, 0.4, 0.4), false)
+		"cooldown": text = "Not ready yet"
+		"mana": text = "Not enough mana"
+		"stunned": text = "You are stunned"
+		"no_target": text = "Needs a target"
+		"not_learned": text = "Not learned yet"
+	if slot >= 0 and slot < _slots.size():
+		_slots[slot].refuse()
+	if _notice_tween:
+		_notice_tween.kill()
+	_notice_label.text = text
+	_notice_label.modulate.a = 1.0
+	_notice_tween = create_tween()
+	_notice_tween.tween_interval(0.9)
+	_notice_tween.tween_property(_notice_label, "modulate:a", 0.0, 0.35)
 
 
 func _on_ping_received(sender_name: String, sender_team: int, ping_type: int, world_pos: Vector3) -> void:
-	var col: Color = GameConst.ping_color(ping_type)
-	_active_pings.append({
-		"pos": world_pos,
-		"color": col,
-		"type": ping_type,
-		"time_left": 4.0,
-	})
-
-	var label_text: String = GameConst.ping_label(ping_type)
-	var row := UI.panel(UITheme.panel_style(Color(0.05, 0.07, 0.1, 0.92), col, 3))
-	var hbox := UI.hbox(6)
-	row.add_child(hbox)
-
-	var team_col: Color = GameConst.team_color(sender_team)
-	hbox.add_child(UI.label(sender_name, 12, team_col, true))
-	hbox.add_child(UI.label("signaled:", 11, UITheme.TEXT_DIM))
-	hbox.add_child(UI.label(label_text, 12, col, true))
-
-	_add_feed_row(row, 4.5)
+	var tint: Color = GameConst.ping_color(ping_type)
+	_active_pings.append({"pos": world_pos, "color": tint, "type": ping_type, "time_left": 4.0})
+	var row := _feed_row(tint, false)
+	var line := row.find_child("Line", true, false) as HBoxContainer
+	line.add_child(UI.label(sender_name, 13, GameConst.team_color(sender_team).lightened(0.35), true))
+	line.add_child(UI.label(GameConst.ping_label(ping_type), 13, tint.lightened(0.2), true))
+	_add_feed_row(row, 4.5, tint)

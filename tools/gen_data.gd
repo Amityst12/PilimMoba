@@ -419,7 +419,7 @@ func _build_nissim() -> void:
 	passive.display_name = "Fatherly Wisdom"
 	passive.description = "Every 3rd ability cast empowers Nissim with +25% movement speed."
 	passive.color = Color(0.1, 0.75, 0.45)
-	passive.icon = load("res://assets/icons/abilities/nissim_p.svg")
+	passive.icon = load("res://assets/icons/abilities/nissim_p.png")
 	passive.casts_required = 3
 	passive.effects = [StatusEffectData.make(GameConst.Status.HASTE, 0.25, 3.0)]
 	champ.passive = passive
@@ -429,7 +429,7 @@ func _build_nissim() -> void:
 	q.display_name = "Tactical Decree"
 	q.description = "Dispatches a calculated tactical blast that pierces through foes."
 	q.color = Color(0.2, 0.85, 0.5)
-	q.icon = load("res://assets/icons/abilities/nissim_q.svg")
+	q.icon = load("res://assets/icons/abilities/nissim_q.png")
 	q.targeting = AbilityData.Targeting.DIRECTION
 	q.cast_range = 8.0
 	q.projectile_speed = 16.0
@@ -445,7 +445,7 @@ func _build_nissim() -> void:
 	w.display_name = "Time-Out"
 	w.description = "Calls a tactical time-out, gaining a shield and speed boost."
 	w.color = Color(0.1, 0.6, 0.9)
-	w.icon = load("res://assets/icons/abilities/nissim_w.svg")
+	w.icon = load("res://assets/icons/abilities/nissim_w.png")
 	w.targeting = AbilityData.Targeting.NONE
 	w.cooldown = PackedFloat32Array([12.0, 11.0, 10.0, 9.0, 8.0])
 	w.mana_cost = PackedFloat32Array([55.0, 55.0, 55.0, 55.0, 55.0])
@@ -458,7 +458,7 @@ func _build_nissim() -> void:
 	e.display_name = "Coffee Break"
 	e.description = "Splashes a field of steaming hot coffee, scalding and slowing enemies in the area."
 	e.color = Color(0.85, 0.55, 0.15)
-	e.icon = load("res://assets/icons/abilities/nissim_e.svg")
+	e.icon = load("res://assets/icons/abilities/nissim_e.png")
 	e.targeting = AbilityData.Targeting.POINT
 	e.center = AreaAbility.Center.POINT
 	e.cast_range = 6.0
@@ -476,7 +476,7 @@ func _build_nissim() -> void:
 	r.display_name = "Master Plan"
 	r.description = "Executes the grand tactical plan, blasting across the arena with a colossal energy beam."
 	r.color = Color(0.1, 0.9, 0.6)
-	r.icon = load("res://assets/icons/abilities/nissim_r.svg")
+	r.icon = load("res://assets/icons/abilities/nissim_r.png")
 	r.targeting = AbilityData.Targeting.DIRECTION
 	r.beam_length = 14.0
 	r.beam_width = 1.9
@@ -878,7 +878,7 @@ func _build_edgy() -> void:
 	passive.display_name = "Prismatic Glamour"
 	passive.description = "Every 3rd attack releases a dazzling flash, dealing bonus damage and restoring health."
 	passive.color = Color(0.95, 0.5, 0.7)
-	passive.icon = load("res://assets/icons/abilities/edgy_p.svg")
+	passive.icon = load("res://assets/icons/abilities/edgy_p.png")
 	passive.attacks_required = 3
 	passive.bonus_damage = 22.0
 	passive.bonus_damage_per_level = 6.0
@@ -891,7 +891,7 @@ func _build_edgy() -> void:
 	q.display_name = "Graceful Lunge"
 	q.description = "Lunges forward with mirror shield, striking the first enemy and slowing them."
 	q.color = Color(0.95, 0.4, 0.6)
-	q.icon = load("res://assets/icons/abilities/edgy_q.svg")
+	q.icon = load("res://assets/icons/abilities/edgy_q.png")
 	q.mode = DashAbility.Mode.DASH
 	q.targeting = AbilityData.Targeting.DIRECTION
 	q.cast_range = 5.2
@@ -909,7 +909,7 @@ func _build_edgy() -> void:
 	w.display_name = "Mirror Sheen"
 	w.description = "Polishes mirror shield, granting a durable absorption shield and speed."
 	w.color = Color(0.98, 0.6, 0.8)
-	w.icon = load("res://assets/icons/abilities/edgy_w.svg")
+	w.icon = load("res://assets/icons/abilities/edgy_w.png")
 	w.targeting = AbilityData.Targeting.NONE
 	w.cooldown = PackedFloat32Array([14.0, 13.0, 12.0, 11.0, 10.0])
 	w.mana_cost = PackedFloat32Array([60.0, 60.0, 60.0, 60.0, 60.0])
@@ -922,7 +922,7 @@ func _build_edgy() -> void:
 	e.display_name = "Charming Step"
 	e.description = "Performs a graceful twirl, dispersing crystal fragments that stun enemies around him."
 	e.color = Color(0.85, 0.35, 0.8)
-	e.icon = load("res://assets/icons/abilities/edgy_e.svg")
+	e.icon = load("res://assets/icons/abilities/edgy_e.png")
 	e.targeting = AbilityData.Targeting.POINT
 	e.center = AreaAbility.Center.POINT
 	e.cast_range = 4.5
@@ -940,7 +940,7 @@ func _build_edgy() -> void:
 	r.display_name = "Dazzling Pavilion"
 	r.description = "Erects a prismatic mirror pavilion, gaining enormous shielding and speed."
 	r.color = Color(1.0, 0.7, 0.85)
-	r.icon = load("res://assets/icons/abilities/edgy_r.svg")
+	r.icon = load("res://assets/icons/abilities/edgy_r.png")
 	r.targeting = AbilityData.Targeting.NONE
 	r.is_ultimate = true
 	r.max_rank = 3

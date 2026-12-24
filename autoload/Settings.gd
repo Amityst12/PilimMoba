@@ -59,7 +59,7 @@ func _ready() -> void:
 			system_name = OS.get_environment("USER")
 		player_name = system_name.substr(0, 16) if not system_name.is_empty() else "Player%d" % (randi() % 900 + 100)
 	apply()
-	get_tree().root.theme = UITheme.build()
+	get_tree().root.theme = UITheme.shared()
 	UICursor.set_attack(false)
 
 
