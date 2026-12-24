@@ -26,6 +26,12 @@ enum Kind { CHAMPION, MINION, TOWER, NEXUS }
 var net_id: int = 0
 var team: int = GameConst.TEAM_NONE
 var net_position: Vector3 = Vector3.ZERO
+## The room this unit takes up among others, and where they push it (see Crowd). Server only.
+var body: float = 0.6
+var push: Vector3 = Vector3.ZERO
+## Swings by heroes that were started and that hit nothing, for the measurements in tests/BotMatch.gd.
+static var swings: int = 0
+static var whiffs: int = 0
 var net_velocity: Vector3 = Vector3.ZERO
 var net_yaw: float = 0.0
 var health: float = 100.0
@@ -121,12 +127,62 @@ func _simulate(delta: float) -> void:
 	statuses.tick(delta)
 	if not dead:
 		_server_tick(delta, game.game_time)
+		_give_way()
 	shield = statuses.shield
 	status_flags = statuses.flags() | _extra_status_flags()
 	net_position = global_position
-	net_velocity = velocity
+	net_velocity = velocity + push if push.length_squared() > 0.6 else velocity
 	if visual:
 		net_yaw = visual.rotation.y
+
+
+## Walking. In the open a unit goes straight for its goal, at once and without detours. Only when a tower or an edge is
+## in the way does it follow the navigation path, and it leaves that path as soon as the rest of the way is clear.
+var _goal: Vector3 = Vector3.ZERO
+var _straight: bool = true
+var _look_again: float = 0.0
+
+
+func head_for(point: Vector3) -> void:
+	_goal = Vector3(point.x, 0.0, point.z)
+	_look_again = 0.0
+	_check_way()
+
+
+func _check_way() -> void:
+	var agent := get_node_or_null("NavigationAgent3D") as NavigationAgent3D
+	_straight = agent == null or Game.current == null or Game.current.is_way_clear(global_position, _goal)
+	if not _straight and agent.target_position.distance_squared_to(_goal) > 0.01:
+		agent.target_position = _goal
+
+
+## The point to walk to now, or INF when the unit has arrived.
+func _next_step(delta: float, near: float = 0.05) -> Vector3:
+	_look_again += delta
+	if _look_again > 0.2:
+		_look_again = 0.0
+		_check_way()
+	if planar_distance_to_point(_goal) <= near:
+		return Vector3.INF
+	if _straight:
+		return _goal
+	var agent: NavigationAgent3D = get_node("NavigationAgent3D")
+	return Vector3.INF if agent.is_navigation_finished() else agent.get_next_path_position()
+
+
+## Moves over for the units around it. Walls and towers still stop it.
+func _give_way() -> void:
+	if push.length_squared() < 0.02:
+		return
+	var own: Vector3 = velocity
+	velocity = push
+	move_and_slide()
+	velocity = own
+
+
+## Whether others have to walk around it. Not in the middle of a leap or while it cannot be touched.
+func is_solid() -> bool:
+	return not dead and (status_flags & GameConst.FLAG_UNTARGETABLE) == 0
 
 
 func _process(delta: float) -> void:
@@ -302,6 +358,15 @@ func die(killer: Entity) -> void:
 
 # --- Basic attacks (server) ------------------------------------------------------------
 
+## A swing that has started connects even if the target runs: only a dash or a blink gets it out of reach.
+const SWING_LEEWAY: float = 3.0
+
+
+## Seconds from the start of a swing to the blow.
+func get_windup() -> float:
+	return clampf(attack_windup_ratio / get_attack_speed(), 0.06, 0.45)
+
+
 func in_attack_range(target: Entity, tolerance: float = 0.0) -> bool:
 	return edge_distance_to(target) <= attack_range + tolerance
 
@@ -317,9 +382,11 @@ func can_start_attack(now: float) -> bool:
 func begin_attack(target: Entity, now: float) -> void:
 	var period: float = 1.0 / get_attack_speed()
 	_attack_ready_at = now + period
-	_windup_end = now + clampf(period * attack_windup_ratio, 0.06, 0.45)
+	_windup_end = now + get_windup()
 	_windup_target_id = target.net_id
 	attack_seq += 1
+	if get_kind() == Kind.CHAMPION:
+		swings += 1
 	face_point(target.global_position)
 	if is_inside_tree() and multiplayer.is_server():
 		_play_attack_animation()
@@ -338,12 +405,15 @@ func process_attack_windup(now: float) -> void:
 		return
 	_windup_end = -1.0
 	var target: Entity = Game.current.get_entity(_windup_target_id) if Game.current else null
-	if target == null or not target.is_targetable_by(team) or not in_attack_range(target, 1.5):
+	if target == null or not target.is_targetable_by(team) or not in_attack_range(target, SWING_LEEWAY):
+		if get_kind() == Kind.CHAMPION and target != null and not target.dead:
+			whiffs += 1
 		return
 	if attack_projectile_style == &"":
 		deliver_attack(target)
 	else:
-		var origin: Vector3 = global_position + Vector3(0.0, bar_height * 0.45, 0.0)
+		var aim: Vector3 = target.flat_position() - flat_position()
+		var origin: Vector3 = global_position + aim.limit_length(body * 0.9) + Vector3(0.0, bar_height * 0.45, 0.0)
 		var projectile: Projectile = Game.current.spawn_projectile({
 			"style": String(attack_projectile_style),
 			"pos": origin,

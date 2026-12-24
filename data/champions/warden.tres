@@ -119,5 +119,5 @@ move_speed = 4.7
 passive = SubResource("Resource_idmlb")
 abilities = Array[ExtResource("1_x51ix")]([SubResource("Resource_f7ggu"), SubResource("Resource_hnetk"), SubResource("Resource_hxykn"), SubResource("Resource_mvwui")])
 bot_skill_priority = PackedInt32Array(0, 1, 2)
-bot_item_build = PackedStringArray("cloth_armor", "ruby_crystal", "boots", "sunfire_aegis", "thornmail", "warmog_armor")
+bot_item_build = PackedStringArray("cloth_armor", "ruby_crystal", "boots", "titan_plate", "spirit_cloak", "titan_plate")
 bot_preferred_range = 1.8

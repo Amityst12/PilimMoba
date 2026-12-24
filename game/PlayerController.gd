@@ -208,6 +208,7 @@ func _pick_entity() -> Entity:
 	var mouse: Vector2 = get_viewport().get_mouse_position()
 	var best: Entity = null
 	var best_score: float = INF
+	var own_team: int = _game.local_champion.team if _game.local_champion != null else GameConst.TEAM_NONE
 	for entity: Entity in _game.entities.values():
 		if entity.dead or (entity is Champion and (entity as Champion).is_local()):
 			continue
@@ -220,7 +221,15 @@ func _pick_entity() -> Entity:
 		var offset: Vector2 = mouse - screen
 		var normalized := Vector2(offset.x / maxf(half_width, 8.0), offset.y / maxf(half_height, 10.0))
 		var score: float = normalized.length()
-		if score <= 1.0 and score < best_score:
+		# In a crowd the click means the enemy, and among enemies the hero; an enemy is also hit by a near miss.
+		var enemy: bool = own_team != GameConst.TEAM_NONE and entity.is_targetable_by(own_team)
+		if score > (1.3 if enemy else 1.0):
+			continue
+		if not enemy:
+			score += 2.0
+		elif entity is Champion:
+			score *= 0.7
+		if score < best_score:
 			best_score = score
 			best = entity
 	return best
@@ -290,9 +299,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			mode = Mode.NORMAL
 			if champion.dead:
 				return
-			_right_held = true
+			# Holding the button leads the hero around, but not after a click on an enemy: that order stays.
+			_right_held = not _issue_smart_click(champion)
 			_move_repeat = MOVE_REPEAT_INTERVAL
-			_issue_smart_click(champion)
 		elif mouse_event.button_index == MOUSE_BUTTON_LEFT and mouse_event.pressed:
 			if mode == Mode.AIMING:
 				get_viewport().set_input_as_handled()
@@ -341,14 +350,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 
-func _issue_smart_click(champion: Champion) -> void:
+## Attacks the enemy under the mouse or walks there. Returns whether it was an attack.
+func _issue_smart_click(champion: Champion) -> bool:
+	hovered = _pick_entity()  # The mouse may have moved since the last frame.
 	if hovered and hovered.is_targetable_by(champion.team):
 		_game.cmd_attack.rpc_id(1, hovered.net_id)
 		Fx.click_marker(_game.local_fx, hovered.global_position, Color(1.0, 0.3, 0.25, 0.95))
-	else:
-		var point: Vector3 = _rig.mouse_ground_position()
-		_game.cmd_move.rpc_id(1, point)
-		Fx.click_marker(_game.local_fx, point, Color(0.4, 1.0, 0.5, 0.9))
+		return true
+	var point: Vector3 = _rig.mouse_ground_position()
+	_game.cmd_move.rpc_id(1, point)
+	Fx.click_marker(_game.local_fx, point, Color(0.4, 1.0, 0.5, 0.9))
+	return false
 
 
 ## Client-side pre-check so the HUD can give instant feedback. The server re-validates everything.
@@ -358,7 +370,7 @@ func local_cast_error(champion: Champion, slot: int) -> String:
 		return "invalid"
 	if champion.ability_ranks[slot] <= 0:
 		return "not_learned"
-	if champion.get_cooldown_remaining(slot) > 0.05:
+	if champion.get_cooldown_remaining(slot) > Champion.EARLY - 0.05:
 		return "cooldown"
 	if champion.mana < ability.get_mana_cost(champion.ability_ranks[slot]):
 		return "mana"

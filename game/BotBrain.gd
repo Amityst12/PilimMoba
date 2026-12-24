@@ -13,6 +13,8 @@ const HealthRelic = preload("res://entities/relic/HealthRelic.gd")
 var champion: Champion
 var _think_timer: float = randf() * THINK_INTERVAL
 var _retreating: bool = false
+var _rest: float = 0.0
+var _brave_until: float = 0.0
 var _next_cast_time: float = 0.0
 var _lane_offset: float = randf_range(-5.5, 5.5)
 var _reaction_delay: float = randf_range(0.15, 0.4)
@@ -44,10 +46,18 @@ func think(delta: float, now: float) -> void:
 	var tower_on_me: bool = enemy_tower != null and enemy_tower.target_id == champion.net_id
 
 	# --- Survival & ARAM Health Relic seeking ----------------------------------------
-	if hp < 0.28 or (tower_on_me and hp < 0.8):
+	# The base does not heal on the bridge: catch a breath behind the tower and come back. Whoever can already pay
+	# for the next item fights on, because falling is the way to the shop.
+	if hp < 0.28 and now > _brave_until and champion.gold < _next_item_cost():
 		_retreating = true
 	elif hp > 0.7:
 		_retreating = false
+	if _retreating and enemy_champions.is_empty():
+		_rest += THINK_INTERVAL
+		if _rest > 4.0:
+			_retreating = false
+			_rest = 0.0
+			_brave_until = now + 15.0
 	if _retreating or tower_on_me:
 		_retreat(enemy_champions, now)
 		return
@@ -279,9 +289,26 @@ func _predict(target: Entity, lead_time: float) -> Vector3:
 	return predicted
 
 
+## A relic that nobody guards, or else the place behind the front tower.
+func _shelter(enemies: Array[Champion]) -> Vector3:
+	var relic: HealthRelic = Game.current.get_nearest_active_relic(champion.global_position)
+	if relic != null and champion.planar_distance_to_point(relic.global_position) < 26.0:
+		var guarded: bool = false
+		for enemy: Champion in enemies:
+			guarded = guarded or enemy.planar_distance_to_point(relic.global_position) < 6.5
+		if not guarded:
+			return relic.global_position
+	var forward: float = -Arena.team_sign(champion.team)
+	var x: float = -Arena.NEXUS_X + 5.0
+	for structure: Entity in Game.current.structures:
+		if structure is Tower and structure.team == champion.team and not structure.dead:
+			x = maxf(x, structure.global_position.x * forward - 3.5)
+	return Vector3(x * forward, 0.0, _lane_offset)
+
+
 func _retreat(enemies: Array[Champion], now: float) -> void:
 	var game := Game.current
-	var home: Vector3 = Arena.fountain_position(champion.team)
+	var home: Vector3 = _shelter(enemies)
 	var threatened: bool = not enemies.is_empty() or _nearest_enemy_tower(Tower.TOWER_RANGE + 1.0) != null
 	if GameConst.RECALL_ENABLED and not threatened and not champion.is_recalling() and not game.is_in_fountain(champion) \
 			and champion.planar_distance_to_point(home) > 25.0:

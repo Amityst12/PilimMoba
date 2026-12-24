@@ -22,6 +22,8 @@ func _run_suite() -> void:
 		var cdata: ChampionData = ChampionDB.get_champion(cid)
 		assert(cdata != null, "Champion data must load for %s" % cid)
 		assert(cdata.abilities.size() == 4, "%s must have 4 abilities" % cid)
+		for item_id: String in cdata.bot_item_build:
+			assert(ItemDB.exists(item_id), "%s wants an item that does not exist: %s" % [cid, item_id])
 		print("  Champion verified: %s (%s, %s)" % [cdata.display_name, cdata.role, cdata.title])
 
 	# 2. Practice Mode Initialization
@@ -235,7 +237,91 @@ func _run_suite() -> void:
 	game.play_fx("slash", Vector3.ZERO, {"color": Color(0.2, 0.5, 1.0), "dir": Vector3.FORWARD})
 	print("  Melee champion weapon & limb attack animations verified: 100% operational!")
 
+	await _test_feel(game)
+
 	print("\n========================================================")
-	print(">>> ALL 7 ARAM TEST SUITES PASSED! 100% OPERATIONAL <<<")
+	print(">>> ALL 8 ARAM TEST SUITES PASSED! 100% OPERATIONAL <<<")
 	print("========================================================\n")
 	get_tree().quit(0)
+
+
+## How it feels: soft bodies, straight walking, early key presses, swings that connect, waves and war elephants.
+func _test_feel(game: Game) -> void:
+	print("\n--- SUITE 8: MOVEMENT, SPACING AND ATTACK RHYTHM ---")
+	game._spawn_queue.clear()
+	game._next_wave_time = INF
+	for minion: Minion in game.minions.duplicate():
+		minion.free()
+	for champion: Champion in game.champions:
+		champion.brain = null
+		champion.statuses.clear()
+		if champion.dead:
+			champion.respawn()
+		champion.blink_to(Vector3(Arena.team_sign(champion.team) * 44.0, 0.0, 8.0))
+		champion.order_stop()
+	var hero: Champion = game.local_champion
+	var rival: Champion = null
+	for champion: Champion in game.champions:
+		if champion.team != hero.team:
+			rival = champion
+	for champion: Champion in [hero, rival]:
+		champion.max_health = 1e6
+		champion.health = 1e6
+
+	# Two rows of minions in the way: the hero must not lose any time.
+	for i: int in range(12):
+		var minion: Minion = game.spawn_minion(i % 2, hero.team, -1.4 + 1.4 * float(i / 4))
+		minion.global_position = Vector3(-3.0 + 1.4 * float(i % 4), 0.0, -1.4 + 1.4 * float(i / 4))
+	hero.blink_to(Vector3(-7.0, 0.0, 0.0))
+	await get_tree().physics_frame
+	hero.order_move(Vector3(7.0, 0.0, 0.0))
+	var time: float = 0.0
+	while hero.global_position.x < 6.5 and time < 8.0:
+		await get_tree().physics_frame
+		time += get_physics_process_delta_time()
+	var expected: float = 13.5 / hero.get_move_speed()
+	print("  Hero through 12 minions: %.2f s, free way %.2f s" % [time, expected])
+	assert(time < expected * 1.12, "Minions must make way for a walking hero")
+	for minion: Minion in game.minions.duplicate():
+		minion.free()
+
+	# Two units on the same spot part by themselves.
+	hero.order_stop()
+	rival.order_stop()
+	rival.blink_to(hero.global_position + Vector3(0.05, 0.0, 0.0))
+	await get_tree().create_timer(0.9).timeout
+	var apart: float = hero.planar_distance_to_point(rival.global_position)
+	print("  Two heroes on one spot stand %.2f m apart after 0.9 s" % apart)
+	assert(apart > (hero.body + rival.body) * 0.8, "Bodies must not stand inside each other")
+
+	# A key pressed a moment before the ability is ready is carried out as soon as it is.
+	rival.blink_to(Vector3(30.0, 0.0, -6.0))
+	hero.ability_ranks[0] = maxi(hero.ability_ranks[0], 1)
+	hero.mana = hero.max_mana
+	hero.cooldown_ends[0] = game.game_time + 0.25
+	assert(hero.try_cast(0, hero.global_position + Vector3(4.0, 0.0, 0.0), rival.net_id) == "", "An early key press must be kept")
+	hero.cooldown_ends[1] = game.game_time + 2.0
+	assert(hero.try_cast(1, hero.global_position, -1) in ["cooldown", "not_learned"], "Two seconds early is too early")
+	await get_tree().create_timer(0.8).timeout
+	assert(hero.cooldown_ends[0] > game.game_time + 0.5 or hero.data.abilities[0].targeting == AbilityData.Targeting.UNIT, "The kept key press must cast")
+
+	# The war elephants come rarely at first, then with every wave, and break towers.
+	assert(not game.has_war_elephant(1) and game.has_war_elephant(3) and not game.has_war_elephant(4))
+	assert(game.has_war_elephant(GameConst.ELEPHANT_ALWAYS_WAVE) and game.has_war_elephant(GameConst.ELEPHANT_ALWAYS_WAVE + 1))
+	game._wave_number = 3
+	game._queue_wave()
+	assert(game._spawn_queue.size() == 2 * (1 + GameConst.WAVE_MELEE_COUNT + GameConst.WAVE_CASTER_COUNT), "An elephant wave has one more unit for each team")
+	game._spawn_queue.clear()
+	var elephant: Minion = game.spawn_minion(Minion.MinionType.SIEGE, hero.team, 0.0)
+	var tower: Entity = null
+	for structure: Entity in game.structures:
+		if structure is Tower and structure.team != hero.team and structure.is_vulnerable() and not structure.dead:
+			tower = structure
+	if tower != null:
+		elephant.global_position = tower.global_position + Vector3(Arena.team_sign(hero.team) * 3.0, 0.0, 0.0)
+		var before: float = tower.health
+		elephant.deliver_attack(tower)
+		var rammed: float = before - tower.health
+		assert(is_equal_approx(rammed, GameConst.mitigate(elephant.attack_damage * Minion.RAM_BONUS, tower.armor)), "The elephant must ram towers harder")
+		print("  War elephant rams the tower for %.0f" % rammed)
+	print("  Movement, spacing, early keys and war elephants verified")

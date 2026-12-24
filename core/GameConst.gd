@@ -101,7 +101,11 @@ const FIRST_WAVE_TIME: float = 12.0
 const WAVE_INTERVAL: float = 30.0
 const WAVE_MELEE_COUNT: int = 3
 const WAVE_CASTER_COUNT: int = 3
-const WAVE_SPAWN_SPACING: float = 0.9
+const WAVE_ROW_DELAY: float = 0.9
+## A war elephant leads every third wave, later every second and in the end every single one, so matches come to an end.
+const ELEPHANT_FIRST_WAVE: int = 3
+const ELEPHANT_OFTEN_WAVE: int = 15
+const ELEPHANT_ALWAYS_WAVE: int = 26
 const RESPAWN_BASE: float = 5.0
 const RESPAWN_PER_LEVEL: float = 1.6
 const RECALL_ENABLED: bool = false

@@ -525,6 +525,12 @@ func _parse_launch_options() -> void:
 			var shooter: Node = shots_script.new()
 			shooter.name = "VisualShots"
 			add_child.call_deferred(shooter)
+	if launch_options.has("bot-match"):
+		var match_script: GDScript = load("res://tests/BotMatch.gd") as GDScript
+		if match_script:
+			var referee: Node = match_script.new()
+			referee.name = "BotMatch"
+			add_child.call_deferred(referee)
 	if launch_options.has("autotest"):
 		var script: GDScript = load("res://tests/AutoTest.gd") as GDScript
 		if script:

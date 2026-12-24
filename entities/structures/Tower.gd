@@ -83,6 +83,8 @@ func _pick_target(now: float) -> Entity:
 	for minion: Entity in game.minions:
 		if minion.is_targetable_by(team) and in_attack_range(minion):
 			var d: float = edge_distance_to(minion)
+			if (minion as Minion).minion_type == Minion.MinionType.SIEGE:
+				d -= 4.0  # The war elephant draws the fire, so the others live to strike.
 			if d < best_distance:
 				best_distance = d
 				best = minion
@@ -99,7 +101,7 @@ func _pick_target(now: float) -> Entity:
 
 func deliver_attack(target: Entity) -> void:
 	if target is Minion:
-		var fraction: float = 0.45 if (target as Minion).minion_type == Minion.MinionType.MELEE else 0.7
+		var fraction: float = [0.45, 0.7, 0.14][(target as Minion).minion_type]
 		target.take_damage(target.max_health * fraction, GameConst.DamageType.TRUE, self, false)
 		_consecutive_shots = 0
 		_last_shot_target = target.net_id

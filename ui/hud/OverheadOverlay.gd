@@ -18,13 +18,22 @@ const MONSTER_SIZE: Vector2 = Vector2(60.0, 7.0)
 
 ## `weight` scales the size: 1 for normal text, more for abilities and kills.
 func spawn_combat_text(world_pos: Vector3, text: String, color: Color, weight: float = 1.0) -> void:
+	# Numbers that appear together stack up instead of being printed over each other.
+	var taken: Array[int] = []
+	for p: Dictionary in _popups:
+		if float(p["elapsed"]) < 0.45 and (p["world_pos"] as Vector3).distance_squared_to(world_pos) < 5.0:
+			taken.append(int(p["row"]))
+	var row: int = 0
+	while row in taken and row < 5:
+		row += 1
 	_popups.append({
 		"world_pos": world_pos,
 		"text": text,
 		"color": color,
 		"elapsed": 0.0,
 		"duration": 0.95,
-		"offset_x": randf_range(-20.0, 20.0),
+		"offset_x": randf_range(8.0, 20.0) * (1.0 if row % 2 == 0 else -1.0),
+		"row": row,
 		# "+12" and "-250" both count by their number.
 		"size": int(clampf(14.0 + sqrt(absf(text.to_float())) * 0.7, 15.0, 27.0) * clampf(weight, 0.8, 1.4)),
 	})
@@ -119,7 +128,7 @@ func _draw_popups(camera: Camera3D) -> void:
 			continue
 		var t: float = p["elapsed"] / p["duration"]
 		var side: float = p["offset_x"]
-		var at: Vector2 = camera.unproject_position(p["world_pos"]) + Vector2(side * (1.0 + t * 1.8), -58.0 * t + 46.0 * t * t - 6.0)
+		var at: Vector2 = camera.unproject_position(p["world_pos"]) + Vector2(side * (1.0 + t * 1.8), -58.0 * t + 46.0 * t * t - 6.0 - 21.0 * float(p["row"]))
 		var zoom: float = 1.0 + 0.9 * (1.0 - smoothstep(0.0, 0.16, t)) - 0.25 * smoothstep(0.6, 1.0, t)
 		var fade: float = 1.0 - smoothstep(0.62, 1.0, t)
 		var size_px: int = p["size"]
@@ -143,6 +152,8 @@ func _draw_entity_bar(entity: Entity, center: Vector2, local_team: int) -> void:
 		bar_size = STRUCTURE_SIZE
 	elif is_monster:
 		bar_size = MONSTER_SIZE
+	elif entity.get_kind() == Entity.Kind.MINION and (entity as Minion).minion_type == Minion.MinionType.SIEGE:
+		bar_size = MINION_SIZE * Vector2(1.7, 1.3)
 
 	var top_left := center - Vector2(bar_size.x * 0.5, bar_size.y * 0.5)
 

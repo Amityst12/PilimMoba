@@ -10,6 +10,8 @@ enum Order { IDLE, MOVE, ATTACK, ATTACK_MOVE }
 
 const ATTACK_MOVE_ACQUIRE_BONUS: float = 3.5
 const IDLE_ACQUIRE_INTERVAL: float = 0.25
+## An ability key that is pressed this many seconds too early is kept and carried out as soon as it can be.
+const EARLY: float = 0.35
 
 # --- Replicated (spawn) ------------------------------------------------------------
 var champion_id: String = "arcanist"
@@ -61,10 +63,14 @@ var last_kill_time: float = -100.0
 var last_combat_time: float = -100.0
 var last_damaged_time: float = -100.0
 var next_taunt_time: float = 0.0
+var damage_dealt: float = 0.0            # To champions, over the whole match.
+var damage_taken: float = 0.0
+var healing_done: float = 0.0
 
 var _auto_acquired: bool = false
 var _pending_cast: Dictionary = {}
 var _queued_cast: Dictionary = {}
+var _early_cast: Dictionary = {}
 var _dash: Dictionary = {}
 var _repath_timer: float = 0.0
 var _acquire_timer: float = 0.0
@@ -96,12 +102,14 @@ func _ready() -> void:
 	if data == null:
 		data = ChampionDB.get_champion(ChampionDB.default_id())
 	radius = data.radius
+	body = data.radius * 1.32
 	attack_projectile_style = data.attack_projectile_style
 	attack_projectile_speed = data.attack_projectile_speed
 	attack_windup_ratio = data.attack_windup
 	if data.attack_range > 2.5 and attack_projectile_style == &"":
 		attack_projectile_style = &"basic_ranged"
 	nav_agent.radius = radius
+	nav_agent.avoidance_enabled = false
 	if visual and data.model_scene:
 		var model: Node3D = data.model_scene.instantiate() as Node3D
 		model.name = "Model"
@@ -161,6 +169,12 @@ func is_dashing() -> bool:
 	return not _dash.is_empty()
 
 
+## Whether it is walking up to this unit on purpose. Then neither of them steps aside.
+func is_after(other: Entity) -> bool:
+	return (order_target_id == other.net_id and order in [Order.ATTACK, Order.ATTACK_MOVE]) \
+			or (not _queued_cast.is_empty() and int(_queued_cast["target_id"]) == other.net_id)
+
+
 func is_casting() -> bool:
 	return not _pending_cast.is_empty()
 
@@ -191,8 +205,8 @@ func order_move(point: Vector3) -> void:
 		return
 	_clear_actions()
 	order = Order.MOVE
-	order_point = Game.current.clamp_to_map(point) if Game.current else point
-	nav_agent.target_position = order_point
+	order_point = Game.current.clamp_to_navmesh(point) if Game.current else point
+	head_for(order_point)
 
 
 func order_attack(target: Entity) -> void:
@@ -212,17 +226,18 @@ func order_attack_move(point: Vector3) -> void:
 		return
 	_clear_actions()
 	order = Order.ATTACK_MOVE
-	order_point = Game.current.clamp_to_map(point) if Game.current else point
+	order_point = Game.current.clamp_to_navmesh(point) if Game.current else point
 	order_target_id = -1
-	nav_agent.target_position = order_point
+	head_for(order_point)
 
 
 func order_stop() -> void:
 	_clear_actions()
+	_early_cast = {}
 	order = Order.IDLE
 	order_target_id = -1
 	velocity = Vector3.ZERO
-	nav_agent.target_position = global_position
+	head_for(global_position)
 
 
 func _clear_actions() -> void:
@@ -261,6 +276,8 @@ func _server_tick(delta: float, now: float) -> void:
 		brain.think(delta, now)
 	if recall_end > 0.0 and now >= recall_end:
 		_complete_recall()
+	if not _early_cast.is_empty():
+		_try_early_cast(now)
 
 	if not _dash.is_empty():
 		_process_dash(delta)
@@ -312,7 +329,7 @@ func _server_tick(delta: float, now: float) -> void:
 					if target:
 						order_target_id = target.net_id
 					else:
-						nav_agent.target_position = order_point
+						head_for(order_point)
 			if target and target.is_targetable_by(team):
 				_attack_target_step(target, delta, now)
 			elif _move_along_path(delta):
@@ -320,7 +337,10 @@ func _server_tick(delta: float, now: float) -> void:
 
 
 func _attack_target_step(target: Entity, delta: float, now: float) -> void:
-	if in_attack_range(target):
+	# Up close, stay on the heels of someone who runs while the next swing gets ready, instead of stopping and starting.
+	var on_heels: bool = attack_projectile_style == &"" and target.mobile and not is_winding_up() and not can_start_attack(now) \
+			and target.net_velocity.length_squared() > 1.0 and edge_distance_to(target) > attack_range * 0.4
+	if in_attack_range(target) and not on_heels:
 		velocity = Vector3.ZERO
 		face_point(target.global_position)
 		if can_start_attack(now):
@@ -335,9 +355,9 @@ func _attack_target_step(target: Entity, delta: float, now: float) -> void:
 func _chase(target: Entity, delta: float) -> void:
 	_repath_timer -= delta
 	var goal: Vector3 = target.flat_position()
-	if _repath_timer <= 0.0 or nav_agent.target_position.distance_squared_to(goal) > 1.0:
+	if _repath_timer <= 0.0 or _goal.distance_squared_to(goal) > 0.25:
 		_repath_timer = 0.25
-		nav_agent.target_position = goal
+		head_for(goal)
 	_move_along_path(delta)
 
 
@@ -346,15 +366,15 @@ func _move_along_path(delta: float) -> bool:
 	if statuses.rooted:
 		velocity = Vector3.ZERO
 		return false
-	if nav_agent.is_navigation_finished():
+	var next: Vector3 = _next_step(delta)
+	if next == Vector3.INF:
 		velocity = Vector3.ZERO
 		return true
-	var next: Vector3 = nav_agent.get_next_path_position()
 	var offset := Vector3(next.x - global_position.x, 0.0, next.z - global_position.z)
 	var distance: float = offset.length()
 	if distance < 0.001:
 		velocity = Vector3.ZERO
-		return nav_agent.is_navigation_finished()
+		return false
 	var dir: Vector3 = offset / distance
 	var speed: float = get_move_speed()
 	velocity = dir * minf(speed, distance / maxf(delta, 0.0001))
@@ -383,8 +403,6 @@ func _find_attack_target(search_range: float) -> Entity:
 func try_cast(slot: int, target_pos: Vector3, target_id: int) -> String:
 	if dead:
 		return "dead"
-	if statuses.stunned:
-		return "stunned"
 	var ability: AbilityData = get_ability(slot)
 	if ability == null:
 		return "invalid"
@@ -392,10 +410,15 @@ func try_cast(slot: int, target_pos: Vector3, target_id: int) -> String:
 	if rank <= 0:
 		return "not_learned"
 	var now: float = Game.current.game_time
-	if cooldown_ends[slot] > now + 0.05:
+	var wait: float = cooldown_ends[slot] - now
+	if wait > EARLY:
 		return "cooldown"
-	if not _pending_cast.is_empty() or not _dash.is_empty():
-		return "busy"
+	if statuses.stunned:
+		_early_cast = {"slot": slot, "pos": target_pos, "target_id": target_id, "until": now + EARLY}
+		return "stunned"
+	if wait > 0.05 or not _pending_cast.is_empty() or not _dash.is_empty():
+		_early_cast = {"slot": slot, "pos": target_pos, "target_id": target_id, "until": maxf(now + EARLY, cast_end) + 0.1}
+		return ""
 	if mana < ability.get_mana_cost(rank):
 		return "mana"
 	if ability.blocked_by_root and statuses.rooted:
@@ -415,6 +438,15 @@ func try_cast(slot: int, target_pos: Vector3, target_id: int) -> String:
 		target_pos = target.flat_position()
 	_commit_cast(slot, ability, rank, target_pos, target)
 	return ""
+
+
+func _try_early_cast(now: float) -> void:
+	if now > float(_early_cast["until"]):
+		_early_cast = {}
+	elif not statuses.stunned and _pending_cast.is_empty() and _dash.is_empty() and cooldown_ends[int(_early_cast["slot"])] <= now + 0.05:
+		var kept: Dictionary = _early_cast
+		_early_cast = {}
+		try_cast(int(kept["slot"]), kept["pos"], int(kept["target_id"]))
 
 
 func _commit_cast(slot: int, ability: AbilityData, rank: int, target_pos: Vector3, target: Entity) -> void:
@@ -508,7 +540,7 @@ func start_dash(params: Dictionary) -> void:
 	order = Order.IDLE
 	if bool(_dash.get("untargetable", false)):
 		apply_status(GameConst.Status.UNTARGETABLE, 0.0, float(_dash.get("duration", 0.5)) + 0.05, self)
-	nav_agent.target_position = global_position
+	head_for(global_position)
 
 
 func _process_dash(delta: float) -> void:
@@ -565,7 +597,8 @@ func _finish_dash() -> void:
 	velocity = Vector3.ZERO
 	var callback: Callable = _dash.get("on_arrive", Callable())
 	_dash = {}
-	nav_agent.target_position = global_position
+	# A click in the middle of the dash counts: carry on to that point.
+	head_for(order_point if order in [Order.MOVE, Order.ATTACK_MOVE] else global_position)
 	if callback.is_valid():
 		callback.call()
 
@@ -578,7 +611,7 @@ func blink_to(point: Vector3) -> void:
 	net_position = global_position
 	velocity = Vector3.ZERO
 	order = Order.IDLE
-	nav_agent.target_position = global_position
+	head_for(global_position)
 
 
 # --- Recall (server) --------------------------------------------------------------------------
@@ -742,8 +775,7 @@ func _play_attack_animation() -> void:
 	if visual:
 		var model_node := visual.get_node_or_null("Model")
 		if model_node and model_node.has_method("trigger_attack"):
-			var windup_dur: float = 1.0 / maxf(0.5, get_attack_speed()) * attack_windup_ratio
-			model_node.trigger_attack(attack_range > 3.0, windup_dur)
+			model_node.trigger_attack(attack_range > 3.0, get_windup())
 
 
 ## The match is over: stand still, and dance if it was won.
@@ -822,7 +854,7 @@ func respawn() -> void:
 	net_position = spawn_point
 	velocity = Vector3.ZERO
 	collision_layer = GameConst.LAYER_UNITS
-	nav_agent.target_position = spawn_point
+	head_for(spawn_point)
 	order = Order.IDLE
 	dead = false
 	Game.current.play_fx("blink", spawn_point, {"color": GameConst.team_color(team)})

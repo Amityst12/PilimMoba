@@ -271,13 +271,13 @@ func spawn_beam(params: Dictionary) -> BeamEffect:
 	return effect_spawner.spawn(data) as BeamEffect
 
 
-func spawn_minion(minion_type: int, team: int) -> Minion:
-	var jitter := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-2.0, 2.0))
+func spawn_minion(minion_type: int, team: int, lane: float = randf_range(-3.0, 3.0)) -> Minion:
 	var minion := minion_spawner.spawn({
 		"id": _alloc_id(), "type": minion_type, "team": team, "wave": _wave_number,
-		"pos": Arena.minion_spawn_position(team) + jitter,
+		"pos": Arena.minion_spawn_position(team) + Vector3(randf_range(-0.3, 0.3), 0.0, lane),
 	}) as Minion
 	if minion:
+		minion.lane_offset = lane
 		minion.lane_waypoints = Arena.lane_waypoints(team)
 	return minion
 
@@ -368,7 +368,21 @@ func _setup_aram_environment() -> void:
 			critters_node.add_child(poro)
 
 
+func _settle_crowd() -> void:
+	var units: Array[Entity] = []
+	for champion: Champion in champions:
+		if champion.is_solid() and not champion.is_dashing():
+			units.append(champion)
+		else:
+			champion.push = Vector3.ZERO
+	for minion: Minion in minions:
+		if not minion.dead:
+			units.append(minion)
+	Crowd.settle(units)
+
+
 func _run_rules(delta: float) -> void:
+	_settle_crowd()
 	if game_time >= _next_wave_time:
 		_wave_number += 1
 		_next_wave_time += GameConst.WAVE_INTERVAL
@@ -399,21 +413,42 @@ func _run_rules(delta: float) -> void:
 		_rpc_clock.rpc(game_time)
 
 
+static func has_war_elephant(wave: int) -> bool:
+	if wave >= GameConst.ELEPHANT_ALWAYS_WAVE:
+		return true
+	if wave >= GameConst.ELEPHANT_OFTEN_WAVE:
+		return wave % 2 == 1
+	return wave >= GameConst.ELEPHANT_FIRST_WAVE and wave % 3 == 0
+
+
 func _queue_wave() -> void:
+	var led: bool = has_war_elephant(_wave_number)
+	if led and _wave_number == GameConst.ELEPHANT_FIRST_WAVE:
+		announce("The war elephants join the battle!", Color(1.0, 0.85, 0.55), true)
+	elif _wave_number == GameConst.ELEPHANT_ALWAYS_WAVE:
+		announce("Every wave is led by a war elephant now!", Color(1.0, 0.7, 0.4), true)
 	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
 		var t: float = game_time
+		if led:
+			_spawn_queue.append({"time": t, "type": Minion.MinionType.SIEGE, "team": team, "lane": 0.0})
+			t += 0.65
+		# The melee row walks in front and the casters behind it, side by side across the bridge.
 		for i: int in range(GameConst.WAVE_MELEE_COUNT):
-			_spawn_queue.append({"time": t, "type": Minion.MinionType.MELEE, "team": team})
-			t += GameConst.WAVE_SPAWN_SPACING
+			_spawn_queue.append({"time": t, "type": Minion.MinionType.MELEE, "team": team, "lane": _lane_of(i, GameConst.WAVE_MELEE_COUNT, 2.6)})
 		for i: int in range(GameConst.WAVE_CASTER_COUNT):
-			_spawn_queue.append({"time": t, "type": Minion.MinionType.CASTER, "team": team})
-			t += GameConst.WAVE_SPAWN_SPACING
+			_spawn_queue.append({"time": t + GameConst.WAVE_ROW_DELAY, "type": Minion.MinionType.CASTER, "team": team,
+					"lane": _lane_of(i, GameConst.WAVE_CASTER_COUNT, 3.3)})
+	_spawn_queue.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x["time"] < y["time"])
+
+
+static func _lane_of(index: int, count: int, step: float) -> float:
+	return (float(index) - float(count - 1) * 0.5) * step + randf_range(-0.35, 0.35)
 
 
 func _process_spawn_queue() -> void:
 	while not _spawn_queue.is_empty() and float(_spawn_queue[0]["time"]) <= game_time:
 		var entry: Dictionary = _spawn_queue.pop_front()
-		spawn_minion(int(entry["type"]), int(entry["team"]))
+		spawn_minion(int(entry["type"]), int(entry["team"]), float(entry["lane"]))
 
 
 func _process_fountains(step: float) -> void:
@@ -476,7 +511,10 @@ func on_damage_dealt(source: Entity, target: Entity, amount: float, damage_type:
 			_send_float_text(source_owner, pos, text, GameConst.damage_type_color(damage_type), 46 if is_ability else 38)
 		if target is Champion and (target as Champion).owner_peer_id != 0 and (target as Champion).owner_peer_id != source_owner:
 			_send_float_text((target as Champion).owner_peer_id, pos, "-" + text, Color(1.0, 0.32, 0.3), 40)
+	if target is Champion:
+		(target as Champion).damage_taken += amount
 	if source is Champion and target is Champion:
+		(source as Champion).damage_dealt += amount
 		for structure: Entity in structures:
 			if structure is Tower and structure.team == target.team:
 				(structure as Tower).notify_champion_attacked(source, target, game_time)
@@ -720,6 +758,18 @@ func clamp_to_map(point: Vector3) -> Vector3:
 	if not point.is_finite():
 		return Vector3.ZERO
 	return Arena.clamp_to_bounds(point)
+
+
+## Whether one can walk from here to there in a straight line, without a tower or an edge in between.
+func is_way_clear(from: Vector3, to: Vector3) -> bool:
+	var map: RID = get_world_3d().navigation_map
+	var steps: int = ceili(from.distance_to(to) / 0.7)
+	for i: int in range(1, steps + 1):
+		var point: Vector3 = from.lerp(to, float(i) / float(steps))
+		var ground: Vector3 = NavigationServer3D.map_get_closest_point(map, point)
+		if Vector2(ground.x - point.x, ground.z - point.z).length_squared() > 0.01:
+			return false
+	return true
 
 
 func clamp_to_navmesh(point: Vector3) -> Vector3:

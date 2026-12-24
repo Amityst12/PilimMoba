@@ -121,5 +121,5 @@ move_speed = 4.8
 passive = SubResource("Resource_rhi4y")
 abilities = Array[ExtResource("1_04mct")]([SubResource("Resource_spbet"), SubResource("Resource_oxdb3"), SubResource("Resource_j0kxl"), SubResource("Resource_okwla")])
 bot_skill_priority = PackedInt32Array(0, 1, 2)
-bot_item_build = PackedStringArray("amplifying_tome", "boots", "fiendish_codex", "ludens_echo", "rabadon_deathcrown", "void_staff")
+bot_item_build = PackedStringArray("amp_tome", "boots", "crystal_heart", "archmage_staff", "archmage_staff", "spirit_cloak")
 bot_preferred_range = 5.5

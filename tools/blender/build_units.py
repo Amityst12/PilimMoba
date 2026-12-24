@@ -88,6 +88,73 @@ tusk(b, smooth_path([(.02, 0, 0), (.15, 0, .07), (.17, 0, .22), (.09, 0, .34)], 
 b.add(lathe([(0, -.15), (.085, 0), (0, .19)], 6), T(.06, .30, .74), WHITE, "team_glow", angle=15)
 b.shade(ao=.5, dist=.3).object()
 
+# --- War elephant: leads the wave on four legs, soaks up the tower and rams it ---
+b = Builder("siege_body")
+b.add(ball(.60, .90, .56, 24, 15), T(0, 0, 1.14), grad(SKIN_D, SKIN, .65, 1.2), "cloth")
+b.add(ball(.50, .42, .52, 18, 11), T(0, .56, 1.18), SKIN, "cloth")
+b.add(ball(.53, .42, .50, 18, 11), T(0, -.54, 1.12), SKIN, "cloth")
+b.add(tube([(0, -.93, 1.30), (0, -1.06, 1.12), (0, -1.08, .82)], [.05, .035, .025], 7), None, SKIN_D, "cloth")
+b.add(ball(.05, .05, .11, 8, 6), T(0, -1.08, .76), hexc("#2b2d3a"), "cloth")
+def rug(u, v):
+    a, y = math.radians(-118 + 236 * u), -.72 + 1.22 * v
+    w = .80 + .20 * math.sqrt(max(0.0, 1 - (y / .95) ** 2))
+    out = 1 + .035 * math.cos(u * math.tau * 9) * abs(2 * u - 1) ** 2
+    return Vector((math.sin(a) * .665 * w * out, y, 1.14 + math.cos(a) * .63 * w))
+b.add(sheet(rug, 44, 12, .035), None, grad(CLOTH_D, WHITE, .8, 1.6), "team_char")
+for v in (0, 1):
+    b.add(tube([rug(i / 32, v) for i in range(33)], [.032] * 33, 6), None, GOLD, "armor")
+for u in (0, 1):
+    b.add(tube([rug(u, i / 10) for i in range(11)], [.032] * 11, 6), None, GOLD, "armor")
+    for k in range(5):
+        at = rug(u, .1 + k * .2)
+        b.add(lathe([(.045, 0), (.05, -.06), (0, -.15)], 7), T(at.x, at.y, at.z), GOLD, "armor")
+b.add(lathe([(.30, 0), (.30, .05), (.22, .09), (.09, .12), (0, .13)], 20), T(0, .93, 1.06) @ R('X', -84), STEEL, "armor")
+b.add(ball(.09, .06, .09, 10, 7), T(0, 1.05, 1.07), WHITE, "team_glow")
+b.add(box(.74, .80, .10, bevel=.03), T(0, -.08, 1.76), LEATHER, "cloth")
+for x, y, w, d in ((.35, -.08, .07, .80), (-.35, -.08, .07, .80), (0, .30, .74, .07), (0, -.46, .74, .07)):
+    b.add(box(w, d, .30, bevel=.02), T(x, y, 1.95), WOOD, "cloth")
+    b.add(box(w + .04, d + .04, .05, bevel=.015), T(x, y, 2.11), GOLD, "armor")
+for x in (-.35, .35):
+    for y in (-.46, .30):
+        b.add(box(.13, .13, .50, bevel=.03), T(x, y, 2.0), WOOD, "cloth")
+        b.add(lathe([(.085, 0), (.05, .07), (0, .18)], 8), T(x, y, 2.25), STEEL, "armor")
+for f in (1, -1):
+    b.add(lathe([(.17, 0), (.17, .025), (.12, .05), (0, .07)], 16), T(f * .385, -.08, 1.96) @ R('Y', f * 90), WHITE, "team_char")
+    b.add(ball(.045, .045, .045, 8, 6), T(f * .46, -.08, 1.96), GOLD, "armor")
+b.add(tube([(0, -.42, 1.8), (0, -.46, 3.0)], [.028, .024], 7), None, WOOD, "cloth")
+b.add(lathe([(0, -.08), (.05, 0), (0, .14)], 6), T(0, -.46, 3.05), GOLD, "armor", angle=15)
+b.add(plate([(.02, .28), (.62, .20), (.46, .02), (.60, -.18), (.02, -.26)], .02, .006), T(0, -.45, 2.70) @ R('Z', -90), grad(CLOTH_D, WHITE, 2.4, 3.0), "team_char")
+b.shade(ao=.6, dist=.45).object()
+
+b = Builder("siege_leg")  # origin at the hip
+b.add(lathe([(.17, .18), (.235, 0), (.205, -.30), (.215, -.60), (.245, -.74), (.245, -.80), (0, -.80)], 16), None, grad(SKIN_D, SKIN, -.8, .0), "cloth")
+b.add(lathe([(.21, -.30), (.24, -.33), (.24, -.44), (.215, -.47)], 16), None, GOLD, "armor")
+for k in (-1, 0, 1):
+    b.add(ball(.07, .045, .06, 9, 6), R('Z', k * 34) @ T(0, .215, -.735), IVORY, "cloth")
+b.shade(ao=.5, dist=.35).object()
+
+b = Builder("siege_head")  # origin at the neck
+b.add(ball(.42, .42, .46, 22, 14), T(0, .24, .08), SKIN, "cloth")
+b.add(ball(.31, .29, .25, 16, 10), T(0, .20, .40), SKIN, "cloth")
+b.add(ball(.19, .16, .16, 12, 8), T(.19, .50, -.12), SKIN, "cloth", mirror=True)
+trunk(b, [(0, .54, .04), (0, .78, -.14), (0, .84, -.50), (0, .92, -.78), (0, 1.14, -.76)], .175, .085, SKIN, None, 12, "cloth", n=18)
+horns = smooth_path([(.21, .50, -.18), (.32, .82, -.38), (.36, 1.18, -.30), (.29, 1.46, .02)], 12)
+tusk(b, horns, .088, None, 10, mat="cloth")
+for k in (2, 5):
+    b.add(tube([horns[k], horns[k] + (horns[k + 1] - horns[k]) * .75], [.092 - k * .004] * 2, 10), None, GOLD, "armor", mirror=True)
+b.add(ball(.07, .045, .075, 12, 8), T(.215, .575, .12) @ R('Z', -22), hexc("#15161f"), "cloth", mirror=True)
+b.add(ball(.024, .018, .026, 7, 5), T(.225, .618, .15), WHITE, "cloth", mirror=True)
+b.add(ball(.13, .05, .04, 10, 6), T(.21, .575, .215) @ R('Y', 20) @ R('Z', -22), SKIN_D, "cloth", mirror=True)
+for f in (1, -1):
+    b.add(ear(Matrix(), .66, 0, .08), S(f, 1, 1) @ T(.32, .06, .14) @ S(1, -1, 1) @ R('Z', 18),
+          lambda p, n: mix(PINK, SKIN_D, .25) if n.y > .25 else SKIN_D, "cloth")
+b.add(lathe([(.445, 0), (.43, .12), (.34, .28), (.16, .40), (0, .43)], 20, 1, .97), T(0, .20, .27) @ R('X', -12), grad(CLOTH_D, WHITE, .3, .6), "team_char")
+b.add(lathe([(.465, 0), (.475, .05), (.45, .075)], 20, 1, .97), T(0, .20, .25) @ R('X', -12), GOLD, "armor")
+b.add(plate([(-.17, .20), (.17, .20), (.14, -.10), (0, -.34), (-.14, -.10)], .06, .02), T(0, .655, .20) @ R('X', -10), STEEL, "armor")
+b.add(lathe([(0, -.13), (.075, 0), (0, .13)], 6), T(0, .70, .20), WHITE, "team_glow", angle=15)
+b.add(lathe([(.07, 0), (.045, .14), (0, .34)], 8), T(0, .22, .66) @ R('X', -14), GOLD, "armor")
+b.shade(ao=.55, dist=.4).object()
+
 # --- Baby mammoth: the bridge's fluffy companion ---
 FUR, FUR_D, FUR_L = hexc("#a8744c"), hexc("#6b4430"), hexc("#d9b48a")
 rng = random.Random(5)

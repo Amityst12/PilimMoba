@@ -160,7 +160,7 @@ func _build_erez() -> void:
 
 	champ.abilities = [q, w, e, r]
 	champ.bot_skill_priority = PackedInt32Array([0, 1, 2])
-	champ.bot_item_build = PackedStringArray(["long_sword", "boots", "ruby_crystal", "phage", "trinity_force"])
+	champ.bot_item_build = PackedStringArray(["long_sword", "boots", "ruby_crystal", "titan_plate", "blade_of_ruin"])
 	champ.bot_preferred_range = 1.9
 	ResourceSaver.save(champ, "res://data/champions/erez.tres")
 
@@ -273,7 +273,7 @@ func _build_stephen() -> void:
 
 	champ.abilities = [q, w, e, r]
 	champ.bot_skill_priority = PackedInt32Array([0, 1, 2])
-	champ.bot_item_build = PackedStringArray(["amplifying_tome", "boots", "fiendish_codex", "ludens_echo"])
+	champ.bot_item_build = PackedStringArray(["amp_tome", "boots", "crystal_heart", "archmage_staff"])
 	champ.bot_preferred_range = 5.2
 	ResourceSaver.save(champ, "res://data/champions/stephen.tres")
 
@@ -503,7 +503,7 @@ func _build_nissim() -> void:
 
 	champ.abilities = [q, w, e, r]
 	champ.bot_skill_priority = PackedInt32Array([0, 1, 2])
-	champ.bot_item_build = PackedStringArray(["amplifying_tome", "boots", "fiendish_codex", "rabadon_deathcrown"])
+	champ.bot_item_build = PackedStringArray(["amp_tome", "boots", "crystal_heart", "archmage_staff"])
 	champ.bot_preferred_range = 5.2
 	ResourceSaver.save(champ, "res://data/champions/nissim.tres")
 
@@ -621,7 +621,7 @@ func _build_rogo() -> void:
 
 	champ.abilities = [q, w, e, r]
 	champ.bot_skill_priority = PackedInt32Array([0, 1, 2])
-	champ.bot_item_build = PackedStringArray(["cloth_armor", "ruby_crystal", "boots", "sunfire_aegis", "thornmail", "warmog_armor"])
+	champ.bot_item_build = PackedStringArray(["cloth_armor", "ruby_crystal", "boots", "titan_plate", "spirit_cloak", "titan_plate"])
 	champ.bot_preferred_range = 1.8
 	ResourceSaver.save(champ, "res://data/champions/rogo.tres")
 
@@ -736,7 +736,7 @@ func _build_yakir() -> void:
 
 	champ.abilities = [q, w, e, r]
 	champ.bot_skill_priority = PackedInt32Array([0, 1, 2])
-	champ.bot_item_build = PackedStringArray(["amplifying_tome", "boots", "fiendish_codex", "ludens_echo"])
+	champ.bot_item_build = PackedStringArray(["amp_tome", "boots", "crystal_heart", "archmage_staff"])
 	champ.bot_preferred_range = 4.8
 	ResourceSaver.save(champ, "res://data/champions/yakir.tres")
 
@@ -850,7 +850,7 @@ func _build_lior() -> void:
 
 	champ.abilities = [q, w, e, r]
 	champ.bot_skill_priority = PackedInt32Array([0, 1, 2])
-	champ.bot_item_build = PackedStringArray(["cloth_armor", "ruby_crystal", "boots", "sunfire_aegis", "thornmail", "warmog_armor"])
+	champ.bot_item_build = PackedStringArray(["cloth_armor", "ruby_crystal", "boots", "titan_plate", "spirit_cloak", "titan_plate"])
 	champ.bot_preferred_range = 1.8
 	ResourceSaver.save(champ, "res://data/champions/lior.tres")
 
@@ -964,7 +964,7 @@ func _build_edgy() -> void:
 
 	champ.abilities = [q, w, e, r]
 	champ.bot_skill_priority = PackedInt32Array([0, 1, 2])
-	champ.bot_item_build = PackedStringArray(["cloth_armor", "ruby_crystal", "boots", "sunfire_aegis", "thornmail", "warmog_armor"])
+	champ.bot_item_build = PackedStringArray(["cloth_armor", "ruby_crystal", "boots", "titan_plate", "spirit_cloak", "titan_plate"])
 	champ.bot_preferred_range = 1.8
 	ResourceSaver.save(champ, "res://data/champions/edgy.tres")
 
@@ -1070,7 +1070,7 @@ func _build_arcanist() -> void:
 
 	champ.abilities = [q, w, e, r]
 	champ.bot_skill_priority = PackedInt32Array([0, 1, 2])
-	champ.bot_item_build = PackedStringArray(["amplifying_tome", "boots", "fiendish_codex", "ludens_echo", "rabadon_deathcrown", "void_staff"])
+	champ.bot_item_build = PackedStringArray(["amp_tome", "boots", "crystal_heart", "archmage_staff", "archmage_staff", "spirit_cloak"])
 	champ.bot_preferred_range = 5.5
 	ResourceSaver.save(champ, "res://data/champions/arcanist.tres")
 
@@ -1172,7 +1172,7 @@ func _build_warden() -> void:
 
 	champ.abilities = [q, w, e, r]
 	champ.bot_skill_priority = PackedInt32Array([0, 1, 2])
-	champ.bot_item_build = PackedStringArray(["cloth_armor", "ruby_crystal", "boots", "sunfire_aegis", "thornmail", "warmog_armor"])
+	champ.bot_item_build = PackedStringArray(["cloth_armor", "ruby_crystal", "boots", "titan_plate", "spirit_cloak", "titan_plate"])
 	champ.bot_preferred_range = 1.8
 	ResourceSaver.save(champ, "res://data/champions/warden.tres")
 

@@ -72,7 +72,7 @@ func _run() -> void:
 	if NetworkManager.launch_options.has("hero"):
 		NetworkManager.request_champion(String(NetworkManager.launch_options["hero"]))
 	await _wait(float(NetworkManager.launch_options.get("lobby-time", 0.3)))
-	if "kits" in shot_list:
+	if "kits" in shot_list or "reach" in shot_list or "siege" in shot_list:
 		await _fill_lobby()
 	if "film" in shot_list:
 		await _film_lobby()
@@ -232,6 +232,12 @@ func _run() -> void:
 				await _voices(game, hud, rig)
 			"film":
 				await _film(game, hud, rig)
+			"clash":
+				await _clash(game, rig)
+			"reach":
+				await _reach(game, rig)
+			"siege":
+				await _siege(game, rig)
 			"story":
 				hud.visible = true
 				await _story(game, rig)
@@ -948,3 +954,101 @@ func _film(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 				structure.die(hero)
 	await _wait(12.0)
 	_mark("end")
+
+
+## Two real waves meet on the empty bridge: how they march, spread and strike.
+func _clash(game: Game, rig: CameraRig) -> void:
+	for champion: Champion in game.champions:
+		champion.brain = null
+		champion.global_position = Vector3(Arena.team_sign(champion.team) * 30.0, 0.0, 9.0)
+		champion.order_stop()
+	for minion: Minion in game.minions.duplicate():
+		minion.queue_free()
+	await _look(rig, Vector3(0.0, 0.0, 0.0), 21.0)
+	game._queue_wave()
+	Engine.time_scale = 6.0
+	var left: float = 60.0
+	while left > 0.0:
+		await _wait(0.1)
+		left -= 0.1
+		var front: Array = [INF, INF]
+		for minion: Minion in game.minions:
+			front[0 if minion.team == GameConst.TEAM_BLUE else 1] = minf(front[0 if minion.team == GameConst.TEAM_BLUE else 1], absf(minion.global_position.x))
+		if front[0] < 9.0 and front[1] < 9.0:
+			break
+	Engine.time_scale = 1.0
+	for i: int in range(8):
+		await _save("clash_%d" % i)
+		await _wait(1.1)
+
+
+## Every hero strikes the same target from as far as it can: is the distance believable, does the blow land in time?
+func _reach(game: Game, rig: CameraRig) -> void:
+	var dummy: Champion = null
+	for champion: Champion in game.champions:
+		champion.brain = null
+		champion.blink_to(Vector3(Arena.team_sign(champion.team) * 40.0, 0.0, 8.0))
+		if champion.team == GameConst.TEAM_RED and dummy == null:
+			dummy = champion
+	dummy.max_health = 1e6
+	dummy.health = 1e6
+	await _look(rig, Vector3(-1.5, 0.0, 0.0), 15.0)
+	var seen: Dictionary = {}
+	for hero: Champion in game.champions:
+		if hero == dummy or seen.has(hero.champion_id):
+			continue
+		seen[hero.champion_id] = true
+		hero.team = GameConst.TEAM_BLUE
+		hero.blink_to(Vector3(-11.0, 0.0, 0.0))
+		dummy.blink_to(Vector3(1.0, 0.0, 0.0))
+		dummy.order_move(Vector3(1.05, 0.0, 0.0))
+		hero.order_attack(dummy)
+		var left: float = 5.0
+		while not hero.is_winding_up() and left > 0.0:
+			await get_tree().process_frame
+			left -= get_process_delta_time()
+		await _wait(hero.get_windup() + 0.02)
+		await _save("reach_%s" % hero.champion_id)
+		_results.append("REACH %s windup %.2f period %.2f bodies %.2f m apart" % [hero.champion_id, hero.get_windup(), 1.0 / hero.get_attack_speed(),
+				hero.planar_distance_to_point(dummy.global_position) - hero.body - dummy.body])
+		hero.order_stop()
+		hero.blink_to(Vector3(-40.0, 0.0, 8.0))
+		await _wait(0.4)
+
+
+## The war elephants: how they look up close, how they meet, and one at the enemy tower.
+func _siege(game: Game, rig: CameraRig) -> void:
+	for champion: Champion in game.champions:
+		champion.brain = null
+		champion.blink_to(Vector3(Arena.team_sign(champion.team) * 46.0, 0.0, 8.0))
+	game._spawn_queue.clear()
+	game._next_wave_time = 1e9
+	game._wave_number = 6
+	var waves: Array[Minion] = []
+	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
+		var side: float = Arena.team_sign(team)
+		for entry: Array in [[2, 0.0, 6.0], [0, -2.6, 8.4], [0, 0.0, 8.4], [0, 2.6, 8.4], [1, -3.3, 11.6], [1, 0.0, 11.6], [1, 3.3, 11.6]]:
+			var minion: Minion = game.spawn_minion(int(entry[0]), team, float(entry[1]))
+			minion.global_position = Vector3(side * float(entry[2]), 0.0, float(entry[1]))
+			minion._waypoint_index = minion.lane_waypoints.size() - 1
+			waves.append(minion)
+	await _look(rig, Vector3(0.0, 0.0, 0.5), 11.0)
+	await _wait(0.25)
+	await _save("siege_0")
+	for i: int in range(1, 4):
+		await _wait(1.3)
+		await _save("siege_%d" % i)
+	var tower: Entity = null
+	for structure: Entity in game.structures:
+		if structure is Tower and structure.team == GameConst.TEAM_RED and (tower == null or absf(structure.global_position.x) < absf(tower.global_position.x)):
+			tower = structure
+	for minion: Minion in waves:
+		if minion.team == GameConst.TEAM_RED:
+			minion.take_damage(1e6, GameConst.DamageType.TRUE, null, false)
+		else:
+			minion.global_position += Vector3(tower.global_position.x - 8.0 - minion.global_position.x * 0.4, 0.0, 0.0)
+	await _look(rig, tower.global_position + Vector3(-2.5, 0.0, 0.5), 13.0)
+	for i: int in range(4, 6):
+		await _wait(2.6)
+		await _save("siege_%d" % i)
+	_results.append("SIEGE tower health %.0f of %.0f" % [tower.health, tower.max_health])

@@ -68,7 +68,8 @@ static func _orb(parent: Node3D, radius: float, color: Color, with_light: bool, 
 		parent.add_child(light)
 
 
-## Two crossed ribbons of light behind the projectile (it flies towards -Z).
+## Two crossed ribbons of light behind the projectile (it flies towards -Z). Their length is kept as "tail", so that a
+## shot can start without one and grow it on the way.
 static func _comet(parent: Node3D, width: float, length: float, color: Color) -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(width, length)
@@ -79,6 +80,7 @@ static func _comet(parent: Node3D, width: float, length: float, color: Color) ->
 		ribbon.mesh = plane
 		ribbon.material_override = material
 		ribbon.rotation.z = angle
+		ribbon.set_meta(&"tail", length)
 		ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(ribbon)
 

@@ -25,6 +25,8 @@ var hit_ids: Dictionary = {}
 var hits_structures: bool = false
 
 var _traveled: float = 0.0
+var _flown: float = 0.0
+var _tails: Array[Node] = []
 var _finished: bool = false
 var _last_target_point: Vector3
 var _body: Node3D
@@ -48,12 +50,26 @@ func _ready() -> void:
 	_body = Node3D.new()
 	add_child(_body)
 	FxStyles.build_projectile_visual(_body, style, tint, team)
+	for part: Node in _body.find_children("*", "MeshInstance3D", true, false):
+		if part.has_meta(&"tail"):
+			(part as Node3D).scale.z = 0.02
+			_tails.append(part)
 	if direction.length_squared() > 0.001:
 		look_at(global_position + direction, Vector3.UP)
 
 
 ## The simulation steps with physics; between two steps the visible part keeps flying.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not _tails.is_empty():
+		# The tail never reaches back further than the shot has come, or it would stick out behind the shooter.
+		_flown += speed * delta
+		var grown: bool = true
+		for tail: Node in _tails:
+			var part: float = clampf(_flown / float(tail.get_meta(&"tail")), 0.02, 1.0)
+			(tail as Node3D).scale.z = part
+			grown = grown and part >= 1.0
+		if grown:
+			_tails.clear()
 	_body.position.z = -speed * Engine.get_physics_interpolation_fraction() / float(Engine.physics_ticks_per_second)
 
 
