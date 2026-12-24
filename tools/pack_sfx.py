@@ -91,6 +91,29 @@ def bells(notes, dur=.9, gap=.05, wood=False):
     return tail(norm(x), .1)
 
 
+def stretch(x, marks, win=.045):
+    """Longer or shorter at the same pitch. marks: (second in the old sound, second in the new one). Overlapping pieces, each
+    moved to where it continues the last one best."""
+    n, s = int(SR * win), int(SR * .012); hop = n // 2; w = .5 - .5 * np.cos(2 * np.pi * np.arange(n) / n)
+    ins, outs = np.array(marks).T; m = int(outs[-1] * SR); out, at = np.zeros(m + n), s; x = np.concatenate([np.zeros(s), x, np.zeros(3 * n + s)])
+    for i in range(0, m, hop):
+        goal, want = x[at + hop:at + hop + n], s + int(np.interp(i / SR, outs, ins) * SR)
+        at = want - s + int(np.correlate(x[want - s:want + s + n], goal, "valid").argmax()) if i else want
+        out[i:i + n] += w * x[at:at + n]
+    return tail(out[:m], .03)
+
+
+def shout(name, slow=1.7, low=.4):
+    """A battle cry of two syllables: the vowels are drawn out, the lips stay quick, and a deeper voice shouts along."""
+    parts = []
+    for pitch, g in ((.97, 1.0), (.72, low)):
+        x = rec(name, pitch); q = pitch / .97; n = int(.02 * SR); e = np.convolve(x ** 2, np.ones(n) / n, "same"); a, b = int(len(x) * .22), int(len(x) * .7)
+        lips, end = (a + int(e[a:b].argmin())) / SR, len(x) / SR; ins = [0, lips - .03 / q, lips + .07 / q, end - .09 / q, end]
+        parts.append(g * stretch(x, list(zip(ins, np.concatenate([[0], np.cumsum(np.diff(ins) * q * [1 + (slow - 1) * .6, 1, slow, 1])])))))
+    n = min(map(len, parts)); x = norm(sum(y[:n] for y in parts)); x = norm(x + .5 * norm(band(x, 1500, 6000)))
+    return norm(np.tanh(1.5 * x))
+
+
 def loud(x):
     y = band(x, 110, 9000); n = int(SR * .06); y = np.pad(y, (0, max(0, n - len(y))))
     return 10 * np.log10(np.convolve(y ** 2, np.ones(n) / n, "valid").max() + 1e-12)
@@ -173,6 +196,18 @@ M |= {
     "minion_death_4": lambda: mix("minion_death", [(rec("elephant_trumpeting", 2.8, .26, .05), .8, 0), (rec("minion_death", 1.05, own=True), .7, .03)], .4, .1, .3),
     "collapse": lambda: mix("explosion", [(rec("explosion", own=True), .9, 0), (rec("rock_breaking_01", .8), .8, .03), (rec("rock_falling_01", .9), .6, .45), (rec("rock_falling_03", .85), .55, .8), (rec("rock_falling_05", .9), .5, 1.25), (rec("rock_falling_09", 1.0), .4, 1.7), (thump(60, 24, 1.1), 1.0, 0)], 3.0, .3, 1.2),
     "buy": lambda: mix("gold", [(rec("handleCoins", 1.1, .3), 1.0, 0), (rec("handleCoins2", 1.15, .4), .9, .14), (bells([2349, 3136], .4, .09), .16, .02)], .6, db=1),
+}
+for i, p in enumerate((.92, 1.0, 1.09)):
+    k = i + 1
+    M[f"duckduck_swing_{k}"] = lambda p=p, k=k: mix("shoot", [(rec(f"cloth{k}", 1.15 * p, .28), .9, 0), (rec("swing2", .75 * p, .3), .5, .02), (air(.26, 250, 2400), .5, 0)], .32)
+    M[f"duckduck_hit_{k}"] = lambda p=p, k=k: mix("slash", [(rec(f"hit_0{3 + k}", .82 * p, .35), .8, 0), (thump(125 * p, 38, .3), 1.0, 0), (rec("knifeSlice2", .8 * p, .3), .35, 0)], .44, db=1)
+M |= {
+    "duckduck_q": lambda: mix("spell", [(air(.3, 250, 2200, .7), .7, 0), (rec("dropLeather", .55), 1.0, .22), (thump(105, 36, .4), .9, .24), (band(rec("stones_03", .5, .95), 60, 1500), .8, .28), (rec("cloth2", .6), .4, .3), (fizz(.9, 3200, False), .3, .28)], 1.35, .15),
+    "duckduck_w": lambda: mix("cast", [(rec("rock_breaking_03", 2.6, .07), .8, 0), (rec("rock_breaking_02", 2.9, .06), .8, .11), (rec("cloth1", .9, .3), .4, .08), (air(.24, 300, 2600), .4, .14), (rec("cloth3", 1.0, .3), .4, .40), (air(.24, 350, 3000), .4, .44), (rec("duck_quack_1", .86), 1.0, .19)], .9, .12),
+    "duckduck_e": lambda: mix("spell", [(rec(f"cloth{1 + j % 3}", .95 + .05 * j, .2), .9, .085 * j) for j in range(5)] + [(thump(74, 28, .7), .9, .3), (rec("cloth2", .7, .6), .8, .34), (rec("duck_laugh", .78), .8, .36)] + [(rec(f"knifeSlice{'2' if j % 2 else ''}", 1.3 + .09 * j, .2), .12, .33 + .035 * j) for j in range(6)], 2.1, .3, 1.0),
+    "duckduck_r": lambda: mix("spell", [(air(.44, 700, 5200, .93), .45, 0), (thump(64, 23, 1.2), 1.0, .47), (band(rec("explosion", .85, own=True), 20, 260), .5, .47), (air(1.1, 250, 5200, .03), .22, .47)], 2.3, .2, 1.2, -4),
+    "duckduck_shout": lambda: mix("spell", [(x, g, at) for y in [shout("report")] for x, g, at in ((y, 1.0, .45), (band(y, 200, 3000), .25, .85), (band(y, 250, 1800), .12, 1.25))], 2.9, .16, 1.4, 6),
+    "duckduck_ram": lambda: mix("impact", [(rec("creature_monster_03", .6, .9), .9, 0), (thump(100, 40, .16), .7, 0), (thump(95, 38, .16), .7, .07), (thump(92, 30, .5), 1.0, .13), (rec("rock_breaking_02", .85), .5, .13), (rec("stones_03", .9), .3, .2)], 1.15, .12, .5, 1),
 }
 if __name__ == "__main__":
     for name in [a for a in sys.argv[1:]] or list(M):

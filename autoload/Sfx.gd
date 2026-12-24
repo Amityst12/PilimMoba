@@ -92,16 +92,16 @@ func _pick_player() -> AudioStreamPlayer:
 
 
 ## Plays a world sound, quieter the further it is from the camera.
-func play_at(sound: String, world_position: Vector3, volume_db: float = 0.0) -> void:
+func play_at(sound: String, world_position: Vector3, volume_db: float = 0.0, reach: float = HEARING_RANGE) -> void:
 	if not _enabled:
 		return
 	var game := Game.current
 	if game and game.camera_rig:
 		var focus: Vector3 = game.camera_rig.focus
 		var distance: float = Vector2(focus.x - world_position.x, focus.z - world_position.z).length()
-		if distance > HEARING_RANGE:
+		if distance > reach:
 			return
-		volume_db += linear_to_db(clampf(1.0 - distance / HEARING_RANGE, 0.05, 1.0))
+		volume_db += linear_to_db(clampf(1.0 - distance / reach, 0.05, 1.0))
 	play(sound, volume_db, 0.05, _side_of(world_position))
 
 

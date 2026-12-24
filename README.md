@@ -71,7 +71,7 @@ Voice messages from a phone work too: `python tools/convert_voices.py amit kill 
 
 ## 🔊 Sounds
 
-Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can, Nissim blows a whistle, and the war elephants trumpet with the voice of a real elephant. The recordings are public domain (CC0); the list is in [assets/audio/CREDITS.md](assets/audio/CREDITS.md). `tools/pack_sfx.py` mixes them again.
+Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can, Nissim blows a whistle, DuckDuck screams REPORT! down the whole lane (record your own ultimate line for him and it replaces the built-in one), and the war elephants trumpet with the voice of a real elephant. The recordings are public domain (CC0); the list is in [assets/audio/CREDITS.md](assets/audio/CREDITS.md). `tools/pack_sfx.py` mixes them again.
 
 ## 🛡️ The Champions
 

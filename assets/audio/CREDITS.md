@@ -12,4 +12,8 @@ All of them are **CC0 (public domain)**: free to use, change and share, no credi
 | 100 CC0 SFX | rubberduck | https://opengameart.org/content/100-cc0-sfx |
 | 50 RPG sound effects | Kenney | https://opengameart.org/content/50-rpg-sound-effects |
 | RPG Sound Pack | artisticdude | https://opengameart.org/content/rpg-sound-pack |
+| Ducks (sound 0276) | Denis Chardonnet / BigSoundBank | https://bigsoundbank.com/ducks-s0276.html |
 | Elephant voice - trumpeting | தகவலுழவன் | https://commons.wikimedia.org/wiki/File:Elephant_voice_-_trumpeting.ogg |
+
+DuckDuck's battle cry (`tools/sfx_src/report.ogg`) is nobody's real voice: it was spoken by the built-in voice of the
+speech model [Chatterbox](https://github.com/resemble-ai/chatterbox) (MIT licence) and turned into a monster by `pack_sfx.py`.

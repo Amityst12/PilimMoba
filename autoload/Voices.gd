@@ -65,22 +65,24 @@ func _process(delta: float) -> void:
 # --- Speaking -----------------------------------------------------------------------------------------------------
 
 ## One voice at a time: what matters more interrupts, anything else is dropped. `team` picks the hero whose distance counts.
-func say(hero: String, moment: String, team: int = -1) -> void:
+## Returns whether the line is heard.
+func say(hero: String, moment: String, team: int = -1) -> bool:
 	var key: String = "%s/%s" % [hero, moment]
 	var line: AudioStream = clip(key) if _enabled else null
 	var now: float = Time.get_ticks_msec() / 1000.0
 	if line == null or now < float(_quiet_until.get(key, 0.0)):
-		return
+		return false
 	var weight: int = MOMENTS[moment][2]
 	if _player.playing and (weight < _weight or (weight == _weight and moment != "pick")):
 		if moment == "death":  # Has the last word, right after the winner.
 			_last_word = [hero, moment, team, now + 3.0]
-		return
+		return false
 	var far: float = _distance(hero, team)
 	if moment == "ult" and far > 26.0:
-		return
+		return false
 	_quiet_until[key] = now + line.get_length() + float(MOMENTS[moment][3])
 	_start(hero, moment, -clampf(far * 0.25 - 3.0, 0.0, 8.0))
+	return true
 
 
 ## For the recording booth: always plays, right now.
