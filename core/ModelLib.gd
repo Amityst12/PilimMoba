@@ -8,6 +8,7 @@ const NOISE: Texture2D = preload("res://assets/textures/noise_pack.png")
 const PROP_SHADER: Shader = preload("res://assets/shaders/frost_prop.gdshader")
 const CRYSTAL_SHADER: Shader = preload("res://assets/shaders/crystal.gdshader")
 const FLAME_SHADER: Shader = preload("res://assets/shaders/flame.gdshader")
+const CHAMPION_SHADER: Shader = preload("res://assets/shaders/champion.gdshader")
 const REED_SHADER: Shader = preload("res://assets/shaders/reed.gdshader")
 
 ## name -> [snow, metal, roughness, detail strength, rim]
@@ -19,6 +20,15 @@ const PROP_PARAMS: Dictionary = {
 	"ice": [0.2, 0.0, 0.12, 0.2, 1.2],
 	"team_cloth": [0.12, 0.0, 0.8, 0.3, 0.2],
 	"team_metal": [0.2, 0.7, 0.35, 0.2, 0.4],
+}
+
+## Character surfaces: name -> [metal, roughness, rim, glow]
+const CHAR_PARAMS: Dictionary = {
+	"cloth": [0.0, 0.8, 0.55, 0.0],
+	"armor": [0.55, 0.36, 0.7, 0.0],
+	"mirror": [0.9, 0.08, 1.4, 0.12],
+	"char_glow": [0.0, 0.4, 0.0, 2.6],
+	"team_char": [0.0, 0.7, 0.6, 0.0],
 }
 
 static var _kits: Dictionary = {}
@@ -54,6 +64,34 @@ static func instance(kit: String, node_name: String, team: int = 0) -> MeshInsta
 			if key.begins_with("team_"):
 				node.set_surface_override_material(i, material(key, team))
 	return node
+
+
+## Swaps the named materials of an imported character scene for the shared character shader.
+static func apply_character_materials(root: Node, team: int = 0) -> void:
+	for node: Node in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := node as MeshInstance3D
+		for i: int in range(mesh_node.mesh.get_surface_count()):
+			var source: Material = mesh_node.mesh.surface_get_material(i)
+			var key: String = source.resource_name if source else "cloth"
+			mesh_node.set_surface_override_material(i, character_material(key, team))
+
+
+static func character_material(key: String, team: int = 0) -> Material:
+	if key == "glow":
+		key = "char_glow"
+	var id: String = "char_%s_%d" % [key, team if key.begins_with("team_") else 0]
+	if not _materials.has(id):
+		var p: Array = CHAR_PARAMS.get(key, CHAR_PARAMS["cloth"])
+		var m := ShaderMaterial.new()
+		m.shader = CHAMPION_SHADER
+		m.set_shader_parameter("metal", p[0])
+		m.set_shader_parameter("rough", p[1])
+		m.set_shader_parameter("rim", p[2])
+		m.set_shader_parameter("glow", p[3])
+		if key.begins_with("team_") and team != 0:
+			m.set_shader_parameter("tint", GameConst.team_color(team))
+		_materials[id] = m
+	return _materials[id]
 
 
 static func material(key: String, team: int = 0) -> Material:

@@ -390,15 +390,24 @@ func _update_presentation(delta: float) -> void:
 		var s: float = sin(_lunge * PI)
 		visual.position = Vector3(0.0, 0.0, -0.25 * s).rotated(Vector3.UP, visual.rotation.y)
 	if dead and _death_anim < 1.0:
-		_death_anim = minf(1.0, _death_anim + delta * 1.6)
-		visual.position.y = -_death_anim * 1.2
-		visual.scale = Vector3.ONE * maxf(0.05, 1.0 - _death_anim * 0.6)
+		if _has_death_animation():
+			# The model plays its own fall; the body then sinks into the snow.
+			_death_anim = minf(1.0, _death_anim + delta * 0.5)
+			visual.position.y = -maxf(0.0, _death_anim - 0.75) * 3.2
+		else:
+			_death_anim = minf(1.0, _death_anim + delta * 1.6)
+			visual.position.y = -_death_anim * 1.2
+			visual.scale = Vector3.ONE * maxf(0.05, 1.0 - _death_anim * 0.6)
 		if _death_anim >= 1.0:
 			visual.visible = false
 
 
 func _play_attack_animation() -> void:
 	_lunge = 1.0
+
+
+func _has_death_animation() -> bool:
+	return false
 
 
 func _on_dead_changed() -> void:

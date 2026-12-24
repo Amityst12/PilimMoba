@@ -49,8 +49,12 @@ func _run() -> void:
 		match shot:
 			"lineup":
 				var models: Array[Node3D] = _spawn_lineup(game)
-				await _look(rig, Vector3(0.0, 0.0, -0.3), 13.0)
+				await _look(rig, Vector3(0.0, 0.6, -4.5), 10.5)
 				await _save("lineup")
+				rig.camera.global_position = Vector3(0.0, 2.6, 3.6)
+				rig.camera.look_at(Vector3(0.0, 1.05, -4.5))
+				await _wait(0.1)
+				await _save("lineup_front")
 				for m: Node3D in models:
 					if m.has_method("trigger_attack"):
 						m.trigger_attack(false, 0.35)
@@ -126,7 +130,7 @@ func _spawn_lineup(game: Game) -> Array[Node3D]:
 		var data: ChampionData = ChampionDB.get_champion(ChampionDB.IDS[i])
 		var model: Node3D = data.model_scene.instantiate() as Node3D
 		game.add_child(model)
-		model.position = Vector3((float(i) - 3.0) * 2.1, 0.0, 0.0)
+		model.position = Vector3((float(i) - 3.0) * 2.1, 0.0, -4.5)
 		model.rotation.y = PI
 		models.append(model)
 	return models

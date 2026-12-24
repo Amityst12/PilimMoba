@@ -709,6 +709,10 @@ func deliver_attack(target: Entity) -> void:
 			Game.current.play_fx("slash", contact_pos, {"color": data.color, "dir": attack_dir})
 
 
+func _has_death_animation() -> bool:
+	return visual != null and visual.get_node_or_null("Model") is RiggedChampionModel
+
+
 func _play_attack_animation() -> void:
 	super._play_attack_animation()
 	if visual:

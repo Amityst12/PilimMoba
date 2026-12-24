@@ -214,40 +214,22 @@ func _run_suite() -> void:
 	assert(not rogo_data.is_ranged() and rogo_data.attack_projectile_style == &"", "Rogo must be melee with no projectile")
 	assert(not edgy_data.is_ranged() and edgy_data.attack_projectile_style == &"", "Edgy must be melee with no projectile")
 
-	var erez_model_scene := load("res://entities/champion/models/ErezModel.tscn") as PackedScene
-	var erez_model: ChampionModel = erez_model_scene.instantiate() as ChampionModel
-	game.add_child(erez_model)
-	erez_model.trigger_attack(false, 0.25)
-	erez_model._process(0.12)
-	var sword := erez_model.get_node("Broadsword") as Node3D
-	var base_sword: Transform3D = erez_model._base_transforms[sword]
-	assert(sword.transform.origin != base_sword.origin or sword.transform.basis != base_sword.basis,
-			"Erez broadsword must animate dynamically during melee strike")
-	erez_model.queue_free()
-
-	var rogo_model_scene := load("res://entities/champion/models/RogoModel.tscn") as PackedScene
-	var rogo_model: ChampionModel = rogo_model_scene.instantiate() as ChampionModel
-	game.add_child(rogo_model)
-	rogo_model.trigger_attack(false, 0.25)
-	rogo_model._process(0.12)
-	var fist_r := rogo_model.get_node("FistR") as Node3D
-	var fist_l := rogo_model.get_node("FistL") as Node3D
-	var base_fr: Transform3D = rogo_model._base_transforms[fist_r]
-	var base_fl: Transform3D = rogo_model._base_transforms[fist_l]
-	assert(fist_r.transform.origin != base_fr.origin or fist_l.transform.origin != base_fl.origin,
-			"Rogo fists must animate dynamically during melee punch combo")
-	rogo_model.queue_free()
-
-	var edgy_model_scene := load("res://entities/champion/models/EdgyModel.tscn") as PackedScene
-	var edgy_model: ChampionModel = edgy_model_scene.instantiate() as ChampionModel
-	game.add_child(edgy_model)
-	edgy_model.trigger_attack(false, 0.25)
-	edgy_model._process(0.12)
-	var shield := edgy_model.get_node("MirrorShieldBorder") as Node3D
-	var base_shield: Transform3D = edgy_model._base_transforms[shield]
-	assert(shield.transform.origin != base_shield.origin or shield.transform.basis != base_shield.basis,
-			"Edgy mirror shield must animate dynamically during shield bash")
-	edgy_model.queue_free()
+	# Every champion model must carry the full animation set and really move while attacking.
+	for cid: StringName in ChampionDB.IDS:
+		var champion_model: RiggedChampionModel = ChampionDB.get_champion(cid).model_scene.instantiate() as RiggedChampionModel
+		assert(champion_model != null, "%s must use a rigged model" % cid)
+		game.add_child(champion_model)
+		for clip: String in ["idle", "run", "attack", "attack2", "cast", "death"]:
+			assert(champion_model.anim.has_animation(clip), "%s is missing the %s animation" % [cid, clip])
+		var skeleton := champion_model.find_child("Skeleton3D", true, false) as Skeleton3D
+		var bone: int = skeleton.find_bone("chest")
+		var before: Quaternion = skeleton.get_bone_pose_rotation(bone)
+		champion_model.trigger_attack(false, 0.25)
+		champion_model.anim.advance(0.25)
+		assert(champion_model.anim.current_animation.begins_with("attack"), "%s must play its attack" % cid)
+		assert(before.angle_to(skeleton.get_bone_pose_rotation(bone)) > 0.05, "%s attack must move the body" % cid)
+		champion_model.queue_free()
+	print("  Rigged champion animations verified for all %d champions" % ChampionDB.IDS.size())
 
 	# Test melee slash visual effect dispatch
 	game.play_fx("slash", Vector3.ZERO, {"color": Color(0.2, 0.5, 1.0), "dir": Vector3.FORWARD})
