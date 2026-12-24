@@ -120,9 +120,15 @@ const HEALTH_RELIC_RADIUS: float = 3.5
 
 # --- Structures --------------------------------------------------------------
 const BACKDOOR_REDUCTION: float = 0.66
-## From here on towers and nexus take more and more damage, so that no match goes on forever.
+## Towers and Nexus are tougher at the beginning, so nobody loses in the first minutes. From SIEGE_TIME on they take more
+## and more damage, and from CRACK_TIME on every wave cracks the foremost tower, so that no match goes on forever.
+const FORTIFIED_UNTIL: float = 150.0
+const FORTIFIED_GONE: float = 480.0
+const FORTIFIED_DAMAGE: float = 0.45
 const SIEGE_TIME: float = 600.0
 const SIEGE_PER_MINUTE: float = 0.15
+const CRACK_TIME: float = 840.0
+const CRACK_PER_WAVE: float = 0.2
 const BACKDOOR_MINION_RADIUS: float = 12.0
 
 # --- Skill ranks -------------------------------------------------------------
@@ -162,6 +168,8 @@ static func xp_to_next_level(level: int) -> float:
 
 
 static func siege_factor(time: float) -> float:
+	if time < FORTIFIED_GONE:
+		return lerpf(FORTIFIED_DAMAGE, 1.0, clampf(inverse_lerp(FORTIFIED_UNTIL, FORTIFIED_GONE, time), 0.0, 1.0))
 	return 1.0 + SIEGE_PER_MINUTE * maxf(0.0, time - SIEGE_TIME) / 60.0
 
 

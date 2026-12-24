@@ -18,6 +18,7 @@ var _aggro_champion_id: int = -1
 var _aggro_until: float = 0.0
 var _last_shot_target: int = -1
 var _consecutive_shots: int = 0
+var _cracking: bool = false
 
 
 func _ready() -> void:
@@ -115,7 +116,16 @@ func deliver_attack(target: Entity) -> void:
 	target.take_damage(damage, GameConst.DamageType.PHYSICAL, self, false)
 
 
+## Late in the match the cold eats at the tower.
+func crack() -> void:
+	_cracking = true
+	take_damage(max_health * GameConst.CRACK_PER_WAVE, GameConst.DamageType.TRUE, null, false)
+	_cracking = false
+
+
 func _modify_incoming_damage(amount: float, _source: Entity, _damage_type: int) -> float:
+	if _cracking:
+		return amount
 	# Backdoor protection: structures take much less damage without enemy minions nearby.
 	var game := Game.current
 	if game:

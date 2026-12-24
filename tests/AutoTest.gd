@@ -322,6 +322,10 @@ func _test_feel(game: Game) -> void:
 		var before: float = tower.health
 		elephant.deliver_attack(tower)
 		var rammed: float = before - tower.health
-		assert(is_equal_approx(rammed, GameConst.mitigate(elephant.attack_damage * Minion.RAM_BONUS, tower.armor)), "The elephant must ram towers harder")
+		assert(is_equal_approx(rammed, GameConst.mitigate(elephant.attack_damage * Minion.RAM_BONUS, tower.armor) * GameConst.siege_factor(game.game_time)), "The elephant must ram towers harder")
 		print("  War elephant rams the tower for %.0f" % rammed)
+		before = tower.health
+		(tower as Tower).crack()
+		assert(is_equal_approx(before - tower.health, tower.max_health * GameConst.CRACK_PER_WAVE), "The cold must crack a tower by a fixed part")
+	assert(GameConst.siege_factor(60.0) < 0.5 and is_equal_approx(GameConst.siege_factor(540.0), 1.0) and GameConst.siege_factor(1200.0) > 2.0)
 	print("  Movement, spacing, early keys and war elephants verified")

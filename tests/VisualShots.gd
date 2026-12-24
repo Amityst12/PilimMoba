@@ -72,7 +72,7 @@ func _run() -> void:
 	if NetworkManager.launch_options.has("hero"):
 		NetworkManager.request_champion(String(NetworkManager.launch_options["hero"]))
 	await _wait(float(NetworkManager.launch_options.get("lobby-time", 0.3)))
-	if "kits" in shot_list or "reach" in shot_list or "siege" in shot_list:
+	if "kits" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list:
 		await _fill_lobby()
 	if "film" in shot_list:
 		await _film_lobby()
@@ -238,6 +238,8 @@ func _run() -> void:
 				await _reach(game, rig)
 			"siege":
 				await _siege(game, rig)
+			"charge":
+				await _charge(game, rig)
 			"story":
 				hud.visible = true
 				await _story(game, rig)
@@ -1052,3 +1054,27 @@ func _siege(game: Game, rig: CameraRig) -> void:
 		await _wait(2.6)
 		await _save("siege_%d" % i)
 	_results.append("SIEGE tower health %.0f of %.0f" % [tower.health, tower.max_health])
+
+
+## Two waves with war elephants meet and all heroes join in. Recorded with --write-movie.
+func _charge(game: Game, rig: CameraRig) -> void:
+	game._spawn_queue.clear()
+	game._next_wave_time = 1e9
+	game._wave_number = 6
+	var row: Dictionary = {GameConst.TEAM_BLUE: 0, GameConst.TEAM_RED: 0}
+	for champion: Champion in game.champions:
+		var side: float = Arena.team_sign(champion.team)
+		champion.blink_to(Vector3(side * (17.0 + 1.5 * float(row[champion.team] % 2)), 0.0, -4.5 + 2.2 * float(row[champion.team])))
+		row[champion.team] += 1
+		if champion.brain == null:
+			champion.order_attack_move(Vector3(-side * 3.0, 0.0, 0.0))
+	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
+		var side: float = Arena.team_sign(team)
+		for entry: Array in [[2, 0.0, 9.0], [0, -2.6, 11.4], [0, 0.0, 11.4], [0, 2.6, 11.4], [1, -3.3, 14.6], [1, 0.0, 14.6], [1, 3.3, 14.6]]:
+			var minion: Minion = game.spawn_minion(int(entry[0]), team, float(entry[1]))
+			minion.global_position = Vector3(side * float(entry[2]), 0.0, float(entry[1]))
+			minion._waypoint_index = minion.lane_waypoints.size() - 1
+	await _look(rig, Vector3(0.0, 0.0, 0.5), 15.5)
+	print("CHARGE from %.2f" % (float(Engine.get_process_frames()) / 60.0))
+	await _wait(13.0)
+	print("CHARGE to %.2f" % (float(Engine.get_process_frames()) / 60.0))

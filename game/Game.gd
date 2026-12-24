@@ -387,6 +387,8 @@ func _run_rules(delta: float) -> void:
 		_wave_number += 1
 		_next_wave_time += GameConst.WAVE_INTERVAL
 		_queue_wave()
+		if game_time >= GameConst.CRACK_TIME:
+			_crack_towers()
 		if _wave_number == 1:
 			announce("Minions have spawned!", Color(0.85, 0.9, 1.0), false)
 	_process_spawn_queue()
@@ -411,6 +413,15 @@ func _run_rules(delta: float) -> void:
 	if _clock_timer <= 0.0:
 		_clock_timer = 0.5
 		_rpc_clock.rpc(game_time)
+
+
+func _crack_towers() -> void:
+	if game_time < GameConst.CRACK_TIME + GameConst.WAVE_INTERVAL:
+		announce("The cold is cracking the towers!", Color(0.65, 0.9, 1.0), true)
+	for structure: Entity in structures.duplicate():
+		if structure is Tower and not structure.dead and structure.is_vulnerable():
+			play_fx("impact", structure.global_position + Vector3(0.0, 1.5, 0.0), {"color": Color(0.6, 0.9, 1.0), "radius": 3.5})
+			(structure as Tower).crack()
 
 
 static func has_war_elephant(wave: int) -> bool:
