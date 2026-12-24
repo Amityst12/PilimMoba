@@ -15,9 +15,9 @@ func _ready() -> void:
 func _run_suite() -> void:
 	await get_tree().create_timer(0.3).timeout
 
-	# 1. Check Champion Registry (7 Champions: Erez, Stephen, Amit, Nissim, Rogo, Yakir, Edgy)
+	# 1. Check Champion Registry (8 Champions: Erez, Stephen, Amit, Nissim, Rogo, Yakir, Edgy, DuckDuck)
 	print("[1/7] Verifying Champion Database...")
-	assert(ChampionDB.IDS.size() == 7, "Database must have 7 champions")
+	assert(ChampionDB.IDS.size() == 8, "Database must have 8 champions")
 	for cid: StringName in ChampionDB.IDS:
 		var cdata: ChampionData = ChampionDB.get_champion(cid)
 		assert(cdata != null, "Champion data must load for %s" % cid)
@@ -238,6 +238,7 @@ func _run_suite() -> void:
 	print("  Melee champion weapon & limb attack animations verified: 100% operational!")
 
 	await _test_feel(game)
+	await _test_duckduck(game)
 
 	print("\n========================================================")
 	print(">>> ALL 8 ARAM TEST SUITES PASSED! 100% OPERATIONAL <<<")
@@ -246,6 +247,44 @@ func _run_suite() -> void:
 
 
 ## How it feels: soft bodies, straight walking, early key presses, swings that connect, waves and war elephants.
+## REPORT! stuns everybody in front of him and nobody else; walking charges the buffalo.
+func _test_duckduck(game: Game) -> void:
+	var hero: Champion = game.local_champion
+	var data: ChampionData = ChampionDB.get_champion(&"duckduck")
+	for minion: Minion in game.minions.duplicate():
+		minion.free()
+	hero.order_stop()
+	hero.blink_to(Vector3.ZERO)
+	await get_tree().physics_frame
+	var places: Dictionary = {"near": Vector3(1.2, 0.0, 0.0), "far": Vector3(7.8, 0.0, 0.0), "edge": Vector3(5.0, 0.0, 3.2),
+			"behind": Vector3(-2.5, 0.0, 0.0), "beside": Vector3(2.0, 0.0, 3.8), "too far": Vector3(10.5, 0.0, 0.0)}
+	var stood: Dictionary = {}
+	for place: String in places:
+		var minion: Minion = game.spawn_minion(Minion.MinionType.MELEE, GameConst.enemy_team(hero.team))
+		minion.global_position = hero.global_position + places[place]
+		minion.max_health = 1e5
+		minion.health = 1e5
+		minion.set_physics_process(false)
+		stood[place] = minion
+	data.abilities[3].execute(hero, 1, hero.global_position + Vector3(6.0, 0.0, 0.0), null)
+	await get_tree().create_timer(0.7).timeout
+	var stunned: Array = places.keys().filter(func(place: String) -> bool: return (stood[place] as Minion).statuses.has_kind(GameConst.Status.STUN))
+	assert(stunned == ["near", "far", "edge"], "REPORT! must stun exactly the enemies in the cone, it stunned %s" % [stunned])
+	var way := data.passive as WalkChargePassive
+	hero.passive_stacks = 0
+	hero.passive_timer = 0.0
+	hero.velocity = Vector3(5.0, 0.0, 0.0)
+	for i: int in range(330):
+		way.on_tick(hero, 1.0 / 60.0)
+	hero.velocity = Vector3.ZERO
+	assert(hero.passive_stacks == way.max_stacks, "27 metres must charge the buffalo")
+	assert(way.on_basic_attack(hero, stood["near"]) > 1000.0 and hero.passive_stacks == 0, "The full charge must ram once")
+	assert(way.on_basic_attack(hero, stood["near"]) == 0.0)
+	for minion: Minion in stood.values():
+		minion.free()
+	print("  DuckDuck: cone, stun and Way of the Buffalo verified")
+
+
 func _test_feel(game: Game) -> void:
 	print("\n--- SUITE 8: MOVEMENT, SPACING AND ATTACK RHYTHM ---")
 	game._spawn_queue.clear()

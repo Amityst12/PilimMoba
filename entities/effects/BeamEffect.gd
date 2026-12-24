@@ -8,6 +8,7 @@ var direction: Vector3 = Vector3.FORWARD
 var length: float = 18.0
 var width: float = 3.0
 var charge: float = 0.6
+var cone: float = 0.0  ## Opening angle in degrees; 0 is a straight beam.
 var team: int = GameConst.TEAM_NONE
 var tint: Color = Color(1.0, 0.3, 0.5)
 
@@ -34,6 +35,7 @@ func setup(data: Dictionary) -> void:
 	length = float(data.get("length", 18.0))
 	width = float(data.get("width", 3.0))
 	charge = float(data.get("charge", 0.6))
+	cone = float(data.get("cone", 0.0))
 	team = int(data.get("team", 0))
 	tint = data.get("color", Color(1.0, 0.3, 0.5))
 
@@ -44,7 +46,10 @@ func _ready() -> void:
 		return
 	var enemy_view: bool = Game.current != null and Game.current.local_team() != team
 	var telegraph_color: Color = GameConst.COLOR_RED.lerp(tint, 0.3) if enemy_view else tint
-	_telegraph = Fx.ground_rect(self, width, length, Color(telegraph_color, 0.9))
+	if cone > 0.0:
+		_telegraph = Fx.ground_fan(self, length, cone, Color(telegraph_color, 0.9))
+	else:
+		_telegraph = Fx.ground_rect(self, width, length, Color(telegraph_color, 0.9))
 	_telegraph_material = _telegraph.material_override as ShaderMaterial
 	_telegraph_material.set_shader_parameter("fill_alpha", 0.1)
 	_telegraph_material.set_shader_parameter("progress_alpha", 0.35)
@@ -103,7 +108,7 @@ func _process(_delta: float) -> void:
 	else:
 		var fade: float = clampf(1.0 - (_elapsed - charge) / LINGER, 0.0, 1.0)
 		_telegraph.visible = false
-		_beam.visible = fade > 0.0
+		_beam.visible = fade > 0.0 and cone <= 0.0
 		_beam.scale = Vector3(fade * 0.7 + 0.3, fade * 0.7 + 0.3, 1.0)
 		_beam.rotation.z = _elapsed * 9.0
 		_beam_material.set_shader_parameter("strength", fade * 1.05)

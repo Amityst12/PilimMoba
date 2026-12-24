@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "icons")
-CHAMPIONS = ["erez", "stephen", "amit", "nissim", "rogo", "yakir", "edgy"]
+CHAMPIONS = ["erez", "stephen", "amit", "nissim", "rogo", "yakir", "edgy", "duckduck"]
 ITEMS = ["long_sword", "amp_tome", "ruby_crystal", "sapphire_crystal", "dagger",
          "cloth_armor", "null_mantle", "boots", "blade_of_ruin", "storm_bow",
          "archmage_staff", "titan_plate", "spirit_cloak", "crystal_heart", "gold"]
@@ -22,7 +22,7 @@ SIZE = 192
 FACES = {
     "erez": (0.507, 0.225, 0.225, 0.50), "stephen": (0.51, 0.25, 0.235, 0.50), "amit": (0.484, 0.215, 0.235, 0.47),
     "nissim": (0.516, 0.225, 0.225, 0.515), "rogo": (0.511, 0.235, 0.25, 0.49), "yakir": (0.531, 0.215, 0.215, 0.53),
-    "edgy": (0.49, 0.205, 0.215, 0.49),
+    "edgy": (0.49, 0.205, 0.215, 0.49), "duckduck": (0.50, 0.23, 0.25, 0.50),
 }
 
 

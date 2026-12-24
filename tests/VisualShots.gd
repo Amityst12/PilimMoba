@@ -895,7 +895,7 @@ func _film_lobby() -> void:
 	for i: int in range(7):
 		NetworkManager.request_add_bot(GameConst.TEAM_BLUE if i < 2 else GameConst.TEAM_RED)
 		await _wait(0.12)
-	var cast: Array[String] = ["erez", "edgy", "stephen", "nissim", "rogo", "yakir", "edgy"]
+	var cast: Array[String] = ["erez", "duckduck", "stephen", "nissim", "rogo", "yakir", "edgy"]
 	for id: int in NetworkManager.players.keys():
 		if id != 1 and not cast.is_empty():
 			NetworkManager.request_bot_champion(id, cast.pop_front())

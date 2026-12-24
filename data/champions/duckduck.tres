@@ -1,0 +1,169 @@
+[gd_resource type="Resource" script_class="ChampionData" format=3]
+
+[ext_resource type="Script" path="res://core/abilities/AbilityData.gd" id="1_8l17p"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/rogo_q.png" id="2_em057"]
+[ext_resource type="Script" path="res://core/abilities/AreaAbility.gd" id="3_mese0"]
+[ext_resource type="Script" path="res://core/combat/StatusEffectData.gd" id="4_s46b3"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/rogo_w.png" id="5_rxljl"]
+[ext_resource type="Script" path="res://core/abilities/SelfBuffAbility.gd" id="6_2gqb2"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/rogo_e.png" id="7_xrx78"]
+[ext_resource type="Script" path="res://core/abilities/ConeAbility.gd" id="8_s482l"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/rogo_r.png" id="9_di24c"]
+[ext_resource type="PackedScene" path="res://entities/champion/models/RogoModel.tscn" id="10_qupx6"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/rogo_p.png" id="11_887ar"]
+[ext_resource type="Script" path="res://core/abilities/WalkChargePassive.gd" id="12_hxx0e"]
+[ext_resource type="Texture2D" path="res://assets/icons/champions/rogo.png" id="13_38bg5"]
+[ext_resource type="Script" path="res://core/champions/ChampionData.gd" id="14_ek6bl"]
+[ext_resource type="Script" path="res://core/abilities/ProjectileAbility.gd" id="15_proj"]
+
+[sub_resource type="Resource" id="slow_q"]
+script = ExtResource("4_s46b3")
+kind = 0
+value = 0.35
+value_per_rank = PackedFloat32Array()
+duration = 1.6
+
+[sub_resource type="Resource" id="ability_q"]
+script = ExtResource("15_proj")
+projectile_speed = 13.0
+projectile_width = 1.9
+pierce = true
+pierce_falloff = 0.1
+id = &"jachnun_roll"
+display_name = "Jachnun Roll"
+description = "Rolls a giant, steaming jachnun down the lane. It runs over everybody in its way and slows them."
+icon = ExtResource("2_em057")
+color = Color(0.95, 0.62, 0.22, 1)
+cast_range = 10.5
+cast_time = 0.15
+cooldown = PackedFloat32Array(8, 7.5, 7, 6.5, 6)
+mana_cost = PackedFloat32Array(45, 50, 55, 60, 65)
+indicator_size = 1.9
+base_damage = PackedFloat32Array(60, 95, 130, 165, 200)
+ad_ratio = 0.5
+damage_type = 0
+target_effects = Array[ExtResource("4_s46b3")]([SubResource("slow_q")])
+
+[sub_resource type="Resource" id="haste_w"]
+script = ExtResource("4_s46b3")
+kind = 1
+value = 0.28
+value_per_rank = PackedFloat32Array(0.28, 0.34, 0.4, 0.46, 0.52)
+duration = 3.0
+
+[sub_resource type="Resource" id="speed_w"]
+script = ExtResource("4_s46b3")
+kind = 5
+value = 0.25
+value_per_rank = PackedFloat32Array()
+duration = 3.0
+
+[sub_resource type="Resource" id="ability_w"]
+script = ExtResource("6_2gqb2")
+shield_amount = PackedFloat32Array()
+heal_amount = PackedFloat32Array()
+id = &"shoulder_warm_up"
+display_name = "Shoulder Warm-Up"
+description = "Rolls his shoulders until everything cracks. Warm and loose, he walks and hits faster."
+icon = ExtResource("5_rxljl")
+color = Color(0.72, 0.5, 1, 1)
+targeting = 0
+cooldown = PackedFloat32Array(13, 12, 11, 10, 9)
+mana_cost = PackedFloat32Array(35, 35, 35, 35, 35)
+base_damage = PackedFloat32Array()
+self_effects = Array[ExtResource("4_s46b3")]([SubResource("haste_w"), SubResource("speed_w")])
+
+[sub_resource type="Resource" id="shield_e"]
+script = ExtResource("4_s46b3")
+kind = 4
+value = 90
+value_per_rank = PackedFloat32Array(90, 130, 170, 210, 250)
+duration = 3.0
+
+[sub_resource type="Resource" id="ability_e"]
+script = ExtResource("3_mese0")
+center = 1
+radius = 3.0
+delay = 0.3
+id = &"midnight_feathers"
+display_name = "Midnight Feathers"
+description = "Wraps himself in his black wings, which shield him, and bursts out in a storm of razor feathers."
+icon = ExtResource("7_xrx78")
+color = Color(0.5, 0.22, 0.95, 1)
+targeting = 0
+cast_range = 3.0
+indicator_size = 3.0
+cooldown = PackedFloat32Array(12, 11, 10, 9, 8)
+mana_cost = PackedFloat32Array(55, 60, 65, 70, 75)
+base_damage = PackedFloat32Array(50, 80, 110, 140, 170)
+ad_ratio = 0.35
+damage_type = 1
+self_effects = Array[ExtResource("4_s46b3")]([SubResource("shield_e")])
+
+[sub_resource type="Resource" id="stun_r"]
+script = ExtResource("4_s46b3")
+kind = 2
+value = 1.0
+value_per_rank = PackedFloat32Array()
+duration = 1.5
+
+[sub_resource type="Resource" id="ability_r"]
+script = ExtResource("8_s482l")
+cone_degrees = 70.0
+beam_length = 8.5
+charge_time = 0.45
+id = &"report"
+display_name = "REPORT!"
+description = "Takes a deep breath and screams REPORT! right in their faces. Everybody in front of him is hurt and stunned."
+icon = ExtResource("9_di24c")
+color = Color(0.78, 0.2, 1, 1)
+cast_range = 8.5
+max_rank = 3
+is_ultimate = true
+cooldown = PackedFloat32Array(100, 85, 70)
+mana_cost = PackedFloat32Array(100, 100, 100)
+base_damage = PackedFloat32Array(160, 260, 360)
+ad_ratio = 0.6
+target_effects = Array[ExtResource("4_s46b3")]([SubResource("stun_r")])
+
+[sub_resource type="Resource" id="passive"]
+script = ExtResource("12_hxx0e")
+id = &"way_of_the_buffalo"
+display_name = "Way of the Buffalo"
+description = "Every step makes the buffalo in him angrier. At 10 his next basic attack rams: it deals extra damage, slows the target and covers him in a thick hide."
+icon = ExtResource("11_887ar")
+color = Color(0.66, 0.36, 1, 1)
+max_stacks = 10
+
+[resource]
+script = ExtResource("14_ek6bl")
+id = &"duckduck"
+display_name = "DuckDuck"
+title = "The Darkest Duck"
+role = "Tank"
+lore = "Nobody knows what he did in the night the pond went black. He stretches his shoulders, he walks like a buffalo, and when somebody plays badly the whole bridge hears about it."
+color = Color(0.6, 0.3, 1, 1)
+model_scene = ExtResource("10_qupx6")
+portrait = ExtResource("13_38bg5")
+max_health = 880.0
+radius = 0.62
+attack_windup = 0.23
+attack_range = 1.4
+health_per_level = 118.0
+health_regen = 4.2
+max_mana = 300.0
+mana_per_level = 32.0
+mana_regen = 1.4
+attack_damage = 51.0
+attack_damage_per_level = 3.2
+attack_speed = 0.76
+armor = 42.0
+armor_per_level = 4.3
+magic_resist = 38.0
+magic_resist_per_level = 2.0
+move_speed = 4.95
+passive = SubResource("passive")
+abilities = Array[ExtResource("1_8l17p")]([SubResource("ability_q"), SubResource("ability_w"), SubResource("ability_e"), SubResource("ability_r")])
+bot_skill_priority = PackedInt32Array(0, 1, 2)
+bot_item_build = PackedStringArray("cloth_armor", "ruby_crystal", "boots", "titan_plate", "spirit_cloak", "titan_plate")
+bot_preferred_range = 1.8

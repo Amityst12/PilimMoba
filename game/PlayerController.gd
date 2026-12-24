@@ -21,6 +21,7 @@ var _indicator_root: Node3D
 var _range_ring: MeshInstance3D
 var _aim_pivot: Node3D
 var _aim_rect: MeshInstance3D
+var _aim_fan: MeshInstance3D
 var _aim_circle: MeshInstance3D
 var _hover_ring: MeshInstance3D
 var _tower_ring: MeshInstance3D
@@ -50,6 +51,8 @@ func _build_indicators() -> void:
 	_aim_pivot = Node3D.new()
 	_indicator_root.add_child(_aim_pivot)
 	_aim_rect = Fx.marker(_aim_pivot, Fx.MARK_LINE, Color.WHITE)
+	_aim_fan = Fx.ground_fan(_aim_pivot, 1.0, 60.0, Color.WHITE)
+	_aim_fan.visible = false
 	_aim_circle = Fx.marker(_indicator_root, Fx.MARK_CIRCLE, Color.WHITE)
 	_hover_ring = Fx.marker(_indicator_root, Fx.MARK_UNIT, GameConst.COLOR_RED)
 	_tower_ring = Fx.marker(_indicator_root, Fx.MARK_TOWER, GameConst.COLOR_RED)
@@ -136,6 +139,7 @@ func _update_indicators(champion: Champion) -> void:
 	# Ability / attack range indicators.
 	_range_ring.visible = false
 	_aim_rect.visible = false
+	_aim_fan.visible = false
 	_aim_circle.visible = false
 	if mode == Mode.NORMAL or aiming_slot != _shown_slot:
 		_shown_slot = aiming_slot
@@ -166,6 +170,15 @@ func _show_aim(champion: Champion, ability: AbilityData, target: Vector3) -> voi
 			_aim_pivot.global_position = origin
 			if offset.length_squared() > 0.01:
 				_aim_pivot.rotation.y = atan2(-offset.x, -offset.z)
+			if ability is ConeAbility:
+				_aim_fan.visible = true
+				_aim_fan.scale = Vector3(length, 1.0, length) * lerpf(0.55, 1.0, open)
+				var fan := _aim_fan.material_override as ShaderMaterial
+				fan.set_shader_parameter("size", Vector2.ONE * length)
+				fan.set_shader_parameter("edge_width", 0.12 / length)
+				fan.set_shader_parameter("cone", deg_to_rad((ability as ConeAbility).cone_degrees) * 0.5)
+				_tint(_aim_fan, Color(tint, open))
+				return
 			_aim_rect.visible = true
 			Fx.size_marker(_aim_rect, Vector2(ability.indicator_size, length * lerpf(0.55, 1.0, open)))
 			_tint(_aim_rect, Color(tint, open))

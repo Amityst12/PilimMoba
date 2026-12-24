@@ -187,7 +187,7 @@
    - יכולות: `res://assets/icons/abilities/<id>_{p,q,w,e,r}.svg`
 4. **רישום במערכת:**
    מערך המזהים הראשי מוגדר ב-`ChampionDB.gd`:
-   `const IDS: Array[StringName] = [&"erez", &"stephen", &"amit", &"nissim", &"rogo", &"yakir", &"edgy"]`
+   `const IDS: Array[StringName] = [&"erez", &"stephen", &"amit", &"nissim", &"rogo", &"yakir", &"edgy", &"duckduck"]`
 5. **עדכון יכולות וסטטיסטיקות:**
    מבוצע באופן מרוכז ומאורגן דרך הסקריפט המייצר ב-`tools/gen_data.gd`.
 6. **איורי Splash Art ומסכי טעינה:**

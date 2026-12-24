@@ -1,6 +1,6 @@
 # ⚔️ Pilim MOBA
 
-A small ARAM MOBA for a group of friends: one snowy bridge, seven heroes who are the friends themselves, and bots for whoever is missing. Built in **Godot 4.7** with typed GDScript and an authoritative host.
+A small ARAM MOBA for a group of friends: one snowy bridge, eight heroes who are the friends themselves, and bots for whoever is missing. Built in **Godot 4.7** with typed GDScript and an authoritative host.
 
 ![Pilim MOBA](assets/ui/logo.png)
 
@@ -84,6 +84,7 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 | **Rogo** | The Heavy Smasher | Tank |
 | **Yakir** | The Refreshment Specialist | Support |
 | **Edgy** | The Graceful Vanguard | Tank |
+| **DuckDuck** | The Darkest Duck | Tank |
 
 ---
 

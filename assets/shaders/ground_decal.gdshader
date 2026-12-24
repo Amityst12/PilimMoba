@@ -17,6 +17,8 @@ uniform float progress_alpha : hint_range(0.0, 1.0) = 0.35;
 uniform float pulse_speed = 0.0;
 // Real size in metres: (radius, radius) or (width, length).
 uniform vec2 size = vec2(1.0);
+// Half the opening angle of a fan around -Z in radians, 0 = the whole disc.
+uniform float cone = 0.0;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap, hint_default_white;
 
 float aa_edge(float edge, float x) {
@@ -36,10 +38,16 @@ void fragment() {
 		float d = length(p);
 		float inside = 1.0 - aa_edge(0.995, d);
 		float rim = inside * aa_edge(1.0 - edge_width, d);
+		float side = 1000.0;    // Metres to the nearer side of a fan.
+		if (cone > 0.0) {
+			side = d * size.x * sin(clamp(cone - abs(atan(p.x, -p.y)), -1.57, 1.57));
+			inside *= smoothstep(-0.02, 0.02, side);
+			rim = max(rim, 1.0 - smoothstep(0.10, 0.14, side)) * inside;
+		}
 		if (shape == 0) {
 			alpha = max(rim * pulse, busy * (1.0 - aa_edge(progress, d)) * progress_alpha * inside);
 		} else {
-			float x = (1.0 - d) * size.x;    // Metres inside the rim.
+			float x = min((1.0 - d) * size.x, side);    // Metres inside the rim.
 			float energy = texture(noise_tex, p * size.x * 0.13 + vec2(TIME * 0.05, -TIME * 0.04)).g;
 			float front = busy * exp(-abs(progress - d) * size.x / 0.14);
 			float filled = busy * (1.0 - aa_edge(progress, d)) * progress_alpha

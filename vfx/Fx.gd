@@ -70,6 +70,13 @@ static func ground_decal(parent: Node, radius: float, shape: int, color: Color) 
 	return mesh_instance
 
 
+## Fan-shaped decal that opens from the parent origin along local -Z.
+static func ground_fan(parent: Node, radius: float, degrees: float, color: Color) -> MeshInstance3D:
+	var node: MeshInstance3D = ground_decal(parent, radius, SHAPE_DISC, color)
+	(node.material_override as ShaderMaterial).set_shader_parameter("cone", deg_to_rad(degrees) * 0.5)
+	return node
+
+
 ## Rectangle decal starting at the parent origin and extending along local -Z.
 static func ground_rect(parent: Node, width: float, length: float, color: Color, shape: int = SHAPE_RECT) -> MeshInstance3D:
 	var mesh_instance := MeshInstance3D.new()
