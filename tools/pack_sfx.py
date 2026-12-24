@@ -103,7 +103,7 @@ def stretch(x, marks, win=.045):
     return tail(out[:m], .03)
 
 
-def shout(name, slow=1.7, low=.4):
+def shout(name, slow=1.5, low=.2):
     """A battle cry of two syllables: the vowels are drawn out, the lips stay quick, and a deeper voice shouts along."""
     parts = []
     for pitch, g in ((.97, 1.0), (.72, low)):
@@ -206,7 +206,7 @@ M |= {
     "duckduck_w": lambda: mix("cast", [(rec("rock_breaking_03", 2.6, .07), .8, 0), (rec("rock_breaking_02", 2.9, .06), .8, .11), (rec("cloth1", .9, .3), .4, .08), (air(.24, 300, 2600), .4, .14), (rec("cloth3", 1.0, .3), .4, .40), (air(.24, 350, 3000), .4, .44), (rec("duck_quack_1", .86), 1.0, .19)], .9, .12),
     "duckduck_e": lambda: mix("spell", [(rec(f"cloth{1 + j % 3}", .95 + .05 * j, .2), .9, .085 * j) for j in range(5)] + [(thump(74, 28, .7), .9, .3), (rec("cloth2", .7, .6), .8, .34), (rec("duck_laugh", .78), .8, .36)] + [(rec(f"knifeSlice{'2' if j % 2 else ''}", 1.3 + .09 * j, .2), .12, .33 + .035 * j) for j in range(6)], 2.1, .3, 1.0),
     "duckduck_r": lambda: mix("spell", [(air(.44, 700, 5200, .93), .45, 0), (thump(64, 23, 1.2), 1.0, .47), (band(rec("explosion", .85, own=True), 20, 260), .5, .47), (air(1.1, 250, 5200, .03), .22, .47)], 2.3, .2, 1.2, -4),
-    "duckduck_shout": lambda: mix("spell", [(x, g, at) for y in [shout("report")] for x, g, at in ((y, 1.0, .45), (band(y, 200, 3000), .25, .85), (band(y, 250, 1800), .12, 1.25))], 2.9, .16, 1.4, 6),
+    "duckduck_shout": lambda: mix("spell", [(x, g, at) for y in [shout("report")] for x, g, at in ((y, 1.0, .45), (band(y, 200, 3000), .25, .85), (band(y, 250, 1800), .12, 1.25))] + [(thump(64, 23, 1.1), .55, .47), (band(rec("explosion", .85, own=True), 20, 220), .25, .47)], 2.9, .16, 1.4, 6),
     "duckduck_ram": lambda: mix("impact", [(rec("creature_monster_03", .6, .9), .9, 0), (thump(100, 40, .16), .7, 0), (thump(95, 38, .16), .7, .07), (thump(92, 30, .5), 1.0, .13), (rec("rock_breaking_02", .85), .5, .13), (rec("stones_03", .9), .3, .2)], 1.15, .12, .5, 1),
 }
 if __name__ == "__main__":

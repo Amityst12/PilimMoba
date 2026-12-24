@@ -76,6 +76,8 @@ func _run() -> void:
 		await _fill_lobby()
 	if "film" in shot_list:
 		await _film_lobby()
+	if "reel" in shot_list:
+		await _reel_lobby()
 	NetworkManager.start_match()
 	if "loading" in shot_list:
 		await _wait(0.72)
@@ -240,6 +242,8 @@ func _run() -> void:
 				await _reach(game, rig)
 			"siege":
 				await _siege(game, rig)
+			"reel":
+				await _reel(game, rig)
 			"charge":
 				await _charge(game, rig)
 			"angles":
@@ -1020,6 +1024,111 @@ func _film(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 				structure.die(hero)
 	await _wait(12.0)
 	_mark("end")
+
+
+func _reel_lobby() -> void:
+	for id: int in NetworkManager.players.keys():
+		if id != 1:
+			NetworkManager.request_remove(id)
+	await _wait(0.2)
+	var cast: Array[String] = ["rogo", "amit", "nissim", "edgy"]
+	for i: int in range(cast.size()):
+		NetworkManager.request_add_bot(GameConst.TEAM_RED)
+		await _wait(0.1)
+	for id: int in NetworkManager.players.keys():
+		if id != 1:
+			NetworkManager.request_bot_champion(id, cast.pop_front())
+	await _wait(0.2)
+
+
+## A short trailer of one hero (--hero=<id> --film): the walk, the first blow and all four abilities against a red team.
+func _reel(game: Game, rig: CameraRig) -> void:
+	var hero: Champion = game.local_champion
+	game._spawn_queue.clear()
+	game._next_wave_time = 1e9
+	for minion: Minion in game.minions.duplicate():
+		minion.queue_free()
+	var places: Array[Vector3] = [Vector3(0.6, 0.0, 0.0), Vector3(3.4, 0.0, 2.6), Vector3(5.6, 0.0, -1.0), Vector3(3.0, 0.0, -2.8)]
+	var foes: Array[Champion] = []
+	for i: int in range(8):  # Away from the gate, which may still throw somebody to the front.
+		for champion: Champion in game.champions:
+			champion.brain = null
+			champion.order_stop()
+			champion.blink_to(Vector3(Arena.team_sign(champion.team) * 8.0, 0.0, champion.net_id % 5 - 2.0))
+		await _wait(0.5)
+	for champion: Champion in game.champions:
+		champion.level = 11
+		champion.ability_ranks = PackedInt32Array([3, 3, 3, 2])
+		champion.order_stop()
+		if champion.team != hero.team:
+			champion.blink_to(places[foes.size()])
+			foes.append(champion)
+	for i: int in range(6):
+		var minion: Minion = game.spawn_minion(Minion.MinionType.MELEE if i < 3 else Minion.MinionType.CASTER, GameConst.TEAM_RED)
+		minion.global_position = Vector3(8.0 + 2.6 * floorf(i / 3.0), 0.0, -2.4 + 2.4 * float(i % 3))
+	hero.blink_to(Vector3(-15.0, 0.0, 0.0))
+	hero.passive_stacks = 5
+	rig.set_process(true)
+	rig.locked = true
+	rig.edge_pan_enabled = false
+	rig.min_distance = 6.0
+	rig.pitch_degrees = 24.0
+	rig.yaw_degrees = 62.0
+	rig.distance = 9.0
+	rig.target_distance = 9.0
+	hero.order_move(Vector3(0.0, 0.0, 0.0))
+	await _wait(0.5)
+	_mark("reel")
+	await _wait(1.1)
+	hero.try_cast(1, foes[0].global_position, foes[0].net_id)
+	var turn: Tween = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	turn.tween_property(rig, "pitch_degrees", 42.0, 2.4)
+	turn.tween_property(rig, "yaw_degrees", 45.0, 2.4)
+	turn.tween_property(rig, "target_distance", 13.5, 2.4)
+	hero.order_move(Vector3(0.0, 0.0, 0.0))
+	await _wait(1.25)
+	hero.order_attack(foes[0])
+	await _wait(1.9)
+	for foe: Champion in foes:
+		foe.order_attack(hero)
+	await _wait(0.9)
+	hero.health = hero.max_health
+	hero.try_cast(2, hero.global_position, hero.net_id)
+	await _wait(1.5)
+	hero.health = hero.max_health
+	hero.order_move(Vector3(-7.0, 0.0, 0.0))
+	await _wait(1.0)
+	for foe: Champion in foes:
+		foe.health = foe.max_health
+	var answer: String = hero.try_cast(0, _middle(foes), foes[0].net_id)
+	if answer != "":
+		_results.append("REEL refused: " + answer)
+	await _wait(1.7)
+	hero.health = hero.max_health
+	hero.mana = hero.max_mana
+	for foe: Champion in foes:
+		foe.health = minf(foe.health, foe.max_health * 0.06)
+	create_tween().tween_property(rig, "target_distance", 17.0, 0.5)
+	hero.try_cast(3, _middle(foes), foes[0].net_id)
+	await _wait(0.5)
+	Engine.time_scale = 0.45
+	await _wait(0.5)
+	Engine.time_scale = 1.0
+	await _wait(1.6)
+	hero.order_move(hero.global_position - rig.screen_up() * 2.0)
+	create_tween().tween_property(rig, "target_distance", 9.8, 1.4)
+	create_tween().tween_property(rig, "pitch_degrees", 20.0, 1.4)
+	await _wait(0.7)
+	game.cmd_taunt()
+	await _wait(3.3)
+	_mark("reel end")
+
+
+func _middle(group: Array[Champion]) -> Vector3:
+	var sum := Vector3.ZERO
+	for champion: Champion in group:
+		sum += champion.global_position
+	return sum / float(group.size())
 
 
 ## Two real waves meet on the empty bridge: how they march, spread and strike.

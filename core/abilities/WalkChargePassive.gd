@@ -5,7 +5,7 @@ extends PassiveData
 
 @export var metres_for_full_charge: float = 26.0
 @export var bonus_damage: float = 20.0
-## Share of the target's maximum health. Towers only take the flat bonus.
+## Share of the target's maximum health. It opens gates too: towers and the nexus take it like everybody else.
 @export var target_health_ratio: float = 0.04
 @export var slow: float = 0.4
 @export var slow_duration: float = 1.0
@@ -33,7 +33,6 @@ func on_basic_attack(caster: Champion, target: Entity) -> float:
 	caster.apply_status(GameConst.Status.SHIELD, caster.max_health * shield_max_health_ratio, shield_duration, caster, id)
 	if Game.current:
 		Game.current.play_fx("ram", target.global_position, {"color": color, "dir": AbilityData.aim_direction(caster, target.global_position), "who": caster.sound_name()})
-	if target.is_structure():
-		return bonus_damage
-	target.apply_status(GameConst.Status.SLOW, slow, slow_duration, caster, id)
+	if not target.is_structure():
+		target.apply_status(GameConst.Status.SLOW, slow, slow_duration, caster, id)
 	return bonus_damage + target.max_health * target_health_ratio

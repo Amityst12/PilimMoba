@@ -22,6 +22,8 @@ var _focus := Vector3(0.0, 1.2, 0.0)
 var _eye_goal := _eye
 var _focus_goal := _focus
 var _glide: float = 1.4
+var _room: float = 1.0          # The camera steps back for a tall hero, so that the title does not cover his face.
+var _room_goal: float = 1.0
 var _look: Vector2 = Vector2.ZERO
 var _models: Dictionary = {}          # champion id -> RiggedChampionModel
 var _next_gesture: float = 6.0
@@ -219,6 +221,7 @@ func show_champion(id: StringName) -> void:
 	if ChampionDB.get_champion(id) == null:
 		return
 	var model := _spawn(id, Vector3.ZERO, 0.22)
+	_room_goal = clampf(UI.model_height(model) / 2.55, 1.0, 1.3)
 	var holder := model.get_parent() as Node3D
 	holder.scale = Vector3.ONE * 0.86
 	var tween := holder.create_tween().set_parallel()
@@ -276,9 +279,10 @@ func view(eye: Vector3, focus: Vector3, seconds: float = 0.0) -> void:
 func _place_camera(weight: float) -> void:
 	_eye = _eye.lerp(_eye_goal, weight)
 	_focus = _focus.lerp(_focus_goal, weight)
+	_room = lerpf(_room, _room_goal, weight)
 	var drift := Vector3(sin(_time * 0.21) * 0.07, sin(_time * 0.33) * 0.03, 0.0)
-	camera.position = _eye + drift + Vector3(_look.x * 0.22, -_look.y * 0.09, 0.0)
-	camera.look_at(_focus + Vector3(_look.x * 0.05, 0.0, 0.0))
+	camera.position = _eye * _room + drift + Vector3(_look.x * 0.22, -_look.y * 0.09, 0.0)
+	camera.look_at(_focus * _room + Vector3(_look.x * 0.05, 0.0, 0.0))
 	# The painting stays square to the camera and slides a little against it, like something far away.
 	_painting.global_transform = camera.global_transform.translated_local(
 			Vector3(painting_shift.x - _look.x * 0.75 - drift.x * 6.0, painting_shift.y + _look.y * 0.35, -BACKDROP_DISTANCE))

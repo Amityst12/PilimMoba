@@ -177,3 +177,11 @@ static func splash_strip(data: ChampionData, dimensions: Vector2, zoom: float, f
 	look.set_shader_parameter("bottom_fade", fades.z)
 	strip.material = look
 	return strip
+
+
+## From the ground to the highest feather or horn of a standing model.
+static func model_height(model: Node3D) -> float:
+	var top: float = 0.0
+	for mesh: Node in model.find_children("*", "MeshInstance3D", true, false):
+		top = maxf(top, (mesh as MeshInstance3D).get_aabb().end.y)
+	return top

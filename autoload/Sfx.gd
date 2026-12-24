@@ -9,29 +9,47 @@ const HEARING_RANGE: float = 38.0
 const MAX_TAKES: int = 8
 const SIDES: Array[float] = [-0.55, -0.28, 0.0, 0.28, 0.55]  ## From the left edge of the screen to the right one.
 const CENTER: int = 2
+const CRY: int = 5              ## The bus of battle cries, which stays loud while the others step back.
+const CRY_RANGE: float = 110.0  ## A battle cry carries down the whole lane.
+const HUSH_DB: float = 11.0
 
 var _takes: Dictionary = {}
 var _last_take: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
 var _enabled: bool = true
 var _last_played: Dictionary = {}
+var _hush: float = 0.0
+var _hush_depth: float = 0.0
+var _hush_left: float = 0.0
 
 
 func _ready() -> void:
 	_enabled = DisplayServer.get_name() != "headless"
+	set_process(_enabled)
 	if not _enabled:
 		return
-	for i: int in range(SIDES.size()):
-		var panner := AudioEffectPanner.new()
-		panner.pan = SIDES[i]
+	for i: int in range(SIDES.size() + 1):
 		AudioServer.add_bus()
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, "Sfx%d" % i)
 		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
-		AudioServer.add_bus_effect(AudioServer.bus_count - 1, panner)
+		if i < SIDES.size():
+			var panner := AudioEffectPanner.new()
+			panner.pan = SIDES[i]
+			AudioServer.add_bus_effect(AudioServer.bus_count - 1, panner)
 	for i: int in range(POOL_SIZE):
 		var player := AudioStreamPlayer.new()
 		add_child(player)
 		_pool.append(player)
+
+
+func _process(delta: float) -> void:
+	if _hush_left <= 0.0 and _hush <= 0.0:
+		return
+	delta /= maxf(Engine.time_scale, 0.01)  # Sounds do not care about slow motion.
+	_hush_left -= delta
+	_hush = move_toward(_hush, _hush_depth if _hush_left > 0.0 else 0.0, delta * (8.0 if _hush_left > 0.0 else 2.5))
+	for i: int in range(SIDES.size()):
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Sfx%d" % i), -HUSH_DB * _hush)
 
 
 func _get_takes(sound: String) -> Array:
@@ -92,17 +110,33 @@ func _pick_player() -> AudioStreamPlayer:
 
 
 ## Plays a world sound, quieter the further it is from the camera.
-func play_at(sound: String, world_position: Vector3, volume_db: float = 0.0, reach: float = HEARING_RANGE) -> void:
+func play_at(sound: String, world_position: Vector3, volume_db: float = 0.0) -> void:
 	if not _enabled:
 		return
+	var near: float = _nearness(world_position, HEARING_RANGE)
+	if near > 0.0:
+		play(sound, volume_db + linear_to_db(near), 0.05, _side_of(world_position))
+
+
+## Plays a battle cry. Everything else holds its breath until the words are out.
+func cry(sound: String, world_position: Vector3, seconds: float, volume_db: float = 0.0) -> void:
+	var near: float = _nearness(world_position, CRY_RANGE) if has(sound) else 0.0
+	if near <= 0.0:
+		return
+	play(sound, volume_db + linear_to_db(near), 0.0, CRY)
+	_hush_depth = near
+	_hush_left = seconds
+	Music.duck(seconds)
+
+
+## 1 where the camera looks, 0 out of earshot.
+func _nearness(world_position: Vector3, reach: float) -> float:
 	var game := Game.current
-	if game and game.camera_rig:
-		var focus: Vector3 = game.camera_rig.focus
-		var distance: float = Vector2(focus.x - world_position.x, focus.z - world_position.z).length()
-		if distance > reach:
-			return
-		volume_db += linear_to_db(clampf(1.0 - distance / reach, 0.05, 1.0))
-	play(sound, volume_db, 0.05, _side_of(world_position))
+	if game == null or game.camera_rig == null:
+		return 1.0
+	var focus: Vector3 = game.camera_rig.focus
+	var distance: float = Vector2(focus.x - world_position.x, focus.z - world_position.z).length()
+	return clampf(1.0 - distance / reach, 0.05, 1.0) if distance <= reach else 0.0
 
 
 ## The sound of one hero or minion, e.g. "rogo_hit"; the common sound if it has none of its own.

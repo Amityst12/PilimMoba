@@ -11,6 +11,9 @@ signal died(killer: Entity)
 
 enum Kind { CHAMPION, MINION, TOWER, NEXUS }
 
+const FLASH_TIME: float = 0.08
+const FLASH_PAUSE: float = 0.14  ## A body under constant fire blinks instead of staying white.
+
 ## Gameplay collision radius (all gameplay hit tests are 2D circles on the XZ plane).
 @export var radius: float = 0.5
 ## Height of the overhead health bar above the entity origin.
@@ -69,7 +72,7 @@ var _windup_target_id: int = -1
 
 # --- Client-side presentation ---------------------------------------------------
 var _since_sync: float = 0.0
-var _flash_left: float = 0.0
+var _flash_left: float = -FLASH_PAUSE
 var _seen_health: float = -1.0
 var _squash: float = 0.0
 var _lunge: float = 0.0
@@ -85,7 +88,7 @@ var carried: bool = false
 @onready var visual: Node3D = get_node_or_null("Visual") as Node3D
 @onready var synchronizer: MultiplayerSynchronizer = get_node_or_null("Sync") as MultiplayerSynchronizer
 
-static var _flash_material: StandardMaterial3D
+static var _flash_material: ShaderMaterial
 
 
 func _ready() -> void:
@@ -471,10 +474,19 @@ func turn_towards_direction(dir: Vector3, delta: float, speed: float = 14.0) -> 
 # --- Client presentation -----------------------------------------------------------------
 
 func flash_hit(strength: float = 1.0) -> void:
-	if _flash_left <= 0.0 and visual:
+	if _flash_left <= -FLASH_PAUSE and visual:
 		_set_overlay(_get_flash_material())
-	_flash_left = 0.08
+		_flash_left = FLASH_TIME
 	_squash = maxf(_squash, strength)
+
+
+func _fade_flash(delta: float) -> void:
+	if _flash_left <= -FLASH_PAUSE:
+		return
+	var lit: bool = _flash_left > 0.0
+	_flash_left -= delta
+	if lit and _flash_left <= 0.0:
+		_set_overlay(null)
 
 
 ## Health is replicated, so every client notices hits by itself.
@@ -503,10 +515,7 @@ func _update_presentation(delta: float) -> void:
 		_squash = maxf(0.0, _squash - delta * 6.0)
 		var k: float = sin(_squash * PI) * 0.16
 		visual.scale = Vector3(1.0 + k * 0.7, 1.0 - k, 1.0 + k * 0.7)
-	if _flash_left > 0.0:
-		_flash_left -= delta
-		if _flash_left <= 0.0:
-			_set_overlay(null)
+	_fade_flash(delta)
 	if _lunge > 0.0:
 		_lunge = maxf(0.0, _lunge - delta * 5.0)
 		var s: float = sin(_lunge * PI)
@@ -560,11 +569,8 @@ func _set_overlay(material: Material) -> void:
 		(child as GeometryInstance3D).material_overlay = material
 
 
-static func _get_flash_material() -> StandardMaterial3D:
+static func _get_flash_material() -> ShaderMaterial:
 	if _flash_material == null:
-		_flash_material = StandardMaterial3D.new()
-		_flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_flash_material.albedo_color = Color(1.0, 1.0, 1.0, 0.26)
-		_flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_flash_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_flash_material = ShaderMaterial.new()
+		_flash_material.shader = preload("res://assets/shaders/hit_flash.gdshader")
 	return _flash_material

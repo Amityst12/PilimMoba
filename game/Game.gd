@@ -16,7 +16,6 @@ signal ping_received(sender_name: String, sender_team: int, ping_type: int, worl
 
 enum Phase { LOADING, PLAYING, ENDED }
 
-const SHOUT_RANGE: float = 110.0  ## A battle cry carries much further than other sounds.
 const CHAMPION_SCENE: PackedScene = preload("res://entities/champion/Champion.tscn")
 const MINION_SCENE: PackedScene = preload("res://entities/minion/Minion.tscn")
 const TOWER_SCENE: PackedScene = preload("res://entities/structures/Tower.tscn")
@@ -1031,10 +1030,8 @@ func _rpc_ability_cast(champion_id: int, slot: int, pos: Vector3) -> void:
 	champion.play_ability_animation(ability)
 	AbilityFx.cast(champion, ability)
 	if ability.is_ultimate and not Voices.say(String(champion.data.id), "ult", champion.team):
-		var cry: String = String(champion.data.id) + "_shout"
-		if Sfx.has(cry):  # The hero's own battle cry, unless a friend has recorded a better one. The whole lane hears it.
-			Sfx.play_at(cry, pos, 2.0, SHOUT_RANGE)
-			Music.duck(2.0)
+		# The hero's own battle cry, if he has one and no friend has recorded a better one.
+		Sfx.cry(String(champion.data.id) + "_shout", pos, 1.6, 2.5)
 
 
 @rpc("authority", "call_local", "unreliable")

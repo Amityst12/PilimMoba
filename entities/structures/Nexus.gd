@@ -49,7 +49,4 @@ func _on_dead_changed() -> void:
 
 func _update_presentation(delta: float) -> void:
 	_watch_health()
-	if _flash_left > 0.0:
-		_flash_left -= delta
-		if _flash_left <= 0.0:
-			_set_overlay(null)
+	_fade_flash(delta)
