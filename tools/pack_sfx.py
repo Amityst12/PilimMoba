@@ -1,0 +1,182 @@
+"""Mixes the heroes' own sounds from real recordings (CC0, kept in tools/sfx_src, see assets/audio/CREDITS.md) and small
+synthesized parts: an electric guitar, a darbuka, a whistle, fizz, glass and thumps.
+Needs numpy and soundfile:  <earshot>/.venv/Scripts/python.exe tools/pack_sfx.py [name ...]
+<name>_1, <name>_2 ... are variations of one sound; Sfx.gd picks another one every time."""
+import os, sys, wave
+import numpy as np, soundfile as sf
+
+SR = 44100
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC, OUT = os.path.join(HERE, "sfx_src"), os.path.join(HERE, "..", "assets", "audio")
+rng = np.random.default_rng(7)
+
+
+def tail(x, seconds=.02):
+    n = min(len(x), int(SR * seconds)); x = x.copy(); x[len(x) - n:] *= np.linspace(1, 0, n) ** 1.5
+    return x
+
+
+def rec(name, pitch=1.0, dur=None, start=0.0, own=False):
+    """A recording: silence cut off the front, played faster or slower, peak 1."""
+    x, sr = sf.read(os.path.join(OUT, name + ".wav") if own else os.path.join(SRC, name + (".wav" if os.path.exists(os.path.join(SRC, name + ".wav")) else ".ogg")))
+    x = x.mean(1) if x.ndim > 1 else x
+    x = x[max(0, int(np.argmax(np.abs(x) > .05 * np.abs(x).max())) - 50):]
+    x = np.interp(np.arange(0, len(x) - 1, sr / SR * pitch), np.arange(len(x)), x)[int(start * SR):]
+    x = x[:int(dur * SR)] if dur else x
+    return tail(x / (np.abs(x).max() + 1e-9), .04)
+
+
+def band(x, lo, hi):
+    f = np.fft.rfftfreq(len(x), 1 / SR); X = np.fft.rfft(x)
+    return np.fft.irfft(X / (1 + (lo / np.maximum(f, 1)) ** 4) ** .5 / (1 + (f / hi) ** 4) ** .5, len(x))
+
+
+def norm(x): return x / (np.abs(x).max() + 1e-9)
+def t_of(dur): return np.arange(int(SR * dur)) / SR
+
+
+def thump(f0=130, f1=42, dur=.25):
+    t = t_of(dur); f = f1 + (f0 - f1) * np.exp(-t * 26)
+    return tail(np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 4.6 / dur))
+
+
+def air(dur=.35, lo=300, hi=2600, top=.4):
+    t = t_of(dur) / dur; env = np.where(t < top, (t / top) ** 2, ((1 - t) / (1 - top)) ** 1.7)
+    return norm(band(rng.normal(0, 1, len(t)), lo, hi) * env)
+
+
+def fizz(dur=.6, lo=4500, open_can=True):
+    t = t_of(dur); x = band(rng.normal(0, 1, len(t)), lo, 14000)
+    knots = np.arange(int(dur / .004) + 2) * .004; grains = np.interp(t, knots, rng.random(len(knots)) ** 5)
+    return norm(x * (np.exp(-t * 26) * (1.2 if open_can else 0) + grains * np.exp(-t * 2.6 / dur)))
+
+
+def whistle(dur=.5, f=3050):
+    """A referee's whistle: two chambers slightly out of tune, a rolling ball and a lot of breath."""
+    t = t_of(dur); ball = np.interp(t, np.arange(0, dur + .02, .012), rng.random(len(np.arange(0, dur + .02, .012))))
+    env = np.minimum(1, np.minimum(t / .015, (dur - t) / .04)); x = 0
+    for detune, g in ((1.0, 1.0), (1.028, .8), (1.061, .35)):
+        x = x + g * np.sin(2 * np.pi * np.cumsum(f * detune * (1 + .012 * ball)) / SR)
+    return norm((x * (.7 + .3 * ball) + .28 * band(rng.normal(0, 1, len(t)), 2200, 6500)) * env)
+
+
+def pluck(freq, dur, bright=.5, keep=.996):
+    """A plucked string (Karplus-Strong), one period at a time."""
+    n = int(SR / freq); line = band(rng.uniform(-1, 1, n * 4), 40, 900 + 7000 * bright)[:n + 1]; out = []
+    for _ in range(int(dur * SR / n) + 1):
+        out.append(line[:n].copy()); nxt = keep * .5 * (line[:n] + np.roll(line[:n], 1)); line = np.append(nxt, nxt[0])
+    return norm(np.concatenate(out)[:int(dur * SR)])
+
+
+def guitar(notes, dur, drive=9.0, keep=.997, slide=0.0):
+    """Strings -> overdriven amplifier -> speaker cabinet. slide: bends the notes up by this many semitones."""
+    x = sum(pluck(f * d, dur * 1.7, .8, keep) for f in notes for d in (1.0, 1.004))
+    if slide:
+        u = np.linspace(0, 1, int(SR * dur)); x = np.interp(np.cumsum(2 ** (slide * np.minimum(1, u * 1.8) / 12)), np.arange(len(x)), x)
+    x = np.tanh(drive * norm(x[:int(SR * dur)])); x = np.tanh(2.2 * norm(band(x, 95, 3900) + .5 * band(x, 700, 2300)))
+    return tail(x * np.exp(-t_of(dur)[:len(x)] * 1.1 / dur), .08)
+
+
+def dum(g=1.0): t = t_of(.34); return g * norm(np.sin(2 * np.pi * (78 * t + 1.1 * (1 - np.exp(-t * 40)))) * np.exp(-t * 11) + .3 * np.sin(2 * np.pi * 171 * t) * np.exp(-t * 24))
+def tek(g=1.0): t = t_of(.12); return g * norm(sum(np.sin(2 * np.pi * f * t) for f in (870, 1390, 2260)) * np.exp(-t * 55) + 1.4 * band(rng.normal(0, 1, len(t)), 1800, 9000) * np.exp(-t * 70))
+
+
+def bells(notes, dur=.9, gap=.05, wood=False):
+    """Glass bells, or the wooden bars of a marimba."""
+    t = t_of(dur); x = np.zeros(len(t))
+    for i, f in enumerate(notes):
+        a = int(i * gap * SR); u = t[:len(t) - a]
+        for k, g, d in (((1, 1, 9), (3.93, .35, 26), (9.2, .08, 60)) if wood else ((1, 1, 5), (2.76, .45, 8), (5.4, .22, 14), (8.9, .08, 22))):
+            if f * k < 16000: x[a:] += g * np.sin(2 * np.pi * f * k * u + i) * np.exp(-u * d)
+    return tail(norm(x), .1)
+
+
+def loud(x):
+    y = band(x, 110, 9000); n = int(SR * .06); y = np.pad(y, (0, max(0, n - len(y))))
+    return 10 * np.log10(np.convolve(y ** 2, np.ones(n) / n, "valid").max() + 1e-12)
+
+
+def mix(like, layers, dur, verb=0.0, decay=.5, db=0.0):
+    """layers: (sound, gain, start). The result is as loud as the older sound `like`, plus db."""
+    x = np.zeros(int(SR * dur))
+    for y, gain, at in layers:
+        a = int(SR * at); y = y[:max(0, len(x) - a)]; x[a:a + len(y)] += gain * y
+    if verb:
+        n = int(SR * decay); ir = rng.normal(0, 1, n) * np.exp(-np.linspace(0, 6.5, n)); ir = band(ir, 200, 6000); ir /= np.sqrt((ir ** 2).sum()); size = len(x) + n
+        x = x + verb * np.fft.irfft(np.fft.rfft(x, size) * np.fft.rfft(ir, size), size)[:len(x)]
+    x = tail(x, min(.15, dur * .3)); goal = loud(norm(sf.read(os.path.join(OUT, like + ".wav"))[0]) * np.abs(sf.read(os.path.join(OUT, like + ".wav"))[0]).max()) + db
+    for _ in range(4): x = .93 * np.tanh(x * 10 ** ((goal - loud(x)) / 20) / .93)
+    return x
+
+
+E2, G2, A2, B2, E3 = 82.4, 98.0, 110.0, 123.5, 164.8
+power = lambda f: [f, f * 1.5, f * 2]
+M = {}
+for i, p in enumerate((.94, 1.03, 1.12)):
+    k = i + 1; kick = thump(150 + 12 * i, 48, .2)
+    M[f"erez_hit_{k}"] = lambda p=p, k=k, d=kick: mix("slash", [(rec(f"blade_0{k}", .92 * p), 1.0, 0), (rec("knifeSlice", p, .4), .6, 0), (rec("hammer_01", 1.25 * p, .3), .2, .03), (d, .4, .04)], .42)
+    M[f"edgy_hit_{k}"] = lambda p=p, k=k, d=kick: mix("slash", [(rec(f"blade_0{1 + k % 3}", 1.12 * p), 1.0, 0), (rec("knifeSlice2", 1.1 * p, .4), .6, 0), (rec(f"glass_hit_0{1 + k % 2}", p, .3), .3, .05), (d, .28, .04)], .42)
+    M[f"rogo_hit_{k}"] = lambda p=p, k=k: mix("slash", [(rec("metal_hit_03", .82 * p, .4), .7, 0), (rec("rock_hit_01", p, .3), .55, .01), (thump(115 * p, 36, .32), 1.0, 0)], .46, db=1.5)
+    M[f"amit_hit_{k}"] = lambda p=p: mix("hit", [(tek(), .6, 0), (thump(170 * p, 60, .16), .8, 0), (air(.16, 2500, 9000, .1), .3, 0)], .24)
+    M[f"yakir_hit_{k}"] = lambda p=p, k=k: mix("hit", [(rec(f"metalPot{k}", 1.35 * p, .2), .55, 0), (thump(150 * p, 55, .18), .8, 0), (fizz(.25), .3, .03)], .32)
+    M[f"stephen_hit_{k}"] = lambda p=p: mix("hit", [(bells([659 * p], .3), .3, 0), (thump(150 * p, 55, .2), .8, 0), (air(.2, 700, 5000, .12), .5, 0)], .3)
+    M[f"nissim_hit_{k}"] = lambda p=p, k=k: mix("hit", [(rec(f"bookPlace{k}", 1.1, .25), .9, 0), (thump(140 * p, 55, .18), .8, 0)], .28)
+    for h, extra in (("erez", None), ("edgy", None), ("rogo", None)):
+        M[f"{h}_swing_{k}"] = lambda k=k, h=h: mix("shoot", [(rec("swing" + ("" if k == 1 else str(k)), .62 if h == "rogo" else .9, .3), .8, 0), (air(.26, 250 if h == "rogo" else 600, 1800 if h == "rogo" else 3800), .7, 0)], .3)
+    M[f"yakir_swing_{k}"] = lambda k=k: mix("shoot", [(rec("swing3", 1.0, .2), .7, 0), (rec("bubble" + ("" if k == 1 else str(k)), 1.3, .25), .5, .02)], .3)
+    M[f"nissim_swing_{k}"] = lambda k=k: mix("shoot", [(rec(f"bookFlip{k}", 1.25, .25), .8, 0), (air(.2, 700, 4200), .5, 0)], .28)
+    M[f"stephen_swing_{k}"] = lambda k=k: mix("shoot", [(bells([[659.3], [830.6], [987.8]][k - 1], .3, wood=True), .5, 0), (air(.24, 700, 4500), .8, 0)], .32)
+    M[f"impact_{k}"] = lambda p=p, k=k: mix("impact", [(rec("impact", p, own=True), 1.0, 0), (rec(f"rock_breaking_0{k}", p, .9), .45, .02)], 1.1)
+    M[f"gold_{k}"] = lambda p=p: mix("gold", [(rec("handleCoins", 1.25 * p, .3), .9, 0), (bells([1975 * p], .25), .22, .02)], .32)
+for i, f in enumerate((329.6, 392.0, 440.0, 493.9, 587.3)):  # Every shot is another note of a scale that always fits.
+    M[f"amit_swing_{i + 1}"] = lambda f=f: mix("shoot", [(guitar([f / 2, f * .75], .26, 9.0, .985), 1.0, 0), (tek(), .15, 0)], .28)
+    M[f"minion_hit_{i + 1}"] = lambda i=i: mix("hit", [(band(rec(f"hit_{i + 1:02d}", .9, .22), 90, 2600), .9, 0), (thump(150, 60, .14), .6, 0)], .24, db=-2)
+for i, n in enumerate((0, 2, 4, 5, 6, 8)):
+    M[f"step_{i + 1}"] = lambda n=n: mix("hit", [(band(rec(f"footstep0{n}", 1.0, .28), 130, 7000), 1.0, 0)], .28)
+M |= {
+    "amit_q": lambda: mix("spell", [(guitar(power(E2), 1.15), 1.0, 0), (thump(120, 45, .3), .5, 0), (air(.5, 1500, 8000, .1), .22, 0)], 1.2, .25, .7),
+    "amit_w": lambda: mix("cast", [(guitar([A2 * 2, A2 * 3], .5, 7, slide=7), .9, 0), (rec("cloth2", 1.2, .3), .5, 0), (tek(), .4, 0), (tek(), .4, .16)], .62, .2),
+    "amit_e": lambda: mix("spell", [(dum(), 1.0, 0), (tek(), .7, .13), (tek(.8), .7, .39), (dum(), 1.0, .52), (tek(), .7, .78), (pluck(E3, .5), .5, 0), (pluck(174.6, .4), .45, .26), (pluck(207.7, .5), .5, .52)], 1.1, .2),
+    "amit_r": lambda: mix("spell", [(guitar(power(E2), .34), 1, 0), (guitar(power(G2), .34), 1, .3), (guitar(power(A2), 1.6), 1, .6), (dum(), .9, 0), (dum(), .9, .3), (dum(), 1.1, .6), (air(1.4, 3500, 14000, .03), .4, .6)], 2.4, .35, 1.1, 2),
+    "edgy_q": lambda: mix("cast", [(rec("swing2", .8, .3), .7, 0), (rec("glass_hit_01", .9, .4), .5, .1), (bells([1318, 1760, 2093], .5, .04), .5, .05)], .7, .2),
+    "edgy_w": lambda: mix("spell", [(bells([1046, 1318, 1568, 1976, 2637], .95, .06), .9, 0), (air(.6, 2500, 9000), .25, 0)], 1.0, .3, .8),
+    "edgy_e": lambda: mix("spell", [(rec("glass_breaking_01", 1.0), .9, .05), (rec("glass_falling_04", 1.1), .5, .25), (rec("cloth1", 1.2, .5), .5, 0), (thump(140, 50, .25), .6, .05)], .95, .2),
+    "edgy_r": lambda: mix("spell", [(rec("glass_breaking_03", .7), .8, 0), (bells([523, 784, 1046, 1568, 2093, 3136], 1.7, .07), .8, .05), (thump(90, 34, .6), 1.0, 0)], 1.9, .4, 1.2, 1.5),
+    "erez_q": lambda: mix("cast", [(rec("creature_monster_03", 1.25, .5), .9, 0), (air(.45, 300, 2600), .6, 0), (rec("creature_misc_05", 1.2, .3), .5, .22)], .7, .15),
+    "erez_w": lambda: mix("spell", [(rec("creature_roar_02", .9), 1.0, 0), (rec("creature_roar_01", .8), .6, .06), (rec("horn", 1.35, .9, own=True), .18, .1)], 1.1, .3, .8),
+    "erez_e": lambda: mix("spell", [(thump(85, 30, .6), 1.0, 0), (rec("rock_breaking_01"), .8, 0), (rec("stones_03", .9), .5, .12)], 1.15, .2),
+    "erez_r": lambda: mix("spell", [(rec("creature_roar_03", .8), 1.0, 0), (rec("creature_monster_03", .9), .45, .25), (air(1.1, 200, 1800, .6), .6, 0), (thump(80, 30, .6), .8, 0)], 1.7, .3, .9, 2),
+    "nissim_q": lambda: mix("cast", [(rec("bookClose", .75), .8, 0), (thump(130, 48, .25), .8, 0), (air(.4, 500, 4500, .2), .7, .04)], .62, .15),
+    "nissim_w": lambda: mix("cast", [(whistle(.13), .8, 0), (whistle(.42), .9, .19)], .72, .22, .6),
+    "nissim_e": lambda: mix("spell", [(rec("splash_01", 1.1, .8), 1.0, .03), (rec("dishes_02", 1.1, .4), .45, 0), (fizz(.9, 3000, False), .5, .1)], 1.05, .12),
+    "nissim_r": lambda: mix("spell", [(whistle(.3), .45, 0), (rec("spell", .85, own=True), 1.0, .15), (thump(85, 30, .7), .9, .2), (air(1.3, 300, 5000, .2), .5, .15)], 1.8, .3, 1.0, 2),
+    "rogo_q": lambda: mix("spell", [(rec("rock_breaking_02", .85), .9, .02), (rec("metal_hit_03", .7), .6, 0), (thump(95, 32, .5), 1.0, 0)], .95, .15),
+    "rogo_w": lambda: mix("spell", [(rec("metal_slam_01", .7), .9, 0), (rec("gong_02", .8), .5, .02), (thump(110, 40, .35), .7, 0)], 1.15, .25, .8),
+    "rogo_e": lambda: mix("spell", [(air(.34, 200, 1500, .75), .7, 0), (rec("hit_06", .7), .9, .3), (thump(105, 34, .45), 1.0, .3)], .85, .15),
+    "rogo_r": lambda: mix("spell", [(thump(72, 25, 1.0), 1.0, 0), (rec("rock_breaking_01", .75), .9, 0), (rec("explosion", .9, own=True), .55, 0), (rec("rock_falling_05", .8), .5, .5), (rec("rock_falling_01", .8), .45, .9)], 2.2, .3, 1.1, 2.5),
+    "stephen_q": lambda: mix("cast", [(bells([329.6, 493.9, 659.3], .6, .05, True), .9, 0), (air(.5, 500, 4000, .3), .6, 0), (rec("spell_fire_05", 1.2, .5), .4, .05)], .75, .2),
+    "stephen_w": lambda: mix("cast", [(bells([659.3, 830.6, 987.8, 1318.5], .5, .045, True), .9, 0), (air(.4, 900, 7000, .7), .6, 0)], .6, .25),
+    "stephen_e": lambda: mix("spell", [(bells([329.6, 415.3, 493.9, 659.3, 493.9, 659.3], 1.1, .11, True), 1.0, 0), (bells([1318, 1661], 1.0, .3), .25, .1)], 1.25, .3, .8),
+    "stephen_r": lambda: mix("spell", [(bells([164.8, 329.6, 415.3, 493.9, 659.3, 830.6], 1.4, .06, True), 1.0, 0), (rec("spell", 1.05, own=True), .7, .2), (rec("spell_fire_04"), .5, .2), (thump(90, 34, .6), .7, .2)], 1.9, .35, 1.0, 2),
+    "yakir_q": lambda: mix("cast", [(rec("metalClick", 1.2), .7, 0), (fizz(.45), .8, .05), (rec("swing", .9, .3), .7, .2)], .66, .1),
+    "yakir_w": lambda: mix("cast", [(rec("dishes_01", 1.0, .6), .8, 0), (fizz(.7, 3500, False), .6, .08)], .85, .12),
+    "yakir_e": lambda: mix("spell", [(rec("bubble", 1.0), .8, 0), (rec("bubble2", 1.1), .8, .22), (rec("bubble3", .95), .7, .45), (rec("splash_02", 1.1, .7), .7, 0), (fizz(1.0), .5, .05)], 1.1, .12),
+    "yakir_r": lambda: mix("spell", [(rec("dishes_03", .95), 1.0, .05), (rec("dishes_04", .95), 1.0, .35), (rec("dishes_01", 1.0), .8, .7), (rec("glass_01", 1.0), .5, .6), (thump(100, 36, .5), .8, 0), (fizz(1.3), .22, .2), (bells([523, 659, 784, 1046], 1.2, .09, True), .4, .1)], 1.9, .25, .9, 1.5),
+    "elephant_call_1": lambda: mix("horn", [(rec("elephant_trumpeting", .8), 1.0, 0), (rec("elephant_trumpeting", .62), .5, .06)], 2.6, .45, 1.6, 1),
+    "elephant_call_2": lambda: mix("horn", [(rec("elephant_trumpeting", .72), 1.0, 0), (rec("elephant_trumpeting", .9), .5, .35)], 2.6, .45, 1.6, 1),
+    "elephant_hit_1": lambda: mix("impact", [(thump(88, 30, .5), 1.0, 0), (rec("rock_breaking_02", .9), .6, .02), (rec("metal_slam_01", .8), .4, 0)], .85),
+    "elephant_hit_2": lambda: mix("impact", [(thump(82, 30, .5), 1.0, 0), (rec("rock_breaking_03", .85), .6, .02), (rec("metal_slam_01", .7), .4, 0)], .85),
+    "elephant_death": lambda: mix("death", [(rec("elephant_trumpeting", .5, 1.5), 1.0, 0), (thump(70, 26, .7), .9, .8), (rec("rock_falling_03", .8), .4, .85)], 2.0, .35, 1.0, 1),
+    "minion_death_1": lambda: mix("minion_death", [(rec("minion_death", 1.0, own=True), 1.0, 0), (rec("cloth3", 1.2, .25), .4, 0)], .36),
+    "minion_death_2": lambda: mix("minion_death", [(rec("minion_death", 1.12, own=True), 1.0, 0), (rec("dropLeather", 1.2, .25), .5, .02)], .36),
+    "minion_death_3": lambda: mix("minion_death", [(rec("elephant_trumpeting", 2.3, .3, .1), .8, 0), (rec("minion_death", .95, own=True), .7, .03)], .4, .1, .3),
+    "minion_death_4": lambda: mix("minion_death", [(rec("elephant_trumpeting", 2.8, .26, .05), .8, 0), (rec("minion_death", 1.05, own=True), .7, .03)], .4, .1, .3),
+    "collapse": lambda: mix("explosion", [(rec("explosion", own=True), .9, 0), (rec("rock_breaking_01", .8), .8, .03), (rec("rock_falling_01", .9), .6, .45), (rec("rock_falling_03", .85), .55, .8), (rec("rock_falling_05", .9), .5, 1.25), (rec("rock_falling_09", 1.0), .4, 1.7), (thump(60, 24, 1.1), 1.0, 0)], 3.0, .3, 1.2),
+    "buy": lambda: mix("gold", [(rec("handleCoins", 1.1, .3), 1.0, 0), (rec("handleCoins2", 1.15, .4), .9, .14), (bells([2349, 3136], .4, .09), .16, .02)], .6, db=1),
+}
+if __name__ == "__main__":
+    for name in [a for a in sys.argv[1:]] or list(M):
+        x = M[name]()
+        with wave.open(os.path.join(OUT, name + ".wav"), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
+        print("%-18s %.2fs loud %.1f peak %.2f" % (name, len(x) / SR, loud(x), np.abs(x).max()))

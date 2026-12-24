@@ -760,7 +760,7 @@ func deliver_attack(target: Entity) -> void:
 		if is_instance_valid(target) and attack_projectile_style == &"":
 			var contact_pos: Vector3 = (global_position + target.global_position) * 0.5 + Vector3(0.0, bar_height * 0.45, 0.0)
 			var attack_dir: Vector3 = (target.global_position - global_position).normalized()
-			Game.current.play_fx("slash", contact_pos, {"color": data.color, "dir": attack_dir})
+			Game.current.play_fx("slash", contact_pos, {"color": data.color, "dir": attack_dir, "who": sound_name()})
 
 
 func _on_health_lost(fraction: float) -> void:
@@ -773,8 +773,14 @@ func _has_death_animation() -> bool:
 	return visual != null and visual.get_node_or_null("Model") is RiggedChampionModel
 
 
+func sound_name() -> String:
+	return String(data.id) if data else ""
+
+
 func _play_attack_animation() -> void:
 	super._play_attack_animation()
+	if attack_projectile_style == &"":
+		Sfx.play_own(sound_name(), "swing", "", global_position, -12.0)
 	if visual:
 		var model_node := visual.get_node_or_null("Model")
 		if model_node and model_node.has_method("trigger_attack"):

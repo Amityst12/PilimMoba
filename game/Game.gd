@@ -436,6 +436,7 @@ func _queue_wave() -> void:
 	var led: bool = has_war_elephant(_wave_number)
 	if led and _wave_number == GameConst.ELEPHANT_FIRST_WAVE:
 		announce("The war elephants join the battle!", Color(1.0, 0.85, 0.55), true)
+		_rpc_sound.rpc("elephant_call", Vector3.INF)
 	elif _wave_number == GameConst.ELEPHANT_ALWAYS_WAVE:
 		announce("Every wave is led by a war elephant now!", Color(1.0, 0.7, 0.4), true)
 	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
@@ -549,7 +550,8 @@ func on_ability_cast(champion: Champion, slot: int) -> void:
 
 
 func on_entity_killed(victim: Entity, killer: Entity) -> void:
-	play_fx("death", victim.global_position, {"color": GameConst.team_color(victim.team), "champion": victim is Champion})
+	play_fx("death", victim.global_position, {"color": GameConst.team_color(victim.team), "champion": victim is Champion,
+			"who": victim.sound_name()})
 	if victim is Minion:
 		_on_minion_killed(victim as Minion, killer)
 	elif victim is Champion:
@@ -685,7 +687,7 @@ func _on_tower_destroyed(tower: Tower, killer: Entity) -> void:
 	for champion: Champion in champions:
 		if champion.team != tower.team:
 			champion.add_gold(GameConst.TOWER_TEAM_GOLD)
-	play_fx("explosion", tower.global_position, {"color": GameConst.team_color(tower.team), "radius": 5.0})
+	play_fx("explosion", tower.global_position, {"color": GameConst.team_color(tower.team), "radius": 5.0, "who": "tower"})
 	_rpc_structure_destroyed.rpc(tower.team, "tower")
 	var killer_champion := killer as Champion
 	_rpc_kill_feed.rpc({
@@ -981,10 +983,11 @@ func _rpc_clock(time: float) -> void:
 @rpc("authority", "call_local", "unreliable")
 func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 	Fx.play(kind, local_fx, pos, params)
+	var who: String = String(params.get("who", ""))
 	match kind:
 		"explosion", "collapse":
 			shake_camera_at(pos, 0.8)
-			Sfx.play_at("explosion", pos)
+			Sfx.play_at("collapse" if kind == "collapse" or who == "tower" else "explosion", pos)
 		"blink":
 			Sfx.play_at("blink", pos)
 		"levelup":
@@ -995,11 +998,11 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 				Sfx.play_at("death", pos, -2.0)
 				shake_camera_at(pos, 0.35)
 			else:
-				Sfx.play_at("minion_death", pos, -9.0)
+				Sfx.play_own(who, "death", "minion_death", pos, -4.0 if who == "elephant" else -10.0)
 		"hit":
-			Sfx.play_at("hit", pos, -7.0)
+			Sfx.play_own(who, "hit", "hit", pos, -12.0 if who == "minion" else -6.0)
 		"slash":
-			Sfx.play_at("slash", pos, -6.0)
+			Sfx.play_own(who, "hit", "slash", pos, -12.0 if who == "minion" else -5.0)
 		"impact":
 			Sfx.play_at("impact", pos, -5.0)
 		"dash":
@@ -1009,7 +1012,7 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 		"buff":
 			Sfx.play_at("buff", pos, -6.0)
 		"sparkle":
-			Sfx.play_at("shoot", pos, -12.0)
+			Sfx.play_own(who, "swing", "shoot", pos, -15.0 if who == "minion" else -10.0)
 
 
 ## Plays the sound and the matching animation of an ability on every client.
@@ -1019,7 +1022,8 @@ func _rpc_ability_cast(champion_id: int, slot: int, pos: Vector3) -> void:
 	var ability: AbilityData = champion.get_ability(slot) if champion else null
 	if ability == null:
 		return
-	Sfx.play_at("spell" if ability.is_ultimate else String(ability.cast_sound), pos)
+	Sfx.play_own(String(champion.data.id), ["q", "w", "e", "r"][clampi(slot, 0, 3)],
+			"spell" if ability.is_ultimate else String(ability.cast_sound), pos)
 	champion.play_ability_animation(ability)
 	AbilityFx.cast(champion, ability)
 	if ability.is_ultimate:

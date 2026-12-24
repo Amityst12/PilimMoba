@@ -12,6 +12,7 @@ const RAM_BONUS: float = 2.6   ## The war elephant breaks towers.
 
 # Replicated (spawn)
 var minion_type: int = MinionType.MELEE
+var _has_trumpeted: bool = false  ## A war elephant trumpets when it goes into its first fight.
 var wave: int = 0
 
 # Server
@@ -108,8 +109,15 @@ func _build_model() -> void:
 	visual.add_child(_model)
 
 
+func sound_name() -> String:
+	return "elephant" if minion_type == MinionType.SIEGE else "minion"
+
+
 func _play_attack_animation() -> void:
 	super._play_attack_animation()
+	if minion_type == MinionType.SIEGE and not _has_trumpeted:
+		_has_trumpeted = true
+		Sfx.play_at("elephant_call", global_position, -5.0)
 	if _model:
 		_model.trigger_attack(get_windup())
 

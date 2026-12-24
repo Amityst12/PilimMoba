@@ -195,6 +195,7 @@ func _process(delta: float) -> void:
 		var side: Vector3 = global_basis.x * (0.2 if _left_foot else -0.2)
 		Fx.snow_puff(Game.current.local_fx_root(), global_position + side + Vector3(0.0, 0.12, 0.0), 3, 0.7, 0.38)
 		Fx.footprint(Game.current.local_fx_root(), global_position + side, _yaw)
+		Sfx.play_at("step", global_position, -16.0 if _entity == Game.current.local_champion else -22.0)
 	if _busy_left > 0.0 and not (running and _busy_locks_run <= 0.0):
 		return
 	_busy_left = 0.0
