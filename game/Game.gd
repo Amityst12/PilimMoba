@@ -993,7 +993,7 @@ func _rpc_moment(kind: String, champion_id: int) -> void:
 	moment.emit(kind, champion)
 	var power: float = MOMENTS.get(kind, 0.4)
 	var at: Vector3 = champion.display_position()
-	Fx.pillar(local_fx, at, GameConst.COLOR_GOLD, 5.0 + 9.0 * power, 0.7 + 0.5 * power)
+	Fx.pillar(local_fx, at, GameConst.COLOR_GOLD.darkened(0.45), 5.0 + 9.0 * power, 0.7 + 0.5 * power)
 	Fx.shockwave(local_fx, at, 2.0 + 4.5 * power, GameConst.COLOR_GOLD)
 	Fx.burst(local_fx, at + Vector3(0.0, 1.2, 0.0), GameConst.COLOR_GOLD, int(24.0 + 60.0 * power), 7.0, 1.2, 0.13, -3.0)
 	shake_camera_at(at, 0.35 + 0.4 * power)

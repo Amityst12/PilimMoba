@@ -5,6 +5,7 @@ extends Control
 
 const WORDS: Dictionary = {"triple": "TRIPLE KILL", "quadra": "QUADRA KILL", "penta": "PENTAKILL", "ace": "ACE"}
 
+var _dusk := TextureRect.new()
 var _flash: ColorRect
 var _rays: ColorRect
 var _band: ColorRect
@@ -20,6 +21,18 @@ func _init() -> void:
 	UI.full_rect(self)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
+	# The scene behind goes a little darker, so the gold shines instead of burning the snow white.
+	var shade := Gradient.new()
+	shade.offsets = PackedFloat32Array([0.0, 0.35, 0.62, 1.0])
+	shade.colors = PackedColorArray([Color(0.0, 0.01, 0.05, 0.55), Color(0.0, 0.01, 0.05, 0.72), Color(0.0, 0.01, 0.05, 0.40), Color(0.0, 0.01, 0.05, 0.0)])
+	var sky := GradientTexture2D.new()
+	sky.gradient = shade
+	sky.fill_to = Vector2(0.0, 1.0)
+	_dusk.texture = sky
+	_dusk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_dusk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(UI.full_rect(_dusk))
+	_dusk.anchor_bottom = 0.85
 	_flash = _sheet(self, null)
 	var add := CanvasItemMaterial.new()
 	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -112,17 +125,17 @@ func play(kind: String, champion: Champion) -> void:
 	_word.add_theme_font_size_override("font_size", 82 if _word.text.length() < 10 else 62)
 	_who.text = champion.player_name
 	_who.add_theme_color_override("font_color", tint)
-	_flash.color = Color(gold, 0.10 + 0.30 * power)
+	_flash.color = Color(gold, 0.06 + 0.16 * power)
 	var band := _band.material as ShaderMaterial
 	band.set_shader_parameter("tint", gold)
 	var light := _rays.material as ShaderMaterial
 	light.set_shader_parameter("tint", gold)
-	light.set_shader_parameter("strength", 0.25 + 0.6 * power)
+	light.set_shader_parameter("strength", 0.25 + 0.45 * power)
 	light.set_shader_parameter("aspect", size.x / maxf(size.y, 1.0))
 	_ribbon.scale = Vector2.ONE * lerpf(0.74, 1.0, power)
 	_word.scale = Vector2.ONE * 2.1
 	modulate.a = 1.0
-	for part: CanvasItem in [_rays, _art, _word, _who]:
+	for part: CanvasItem in [_dusk, _rays, _art, _word, _who]:
 		part.modulate.a = 0.0
 	visible = true
 	_flakes.amount = int(24.0 + 90.0 * power)
@@ -135,6 +148,8 @@ func play(kind: String, champion: Champion) -> void:
 	_tween.tween_property(_word, "modulate:a", 1.0, 0.12).set_delay(0.06)
 	_tween.tween_property(_word, "scale", Vector2.ONE, 0.42).set_delay(0.06).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_tween.tween_property(_who, "modulate:a", 1.0, 0.3).set_delay(0.32)
+	_tween.tween_property(_dusk, "modulate:a", 0.45 + 0.55 * power, 0.10)
+	_tween.tween_property(_dusk, "modulate:a", 0.0, 0.9).set_delay(1.3 + 1.1 * power)
 	_tween.tween_property(_rays, "modulate:a", 1.0, 0.25)
 	_tween.tween_property(_rays, "modulate:a", 0.0, 0.9).set_delay(1.3 + 1.1 * power)
 	_tween.chain().tween_property(self, "modulate:a", 0.0, 0.4)

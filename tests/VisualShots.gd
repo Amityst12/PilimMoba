@@ -74,6 +74,8 @@ func _run() -> void:
 	await _wait(float(NetworkManager.launch_options.get("lobby-time", 0.3)))
 	if "kits" in shot_list:
 		await _fill_lobby()
+	if "film" in shot_list:
+		await _film_lobby()
 	NetworkManager.start_match()
 	if "loading" in shot_list:
 		await _wait(0.72)
@@ -228,6 +230,8 @@ func _run() -> void:
 				await _music(game, hud, rig)
 			"voices":
 				await _voices(game, hud, rig)
+			"film":
+				await _film(game, hud, rig)
 			"story":
 				hud.visible = true
 				await _story(game, rig)
@@ -866,3 +870,81 @@ func _voices(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 	print("VOICE    pentakill during the ultimate's line")
 	game._rpc_moment("penta", me.net_id)
 	await _wait(4.0)
+
+
+func _mark(label: String) -> void:
+	print("FILM %.2f %s" % [Engine.get_process_frames() / 60.0, label])
+
+
+## Two friends against five, with every hero in the match.
+func _film_lobby() -> void:
+	_mark("lobby")
+	for i: int in range(7):
+		NetworkManager.request_add_bot(GameConst.TEAM_BLUE if i < 2 else GameConst.TEAM_RED)
+		await _wait(0.12)
+	var cast: Array[String] = ["erez", "edgy", "stephen", "nissim", "rogo", "yakir", "edgy"]
+	for id: int in NetworkManager.players.keys():
+		if id != 1 and not cast.is_empty():
+			NetworkManager.request_bot_champion(id, cast.pop_front())
+	await _wait(2.2)
+	_mark("lobby end")
+
+
+## A real pentakill through the rules of the game, a dance, and the fall of the base.
+func _film(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
+	hud.visible = true
+	rig.set_process(true)
+	rig.locked = true
+	var hero: Champion = game.local_champion
+	hero.level = 11
+	hero.ability_ranks = PackedInt32Array([3, 3, 3, 2])
+	var foes: Array[Champion] = []
+	for champion: Champion in game.champions:
+		var red: bool = champion.team == GameConst.TEAM_RED
+		if red:
+			foes.append(champion)
+		var place := Vector3(5.0 + 0.8 * (foes.size() % 2), 0.0, -4.5 + 1.8 * foes.size()) if red else Vector3(-6.0, 0.0, -2.0 + 2.0 * game.champions.find(champion))
+		champion.global_position = place
+		champion.net_position = place
+	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
+		for i: int in range(6):
+			var minion: Minion = game.spawn_minion(Minion.MinionType.MELEE if i < 3 else Minion.MinionType.CASTER, team)
+			minion.global_position = Vector3(Arena.team_sign(team) * (2.0 if i < 3 else 4.5), 0.0, -2.5 + 2.5 * float(i % 3))
+			minion.net_position = minion.global_position
+	hero.order_move(Vector3(1.0, 0.0, 0.0))
+	rig.target_distance = 17.0
+	_mark("fight")
+	await _wait(1.5)
+	for i: int in range(5):
+		var foe: Champion = null
+		for other: Champion in foes:
+			if not other.dead and (foe == null or hero.planar_distance_to_point(other.global_position) < hero.planar_distance_to_point(foe.global_position)):
+				foe = other
+		hero.health = hero.max_health
+		hero.mana = hero.max_mana
+		hero.order_attack(foe)
+		await _wait(0.35)
+		hero.try_cast([0, 2, 1, 0, 3][i], foe.global_position, foe.net_id)
+		await _wait(0.45 if i < 4 else 0.7)
+		hero.health = hero.max_health
+		foe.take_damage(foe.max_health * 3.0, GameConst.DamageType.TRUE, hero)
+		await _wait([0.6, 0.6, 1.3, 1.5, 2.6][i])
+	_mark("dance")
+	rig.target_distance = 9.0
+	game.cmd_taunt()
+	await _wait(3.6)
+	rig.target_distance = 20.0
+	_mark("dance end")
+	for champion: Champion in game.champions:
+		if champion.team == GameConst.TEAM_BLUE:
+			champion.global_position = Arena.nexus_position(GameConst.TEAM_RED) + Vector3(-4.8, 0.0, -2.2 + 2.2 * game.champions.find(champion))
+			champion.net_position = champion.global_position
+	await _wait(1.2)
+	_mark("finale")
+	for structure: Entity in game.structures:
+		if structure is Nexus and structure.team == GameConst.TEAM_RED:
+			structure.take_damage(structure.max_health * 2.0, GameConst.DamageType.TRUE, hero)
+			if not structure.dead:
+				structure.die(hero)
+	await _wait(12.0)
+	_mark("end")

@@ -76,6 +76,7 @@ var _announcement_box: Control
 var _announcement_label: Label
 var _announcement_band: ShaderMaterial
 var _announcement_tween: Tween
+var _announcement_waiting: Array = []
 var _kill_feed_box: VBoxContainer
 var _game_over_modal: EndScreen
 var _moments: MomentBanner
@@ -89,7 +90,11 @@ func _ready() -> void:
 		_game.local_champion_changed.connect(_on_local_champion_changed)
 		_game.announcement.connect(_on_announcement)
 		_game.kill_feed.connect(_on_kill_feed)
-		_game.moment.connect(func(kind: String, champion: Champion) -> void: _moments.play(kind, champion))
+		_game.moment.connect(func(kind: String, champion: Champion) -> void:
+			if _announcement_tween:
+				_announcement_tween.kill()
+			_announcement_box.modulate.a = 0.0
+			_moments.play(kind, champion))
 		_game.phase_changed.connect(_on_phase_changed)
 		_game.command_failed.connect(_on_command_failed)
 		_game.ping_received.connect(_on_ping_received)
@@ -228,6 +233,10 @@ func _build_ui() -> void:
 	_moments = MomentBanner.new()
 	root.add_child(_moments)
 	_chrome.append(_moments)
+	_moments.hidden.connect(func() -> void:
+		if not _announcement_waiting.is_empty() and _game.is_playing():
+			_on_announcement.callv(_announcement_waiting)
+		_announcement_waiting = [])
 	var speaker := SpeakerCard.new()
 	root.add_child(speaker)
 	_chrome.append(speaker)
@@ -785,6 +794,9 @@ func _title_font(text: String) -> Font:
 
 
 func _on_announcement(text: String, color: Color, big: bool) -> void:
+	if _moments.visible:  # A big moment has the stage; the news follows.
+		_announcement_waiting = [text, color, big]
+		return
 	if _announcement_tween:
 		_announcement_tween.kill()
 	_announcement_label.text = text

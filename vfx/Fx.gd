@@ -391,17 +391,18 @@ static func shockwave(parent: Node, pos: Vector3, radius: float, color: Color) -
 	var material: ShaderMaterial = ring.material_override
 	material.set_shader_parameter("edge_width", 0.18)
 	ring.scale = Vector3(0.3, 1.0, 0.3)
-	var disc: MeshInstance3D = ground_decal(holder, radius, SHAPE_DISC, Color(color, 0.6))
+	var filled: float = 0.6 * minf(1.0, 2.6 / radius)  # A wide one stays a wave and does not cover the fight.
+	var disc: MeshInstance3D = ground_decal(holder, radius, SHAPE_DISC, Color(color, filled))
 	var disc_material: ShaderMaterial = disc.material_override
 	disc_material.set_shader_parameter("fill_alpha", 0.55)
 	var tween: Tween = holder.create_tween().set_parallel(true)
 	tween.tween_property(ring, "scale", Vector3(1.05, 1.0, 1.05), 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_method(func(a: float) -> void: material.set_shader_parameter("color", Color(color.lightened(0.3), a)), 1.0, 0.0, 0.45)
-	tween.tween_method(func(a: float) -> void: disc_material.set_shader_parameter("color", Color(color, a)), 0.6, 0.0, 0.35)
+	tween.tween_method(func(a: float) -> void: disc_material.set_shader_parameter("color", Color(color, a)), filled, 0.0, 0.35)
 	tween.chain().tween_callback(holder.queue_free)
 	var center := Vector3(pos.x, 0.3, pos.z)
 	burst(parent, center, color, int(10 + radius * 6.0), 4.0 + radius * 1.8, 0.5, 0.14, -6.0)
-	star(parent, center + Vector3(0.0, 0.4, 0.0), color, 1.4 + radius * 1.1, 0.28)
+	star(parent, center + Vector3(0.0, 0.4, 0.0), color, minf(1.4 + radius * 1.1, 4.6), 0.28)
 	shards(parent, center, color.lerp(Color(0.75, 0.92, 1.0), 0.6), int(5 + radius * 3.0), 4.5 + radius * 0.9, 0.12 + radius * 0.02)
 	snow_puff(parent, center, int(5 + radius * 3.0), 1.5 + radius, 0.5 + radius * 0.14)
 	flash_light(parent, pos, color, 5.0, radius * 2.5, 0.35)
