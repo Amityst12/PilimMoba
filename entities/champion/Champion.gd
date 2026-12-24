@@ -276,6 +276,9 @@ func _server_tick(delta: float, now: float) -> void:
 		brain.think(delta, now)
 	if recall_end > 0.0 and now >= recall_end:
 		_complete_recall()
+	if carried:
+		velocity = Vector3.ZERO  # Orders given in the air are carried out after the landing.
+		return
 	if not _early_cast.is_empty():
 		_try_early_cast(now)
 
@@ -416,7 +419,7 @@ func try_cast(slot: int, target_pos: Vector3, target_id: int) -> String:
 	if statuses.stunned:
 		_early_cast = {"slot": slot, "pos": target_pos, "target_id": target_id, "until": now + EARLY}
 		return "stunned"
-	if wait > 0.05 or not _pending_cast.is_empty() or not _dash.is_empty():
+	if wait > 0.05 or carried or not _pending_cast.is_empty() or not _dash.is_empty():
 		_early_cast = {"slot": slot, "pos": target_pos, "target_id": target_id, "until": maxf(now + EARLY, cast_end) + 0.1}
 		return ""
 	if mana < ability.get_mana_cost(rank):

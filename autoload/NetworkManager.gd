@@ -531,6 +531,12 @@ func _parse_launch_options() -> void:
 			var referee: Node = match_script.new()
 			referee.name = "BotMatch"
 			add_child.call_deferred(referee)
+	if launch_options.has("pair-probe"):
+		var probe_script: GDScript = load("res://tests/PairProbe.gd") as GDScript
+		if probe_script:
+			var probe: Node = probe_script.new()
+			probe.name = "PairProbe"
+			add_child.call_deferred(probe)
 	if launch_options.has("autotest"):
 		var script: GDScript = load("res://tests/AutoTest.gd") as GDScript
 		if script:

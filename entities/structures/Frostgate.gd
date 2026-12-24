@@ -47,15 +47,16 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if not multiplayer.is_server():
+		_process_flying(delta)  # A guest only shows the flight, so it moves with every picture.
 	if light:
 		light.light_energy = 1.2 + sin(_time * 5.0) * 0.4
 
 
 func _physics_process(delta: float) -> void:
-	_process_flying(delta)
-
 	if not multiplayer.is_server():
 		return
+	_process_flying(delta)
 
 	var game := Game.current
 	if game == null or game.phase != Game.Phase.PLAYING:
@@ -114,6 +115,7 @@ func _rpc_start_flight(champ_id: int, start_pos: Vector3, land_pos: Vector3, dur
 	if champ == null:
 		return
 
+	champ.carried = true
 	_flying_champs[champ_id] = {
 		"champ": champ,
 		"start": start_pos,
@@ -134,6 +136,8 @@ func _process_flying(delta: float) -> void:
 		var data: Dictionary = _flying_champs[cid]
 		var champ: Champion = data["champ"]
 		if not is_instance_valid(champ) or champ.dead:
+			if is_instance_valid(champ):
+				champ.carried = false
 			finished_ids.append(cid)
 			continue
 
@@ -148,6 +152,7 @@ func _process_flying(delta: float) -> void:
 
 		if t >= 1.0:
 			champ.global_position = end
+			champ.carried = false
 			finished_ids.append(cid)
 			to_flight_landed(champ, end)
 

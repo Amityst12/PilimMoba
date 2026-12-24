@@ -3,7 +3,7 @@ extends RefCounted
 ## Global constants, enums and tuning values shared by every system.
 ## Balance the game from here: most numbers that affect pacing live in this file.
 
-const GAME_VERSION: String = "1.1.0"
+const GAME_VERSION: String = "1.2.0"
 const DEFAULT_PORT: int = 7777
 const MAX_PLAYERS: int = 10
 const MAX_TEAM_SIZE: int = 5
@@ -120,6 +120,9 @@ const HEALTH_RELIC_RADIUS: float = 3.5
 
 # --- Structures --------------------------------------------------------------
 const BACKDOOR_REDUCTION: float = 0.66
+## From here on towers and nexus take more and more damage, so that no match goes on forever.
+const SIEGE_TIME: float = 600.0
+const SIEGE_PER_MINUTE: float = 0.15
 const BACKDOOR_MINION_RADIUS: float = 12.0
 
 # --- Skill ranks -------------------------------------------------------------
@@ -156,6 +159,10 @@ static func team_name(team: int) -> String:
 ## Total XP needed to go from `level` to `level + 1`.
 static func xp_to_next_level(level: int) -> float:
 	return 180.0 + 90.0 * float(level - 1)
+
+
+static func siege_factor(time: float) -> float:
+	return 1.0 + SIEGE_PER_MINUTE * maxf(0.0, time - SIEGE_TIME) / 60.0
 
 
 static func respawn_time(level: int) -> float:

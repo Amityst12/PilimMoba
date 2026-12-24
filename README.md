@@ -91,7 +91,9 @@ Voice messages from a phone work too: `python tools/convert_voices.py amit kill 
   - **Rift Behemoth (Epic River Boss)**: 4,200 HP epic monster granting team-wide +15% AD, +20% AP, and 300 gold.
 - **Tall Grass / Bushes**: Conceals champions from enemy vision. Stepping into the same brush or attacking reveals stealth.
 - **Structures**: Defensive Turrets with attack prioritization and Nexus structures.
-- **Minion Waves**: Continuous waves of melee and caster minions clashing in lanes.
+- **Minion Waves**: Two rows of melee and caster minions that meet across the whole bridge. Every third wave (later every wave) is led by a **War Elephant** that draws the fire of towers and breaks them.
+- **Soft Collision**: Units make room for each other. Minions step aside for a walking hero, heroes walk around each other.
+- **Siege Time**: From minute 10 on towers and Nexus take more damage every minute, so matches come to an end.
 - **Adaptive 16:9 Display**: Strict 16:9 aspect ratio preservation across all screen sizes with static resolution presets (720p, 768p, 900p, 1080p, 2K).
 
 ---

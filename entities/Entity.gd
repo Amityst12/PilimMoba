@@ -79,6 +79,8 @@ var _death_anim: float = 0.0
 var _step_from: Vector3 = Vector3.ZERO
 var _step_to: Vector3 = Vector3.ZERO
 var _smooth: Vector3 = Vector3.ZERO
+## In the air on the way from the frost gate. Nothing else moves the unit then, on the host and on every guest.
+var carried: bool = false
 
 @onready var visual: Node3D = get_node_or_null("Visual") as Node3D
 @onready var synchronizer: MultiplayerSynchronizer = get_node_or_null("Sync") as MultiplayerSynchronizer
@@ -182,11 +184,11 @@ func _give_way() -> void:
 
 ## Whether others have to walk around it. Not in the middle of a leap or while it cannot be touched.
 func is_solid() -> bool:
-	return not dead and (status_flags & GameConst.FLAG_UNTARGETABLE) == 0
+	return not dead and not carried and (status_flags & GameConst.FLAG_UNTARGETABLE) == 0
 
 
 func _process(delta: float) -> void:
-	if not multiplayer.is_server() and mobile:
+	if not multiplayer.is_server() and mobile and not carried:
 		_since_sync += delta
 		var target: Vector3 = net_position + net_velocity * minf(_since_sync, 0.12)
 		if global_position.distance_squared_to(target) > 16.0:

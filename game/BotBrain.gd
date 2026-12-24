@@ -58,7 +58,8 @@ func think(delta: float, now: float) -> void:
 			_retreating = false
 			_rest = 0.0
 			_brave_until = now + 15.0
-	if _retreating or tower_on_me:
+	var open: bool = hp > 0.45 and _is_way_open()
+	if _retreating or (tower_on_me and not open):
 		_retreat(enemy_champions, now)
 		return
 
@@ -68,6 +69,14 @@ func think(delta: float, now: float) -> void:
 		if relic != null and champion.planar_distance_to_point(relic.global_position) < 24.0:
 			if champion.order != Champion.Order.MOVE or champion.order_point.distance_to(relic.global_position) > 1.0:
 				champion.order_move(relic.global_position)
+			return
+
+	# --- A won fight becomes a tower -----------------------------------------------------------
+	if open and _enemy_champions_near(5.5).is_empty():
+		var prize: Entity = _choose_structure_target(true)
+		if prize:
+			if champion.order != Champion.Order.ATTACK or champion.order_target_id != prize.net_id:
+				champion.order_attack(prize)
 			return
 
 	# --- Champion fights --------------------------------------------------------------------
@@ -161,14 +170,23 @@ func _choose_minion_target(enemy_tower: Tower) -> Minion:
 	return null
 
 
-func _choose_structure_target() -> Entity:
+## At least two more of us on their feet than of them.
+func _is_way_open() -> bool:
+	var ahead: int = 0
+	for other: Champion in Game.current.champions:
+		if not other.dead:
+			ahead += 1 if other.team == champion.team else -1
+	return ahead >= 2
+
+
+func _choose_structure_target(open: bool = false) -> Entity:
 	var game := Game.current
 	for structure: Entity in game.structures:
 		if not structure.is_targetable_by(champion.team):
 			continue
-		if champion.planar_distance_to_point(structure.global_position) > 14.0:
+		if champion.planar_distance_to_point(structure.global_position) > (24.0 if open else 14.0):
 			continue
-		if structure is Tower and not _tower_busy_with_minions(structure as Tower) and champion.health_fraction() < 0.9:
+		if structure is Tower and not _tower_busy_with_minions(structure as Tower) and champion.health_fraction() < (0.6 if open else 0.9):
 			continue
 		if _allied_minions_near(structure.global_position, 11.0) == 0 and structure is Tower:
 			continue
