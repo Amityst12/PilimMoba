@@ -87,6 +87,7 @@ var dash_color: Color = Color(0.7, 0.85, 1.0)
 var shield_style: String = ""
 var shield_color: Color = Color(0.55, 0.8, 1.0)
 var _dash_ribbon: Node3D
+var _charge_fx: Node3D
 var _dash_linger: float = 0.0
 var _ghost_left: float = 0.0
 var _bubble: MeshInstance3D
@@ -897,6 +898,7 @@ func _process(delta: float) -> void:
 		_update_dash_fx(delta)
 		_update_shield_fx(delta)
 		_update_status_fx()
+		_update_charge_fx()
 
 
 ## A dash leaves afterimages and a streak of light, and lands with its own effect.
@@ -921,6 +923,20 @@ func _update_dash_fx(delta: float) -> void:
 			_dash_ribbon = null
 			if not dead:
 				AbilityFx.dash_landing(self, dash_style, dash_color)
+
+
+## The passive is full: the next basic attack is something special.
+func is_charged() -> bool:
+	return data != null and data.passive is WalkChargePassive and passive_stacks >= data.passive.max_stacks
+
+
+func _update_charge_fx() -> void:
+	var charged: bool = not dead and is_charged()
+	if charged and _charge_fx == null:
+		_charge_fx = AbilityFx.buffalo_ready(self, data.passive.color)
+	elif not charged and _charge_fx != null:
+		AbilityFx.end_status(_charge_fx)
+		_charge_fx = null
 
 
 ## A new shield ability replaces the look of the previous one.

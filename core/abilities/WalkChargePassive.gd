@@ -32,7 +32,7 @@ func on_basic_attack(caster: Champion, target: Entity) -> float:
 	caster.passive_timer = 0.0
 	caster.apply_status(GameConst.Status.SHIELD, caster.max_health * shield_max_health_ratio, shield_duration, caster, id)
 	if Game.current:
-		Game.current.play_fx("impact", target.global_position + Vector3(0.0, 0.2, 0.0), {"color": color, "radius": 1.8})
+		Game.current.play_fx("ram", target.global_position, {"color": color, "dir": AbilityData.aim_direction(caster, target.global_position), "who": caster.sound_name()})
 	if target.is_structure():
 		return bonus_damage
 	target.apply_status(GameConst.Status.SLOW, slow, slow_duration, caster, id)

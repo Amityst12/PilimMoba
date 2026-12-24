@@ -7,6 +7,8 @@ uniform vec3 tint : source_color = vec3(1.0);
 uniform int mode = 0;
 uniform float fade = 1.0;
 uniform float hit = 0.0;
+// Half the opening angle of a wall around -Z in radians, 0 = all around.
+uniform float cone = 0.0;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 
 varying vec3 local;
@@ -40,6 +42,9 @@ void fragment() {
 		float up = clamp(UV.y, 0.0, 1.0);
 		v = up * up * (0.25 + 1.5 * smoothstep(0.38, 0.78, n)) + smoothstep(0.90, 1.0, up) * 0.8;
 		c = mix(tint, vec3(1.0), 0.25 * up * up);
+		if (cone > 0.0) {
+			v *= smoothstep(cone, cone - 0.12, abs(atan(local.x, -local.z)));
+		}
 	} else {
 		vec3 fn = normalize(cross(dFdx(local), dFdy(local)) + vec3(0.000001));
 		float sparkle = 0.5 + 0.5 * sin(dot(fn, vec3(9.1, 14.7, 11.3)) + TIME * 1.6);

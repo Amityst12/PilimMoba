@@ -650,5 +650,7 @@ static func play(kind: String, parent: Node, pos: Vector3, params: Dictionary) -
 			burst(parent, pos + Vector3(0.0, 0.4, 0.0), color, 18, 2.2, 0.9, 0.11, 3.5)
 		"sparkle":
 			star(parent, pos, color, 1.0, 0.16)
+		"ram":
+			AbilityFx.ram(parent, pos, params.get("dir", Vector3.FORWARD), color)
 		_:
 			burst(parent, pos, color)

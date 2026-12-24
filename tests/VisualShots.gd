@@ -214,6 +214,8 @@ func _run() -> void:
 				await _kits(game, rig)
 			"portraits":
 				await _portraits()
+			"poses":
+				await _poses(StringName(NetworkManager.launch_options.get("hero", "erez")))
 			"moments":
 				hud.visible = true
 				rig.set_process(true)
@@ -469,6 +471,27 @@ func _kits(game: Game, rig: CameraRig) -> void:
 				image.save_jpg("%s/kit_%s_%d_%d.jpg" % [_dir, id, slot, k], 0.88)
 			await _wait(0.55)
 			hero.order_stop()
+		if hero.data.passive is WalkChargePassive:
+			# Fully charged, walking with warm shoulders, and the ram itself.
+			for scene: int in range(3):
+				hero.global_position = Vector3(-2.6 if scene < 2 else 0.1, 0.0, 0.0)
+				hero.passive_stacks = hero.data.passive.max_stacks if scene != 1 else 0
+				hero.cooldown_ends = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+				hero.mana = hero.max_mana
+				if scene == 1:
+					hero.order_move(Vector3(3.0, 0.0, -2.0))
+					hero.try_cast(1, foe.global_position, foe.net_id)
+				elif scene == 2:
+					hero.order_attack(foe)
+				await _wait([0.6, 0.45, 0.30][scene])
+				for k: int in range(3):
+					await RenderingServer.frame_post_draw
+					var image: Image = get_viewport().get_texture().get_image()
+					image.resize(640, 360, Image.INTERPOLATE_BILINEAR)
+					image.save_jpg("%s/kit_%s_%d_%d.jpg" % [_dir, id, 4 + scene, k], 0.88)
+					await _wait(0.10)
+				hero.order_stop()
+				await _wait(0.3)
 		hero.global_position = Vector3(-40.0 + 2.0 * hero.net_id, 0.0, 9.0)
 		foe.global_position = Vector3(-40.0 + 2.0 * foe.net_id, 0.0, 9.0)
 
@@ -512,7 +535,11 @@ func _story(game: Game, rig: CameraRig) -> void:
 	_results.append("STORY death clip %s speed %.2f scale %s" % [model.anim.assigned_animation, model.anim.speed_scale, hero.visual.scale])
 	await _save("story_death")
 	hero.respawn()
-	await _wait(0.8)
+	await _wait(0.25)
+	hero.global_position = Vector3(-1.2, 0.0, 0.0)
+	await _wait(0.12)
+	await _save("story_respawn")
+	await _wait(0.6)
 	_results.append("STORY respawn clip %s visible %s scale %s" % [model.anim.assigned_animation, hero.visual.visible, hero.visual.scale])
 	for structure: Entity in game.structures:
 		if structure is Tower and structure.team == GameConst.TEAM_RED:
@@ -526,7 +553,7 @@ func _story(game: Game, rig: CameraRig) -> void:
 	var missing: PackedStringArray = []
 	for sound: String in ["announce", "blink", "buff", "cast", "click", "dash", "death", "explosion", "heal", "hit", "horn",
 			"hover", "impact", "levelup", "minion_death", "powerup", "shoot", "slash", "spell", "victory", "defeat", "gold", "buy", "level_ability"]:
-		if Sfx._get_stream(sound) == null:
+		if not Sfx.has(sound):
 			missing.append(sound)
 	_results.append("STORY missing sounds: %s" % [missing])
 
@@ -644,7 +671,8 @@ func _measure(label: String, seconds: float = 3.0) -> void:
 
 ## Renders every champion on a transparent background: a head shot and a full body picture.
 ## tools/make_ui_art.py turns them into the framed portraits used by the interface.
-func _portraits() -> void:
+## A small photo studio with its own light and camera.
+func _studio() -> SubViewport:
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
@@ -669,6 +697,37 @@ func _portraits() -> void:
 		light.light_energy = spec[2]
 		light.shadow_enabled = is_equal_approx(spec[2], 1.35)
 		viewport.add_child(light)
+	return viewport
+
+
+## Every clip of one hero at a few moments, each from the front and from the camera of the game.
+func _poses(id: StringName) -> void:
+	var viewport: SubViewport = _studio()
+	viewport.size = Vector2i(460, 460)
+	var camera: Camera3D = viewport.find_children("*", "Camera3D", true, false)[0]
+	camera.fov = 30.0
+	var model := ChampionDB.get_champion(id).model_scene.instantiate() as RiggedChampionModel
+	viewport.add_child(model)
+	await get_tree().process_frame
+	model.set_process(false)
+	for clip: String in model.anim.get_animation_list():
+		model.anim.play(clip, 0.0)
+		for part: float in [0.12, 0.4, 0.7]:
+			model.anim.seek(part * model.anim.current_animation_length, true)
+			model.anim.pause()
+			for view: String in ["front", "back"]:
+				camera.global_position = Vector3(-2.2, 2.1, -5.6) if view == "front" else Vector3(1.6, 5.4, 5.0)
+				camera.look_at(Vector3(0.0, 1.15, 0.0))
+				for i: int in range(3):
+					await get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				viewport.get_texture().get_image().save_png("%s/pose_%s_%d_%s.png" % [_dir, clip.validate_filename(), roundi(part * 100.0), view])
+	viewport.queue_free()
+
+
+func _portraits() -> void:
+	var viewport: SubViewport = _studio()
+	var camera: Camera3D = viewport.find_children("*", "Camera3D", true, false)[0]
 	for id: StringName in ChampionDB.IDS:
 		var model := ChampionDB.get_champion(id).model_scene.instantiate() as RiggedChampionModel
 		viewport.add_child(model)
@@ -702,7 +761,7 @@ func _spawn_lineup(game: Game) -> Array[Node3D]:
 		var data: ChampionData = ChampionDB.get_champion(ChampionDB.IDS[i])
 		var model: Node3D = data.model_scene.instantiate() as Node3D
 		game.add_child(model)
-		model.position = Vector3((float(i) - 3.0) * 2.1, 0.0, -4.5)
+		model.position = Vector3((float(i) - 3.5) * 2.0, 0.0, -4.5)
 		model.rotation.y = PI
 		models.append(model)
 	return models

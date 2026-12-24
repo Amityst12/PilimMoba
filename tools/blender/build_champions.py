@@ -1,4 +1,4 @@
-"""All seven champions: one parametric humanoid, individual outfits, shared animation set.
+"""All eight champions: one parametric humanoid, individual outfits, shared animation set.
 Run: blender --background --python tools/blender/build_champions.py [-- erez rogo ...]"""
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
@@ -25,6 +25,7 @@ class Hero:
             B["hand_" + s] = (m(w), m((w[0], w[1] + .05, w[2] - .14)), "fore_" + s)
             B["thigh_" + s] = (m((hip * .62, 0, .84)), m((hip * .72, .03, .46)), "hips")
             B["shin_" + s] = (m((hip * .72, .03, .46)), m((hip * .76, 0, .06)), "thigh_" + s)
+        B.update(self.extra_bones())
         self.B, self.wrist = B, w
         self.arm = make_armature("Rig", B)
         b = self.b = Builder("Body", unified=True)
@@ -53,6 +54,15 @@ class Hero:
                   None, grad(mix(pants, BLACK, .22), pants, .2, .8), "cloth", self._sided("thigh", "shin", s), angle=80)
             self.boot(s, k, leg, hip, boots)
         self.face()
+
+    def extra_bones(self):
+        return {}
+
+    def gait(self, p, t):
+        return p
+
+    def more_clips(self, st, run_fn, strike):
+        return []
 
     def make_hand(self, s, pose, col, mat):
         """Four fingers and a thumb: "grip" closes around a handle that points forward, "open" carries, "relaxed" hangs."""
@@ -335,7 +345,8 @@ class Hero:
             return keyed([(0, pets(dict(st))), (.24, w), (.40, h), (.58, f), (1, pets(dict(st)))])
         A = self.arm
         add_action(A, "idle-loop", 2.4, idle_fn, step=6)
-        add_action(A, "run-loop", .62, run_fn, step=2)
+        walk = lambda t: self.gait(run_fn(t), t)
+        add_action(A, "run-loop", .62, walk, step=2)
         add_action(A, "attack", 1.0, strike(*attack), step=2)
         add_action(A, "attack2", 1.0, strike(*(attack2 or attack)), step=2)
         up = cast or ({"arm_l": (40, 40, 0), "arm_r": (40, -40, 0), "fore_l": (100, 0, 0), "fore_r": (100, 0, 0), "spine": (-20, 0, 0), "hips": (0, 0, 0, 0, 0, -.12), "thigh_l": (30, 8, 0), "thigh_r": (26, -8, 0), "shin_l": (-52, 0, 0), "shin_r": (-52, 0, 0)},
@@ -357,6 +368,8 @@ class Hero:
         add_action(A, "dance-loop", beat, groove(base, moves), step=2)
         fall = {"root": (84, 0, 0, 0, -.1, .16), "spine": (-6, 0, 0), "head": (-12, 0, 24), "arm_l": (30, 75, 0), "arm_r": (20, -80, 0), "fore_l": (20, 0, 0), "fore_r": (30, 0, 0), "thigh_l": (26, 10, 0), "shin_l": (-48, 0, 0), "thigh_r": (4, -10, 0), "shin_r": (-8, 0, 0)}
         hurt = {"hips": (0, 0, 0, 0, -.05, -.2), "spine": (22, 0, 10), "chest": (14, 0, 0), "head": (26, 0, 0), "arm_l": (-30, 45, 0), "arm_r": (-30, -45, 0), "thigh_l": (46, 5, 0), "shin_l": (-80, 0, 0), "thigh_r": (30, -5, 0), "shin_r": (-76, 0, 0), "root": (10, 0, 0)}
+        for name, length, fn, step in self.more_clips(st, walk, strike):
+            add_action(A, name, length, fn, step=step)
         for p in (fall, hurt):
             pets(p, 0, -.2, 0)
         add_action(A, "death", 1.2, keyed([(0, pets(dict(st))), (.22, hurt), (.62, fall), (.72, {**fall, "root": (80, 0, 0, 0, -.1, .2)}), (.85, fall), (1, fall)]), step=2)
@@ -405,6 +418,9 @@ ULTS = {
              {"arm_l": (96, 14, 0), "arm_r": (120, -60, 0), "fore_l": (16, 0, 0), "fore_r": (10, 0, 0), "root": (0, 0, 360), "spine": (6, 0, 0), "head": (12, 0, 0), "hips": (0, 0, 0, 0, 0, .10), "thigh_r": (22, 0, 0), "shin_r": (-44, 0, 0), "cape1": (-34, 0, 0)}),
 }
 # --- Victory dances: (seconds, pose, moves); a move is (bone, axis, amount, swings per loop, phase[, kind]) ---
+ULTS["duckduck"] = ({"spine": (16, 0, 0), "chest": (20, 0, 0), "head": (14, 0, 0), "jaw": (-8, 0, 0), "arm_l": (-46, 62, 0), "arm_r": (-46, -62, 0), "fore_l": (30, 0, 0), "fore_r": (30, 0, 0), "hips": (0, 0, 0, 0, -.12, .04)},
+                    {"spine": (-24, 0, 0), "chest": (-16, 0, 0), "head": (32, 0, 0), "jaw": (-44, 0, 0), "arm_l": (-70, 78, 0), "arm_r": (-70, -78, 0), "fore_l": (8, 0, 0), "fore_r": (8, 0, 0), "hips": (0, 0, 0, 0, .28, -.12), **_LUNGE},
+                    {"spine": (-28, 0, 0), "chest": (-18, 0, 0), "head": (38, 0, 0), "jaw": (-50, 0, 0), "arm_l": (-76, 84, 0), "arm_r": (-76, -84, 0), "fore_l": (6, 0, 0), "fore_r": (6, 0, 0), "hips": (0, 0, 0, 0, .32, -.13), **_LUNGE})
 _STEP = [("thigh_l", 0, 40, 2, 0, "up"), ("shin_l", 0, -62, 2, 0, "up"), ("thigh_r", 0, 40, 2, .5, "up"), ("shin_r", 0, -62, 2, .5, "up")]
 DANCES = {
     "erez": (2.0, {"arm_r": (160, -18, 0), "fore_r": (24, 0, 0), "hand_r": (-24, 0, 0), "arm_l": (-8, 46, 0), "fore_l": (96, 0, 0), "head": (14, 0, 0)},
@@ -422,6 +438,12 @@ DANCES = {
     "edgy": (2.4, {"arm_l": (72, 48, 0), "arm_r": (140, -44, 0), "fore_l": (30, 0, 0), "fore_r": (12, 0, 0), "head": (10, 0, 0), "cape1": (-34, 0, 0), "thigh_r": (26, -4, 0), "shin_r": (-66, 0, 0)},
              [("root", 2, 360, 1, 0, "turn"), ("hips", 5, .09, 1, 0, "hop"), ("arm_l", 0, 18, 1, 0), ("arm_r", 0, 18, 1, .25), ("chest", 1, 9, 1, 0), ("hips", 1, 6, 1, .1), ("head", 1, 9, 1, .3), ("cape1", 0, -10, 2, 0), ("shin_r", 0, 22, 1, 0)]),
 }
+
+
+# The Yemenite step: to the side, behind, to the side, with the arms up.
+DANCES["duckduck"] = (2.0, {"arm_l": (104, -26, 14), "arm_r": (104, 26, -14), "fore_l": (58, 0, 0), "fore_r": (58, 0, 0), "head": (8, 0, 0)},
+                      [("hips", 3, .14, 1, 0), ("hips", 5, .07, 2, 0, "hop"), ("hips", 1, 9, 1, 0), ("hand_l", 1, 28, 4, 0), ("hand_r", 1, 28, 4, .5), ("fore_l", 1, 18, 2, 0), ("fore_r", 1, 18, 2, 0), ("head", 2, 15, 2, .1),
+                       ("chest", 2, 11, 2, 0), ("jaw", 0, -18, 4, 0, "up")] + _STEP)
 
 
 def punch(s):
@@ -781,7 +803,185 @@ def edgy():
     h.finish()
 
 
-ALL = dict(erez=erez, stephen=stephen, amit=amit, nissim=nissim, rogo=rogo, yakir=yakir, edgy=edgy)
+class Duck(Hero):
+    """A duck on the same skeleton: a bill with a jaw, webbed feet, feathers along the arms and a tail."""
+    ORANGE, DEEP = hexc("#ff9d1c"), hexc("#d9660f")
+
+    def extra_bones(self):
+        return {"jaw": ((0, .16, 1.80), (0, .52, 1.77), "head")}
+
+    def strand(self, way, width, col, tipc=None, ref=(0, 1, 0), flat=.6, segs=6, rings=6, bone="head", glow=.38):
+        """A feather: black for most of its length, only the tip glows."""
+        a, d = Vector(way[0]), Vector(way[-1]) - Vector(way[0])
+        l2, n = max(1e-6, d.length_squared), len(way)
+        rad = [width * (.62, 1.0, .86, .55)[min(3, int(i * 4 / n))] for i in range(n - 1)] + [width * .08]
+        self.b.add(limb(way, rad, segs, rings, flat=flat, ref=ref), None, lambda p, n: mix(mix(col, BLACK, .25), tipc or mix(col, WHITE, .22), smooth(glow, 1.0, (p - a).dot(d) / l2)), "hair", bone, angle=80, jitter=.07, ao=.8)
+
+    def boot(self, s, k, leg, hip, col):
+        b, kw, at = self.b, dict(mat="leather", bone="shin_" + s), T(hip * .75 * k, 0, 0)
+        O, D = self.ORANGE, self.DEEP
+        b.add(lathe([(.058, .03), (.062, .10), (.056, .18), (.064, .24), (.060, .30), (.075, .40)], 14), at, grad(D, O, .02, .36), angle=70, **kw)
+        for zz in (.12, .19, .26):
+            b.add(lathe([(.058, -.012), (.070, 0), (.058, .012)], 14, cap=False), at @ T(0, 0, zz), D, angle=70, **kw)
+        for i in range(9):  # Feather trousers.
+            a = math.tau * i / 9
+            c, q = math.cos(a), math.sin(a)
+            self.strand([(hip * .75 * k + c * .075, q * .075, .50), (hip * .75 * k + c * .135, q * .135, .42), (hip * .75 * k + c * .120, q * .120, .30)], .062, mix(col, hexc("#5a34b4"), .25), hexc("#6d3fd6"), ref=(c, q, 0), bone="shin_" + s)
+        turn = T(hip * .76 * k, .02, .035) @ R('Z', -9 * k)
+        web = [(-.05, -.09), (-.075, .02), (-.19, .29), (-.10, .27), (0, .36), (.10, .27), (.19, .29), (.075, .02), (.05, -.09)]
+        b.add(plate([(x, -y) for x, y in reversed(web)], .036, .012), turn @ R('X', 90), lambda p, n: mix(D, O, .55), angle=60, **kw)
+        for x, y in ((-.175, .285), (0, .345), (.175, .285)):
+            b.add(limb([(0, -.03, .045), (x * .55, y * .55, .040), (x, y, .016)], [.050, .036, .022], 9, 7), turn, O, angle=80, **kw)
+            b.add(lathe([(.020, 0), (.013, .035), (0, .062)], 7), turn @ T(x, y, .014) @ R('Z', -math.degrees(math.atan2(x, y))) @ R('X', -96), hexc("#2a1a14"), **kw)
+        b.add(limb([(0, -.05, .04), (0, -.13, .015)], [.034, .014], 8, 4), turn, D, angle=80, **kw)
+
+    def face(self):
+        b, r, plume = self.b, self.hr, self.c["hair"]
+        z = self.hz = 1.66 + r * .86
+        sheen, violet = hexc("#6a37e0"), hexc("#a45cff")
+        self.front = lambda x, q, out=0.0: Vector((x * r, math.sqrt(max(0, 1 - x * x - q * q)) * r * (1 + out), z + q * r))
+        skull = ball(r * .98, r, r, 32, 22)
+        for v in skull.verts:  # Full cheeks, a narrow crown and a hint of feathers.
+            q = v.co.z / r
+            fat = 1 + .13 * gauss(q + .38, .36) - .07 * gauss(q - .85, .3)
+            v.co.x, v.co.y = v.co.x * fat, v.co.y * fat
+            v.co += v.co.normalized() * r * .010 * math.sin(math.atan2(v.co.x, v.co.y) * 19 + 7 * q)
+        b.add(skull, T(0, 0, z), lambda p, n: mix(mix(plume, BLACK, .15), sheen, .24 * smooth(-.1, 1, n.z) + .16 * smooth(.2, 1, abs(n.x))), "cloth", "head", angle=80)
+        O, D, mouth = self.ORANGE, self.DEEP, hexc("#7a1030")
+
+        def bill(w, l, th, low):
+            t = ball(1, 1, 1, 26, 16)
+            for v in t.verts:
+                x, y, q = v.co
+                f, s = (y + 1) / 2, max(1e-3, math.sqrt(max(0, 1 - y * y)))
+                blunt = s ** -.45
+                wide = w * (.80 + .36 * smooth(.40, .92, f))
+                lift = .055 * (1 - f) ** 2 + .040 * smooth(.62, 1, f) + .050 * abs(x * blunt) ** 3 * (1 - f)
+                h = min(.006, q * blunt * th) if low else max(-.006, q * blunt * th * (1.55 - 1.05 * f))
+                v.co = Vector((x * blunt * wide, l * f, h + lift))
+            return t
+        root = T(0, r * .70, z - r * .30)
+        b.add(bill(.172, .43, .085, False), root, lambda p, n: mouth if n.z < -.6 else mix(O, mix(O, D, .75), smooth(r * .70 + .30, r * .70 + .43, p.y)), "skin", "head", angle=70)
+        b.add(bill(.152, .385, .060, True), root @ T(0, .01, -.016), lambda p, n: mouth if n.z > .6 else mix(D, O, .35), "skin", "jaw", angle=70)
+        b.add(ball(.070, .130, .020, 12, 8), root @ T(0, .20, .012), hexc("#ff6f8e"), "skin", "jaw")
+        for k in (-1, 1):
+            b.add(ball(.013, .026, .010, 8, 6), root @ T(.052 * k, .150, .105) @ R('Z', 14 * k), hexc("#5c2408"), "leather", "head")
+            at = self.front(.40 * k, .26)
+            M = T(at.x, at.y - r * .10, at.z) @ R('Z', -20 * k)
+            b.add(ball(r * .30, r * .22, r * .35, 18, 12), M, hexc("#f1e8ff"), "skin", "head", angle=80, ao=.4)
+            b.add(ball(r * .185, r * .06, r * .215, 16, 8), M @ T(-.012 * k, r * .185, -.004), hexc("#b03cff"), "glow", "head")
+            b.add(ball(r * .082, r * .05, r * .150, 12, 8), M @ T(-.014 * k, r * .222, -.004), BLACK, "leather", "head")
+            b.add(ball(r * .040, r * .02, r * .045, 8, 6), M @ T(.014, r * .262, r * .085), WHITE, "glow", "head")
+            for size, slope, off, up in ((1.13, .62, .10, True), (1.10, -.10, -.20, False)):  # Heavy lids that slant inwards: he is not in the mood.
+                lid = ball(r * .30 * size, r * .22 * size * 1.24, r * .35 * size, 18, 12)
+                bmesh.ops.bisect_plane(lid, geom=lid.verts[:] + lid.edges[:] + lid.faces[:], plane_co=(0, 0, r * off), plane_no=(slope * k, 0, -1) if up else (slope * k, 0, 1), clear_outer=True)
+                b.add(lid, M, mix(plume, sheen, .38 if up else .22), "hair", "head", angle=70)
+            brow = [self.front(x * k, q, .16) for x, q in ((.10, .34), (.34, .50), (.62, .66), (.80, .72))]
+            self.strand(brow, .046, mix(plume, BLACK, .4), violet, ref=(0, 1, 0), flat=.8)
+        # A crest like a black flame, rooted along the middle of the skull.
+        for col, lean, size in ((0, 0, 1.0), (-.27, -.42, .82), (.27, .42, .82)):
+            for i in range(6 if col == 0 else 5):
+                a = math.radians(50 - 25 * i - (12 if col else 0))
+                d = Vector((col, math.sin(a), math.cos(a))).normalized()
+                p, l = Vector((0, 0, z)) + d * r * .88, r * size * (.80, 1.16, 1.40, 1.38, 1.14, .82)[i]
+                self.strand([p, p + d * l * .34 + Vector((lean * .10 * r, -.10 * l, 0)), p + d * l * .52 + Vector((lean * .34 * r, -.40 * l, .04 * l)), p + d * l * .60 + Vector((lean * .50 * r, -.72 * l, .06 * l)), p + d * l * .56 + Vector((lean * .72 * r, -1.10 * l, .12 * l))], .098 * size + .008, plume, hexc("#7436e6"), ref=(.85 if col == 0 else -lean * 2, .1, .5), flat=.5, rings=9, glow=.55)
+        for x, dx, l in ((-.10, -.34, .62), (.10, -.16, .46)):  # Two stray feathers fall over the forehead.
+            p = Vector((x * r, r * .62, z + r * .74))
+            self.strand([p, p + Vector((dx * r * .2, r * .30, r * .16)), p + Vector((dx * r * .7, r * .50, -r * .02)), p + Vector((dx * r, r * .46, -l * r * .55))], .056, plume, violet, ref=(0, .8, .8), flat=.5, rings=8)
+
+    def gait(self, p, t):
+        """He waddles: the whole body leans over the foot that carries it, the head stays behind."""
+        c = math.cos(t * math.tau)
+        for bone, turn in (("hips", (0, 8 * c, 0, .035 * c)), ("chest", (0, -4 * c, 0)), ("head", (0, -6 * c, 0, 0, .03 * math.cos(2 * t * math.tau), 0))):
+            p[bone] = tuple(x + y for x, y in zip((tuple(p.get(bone, ())) + (0,) * 6)[:6], tuple(turn) + (0,) * (6 - len(turn))))
+        return p
+
+    def more_clips(self, st, run_fn, strike):
+        def arms(p, t, turns):
+            """Both arms draw big circles beside the body."""
+            a = math.tau * turns * t
+            for s, k in (("l", 1), ("r", -1)):
+                p["arm_" + s], p["fore_" + s], p["hand_" + s] = (math.degrees(a), 44 * k * math.cos(a), 44 * k * math.sin(a)), (10, 0, 0), (0, 0, 0)
+            return p
+        def warm(t):
+            s = math.sin(t * math.tau * 2)
+            return arms({**st, "chest": (9 * s, 0, 0), "spine": (-4 + 3 * s, 0, 0), "head": (-4, 13 * math.sin(t * math.tau), 0), "hips": (0, 0, 0, 0, 0, .045 * abs(s) - .03), "jaw": (-9 * max(0, s), 0, 0)}, t, 2)
+        low = {"thigh_l": (66, 6, 0), "shin_l": (-62, 0, 0), "thigh_r": (-36, -6, 0), "shin_r": (-44, 0, 0)}
+        bowl = ({"arm_r": (-82, -14, 0), "fore_r": (14, 0, 0), "arm_l": (52, 24, 0), "spine": (-14, 0, -12), "chest": (-6, 0, -24), "head": (12, 0, 26), "hips": (0, 0, 0, 0, -.10, -.06), "thigh_l": (30, 6, 0), "shin_l": (-40, 0, 0)},
+                {"arm_r": (40, -4, 0), "fore_r": (6, 0, 0), "arm_l": (-46, 44, 0), "spine": (-34, 0, 8), "chest": (-16, 0, 18), "head": (36, 0, -16), "jaw": (-16, 0, 0), "hips": (0, 0, 0, 0, .30, -.26), **low},
+                {"arm_r": (118, -8, 0), "fore_r": (16, 0, 0), "arm_l": (-40, 40, 0), "spine": (-20, 0, 10), "chest": (-8, 0, 22), "head": (22, 0, -18), "jaw": (-10, 0, 0), "hips": (0, 0, 0, 0, .28, -.20), **low})
+        return [("jachnun_roll", 1.0, strike(*bowl), 1), ("shoulder_warm_up", 1.0, warm, 1), ("run_shoulder_warm_up-loop", .62, lambda t: arms(run_fn(t), t, 1), 1)]
+
+
+def duckduck():
+    ink, shade, violet, iron = hexc("#1f1836"), hexc("#151023"), hexc("#8f45ff"), hexc("#474a60")
+    h = Duck("duckduck", 1.14, sw=.40, chest=.40, belly=.47, hip=.34, arm=.125, leg=.125, head=.36, hand=.155, skin=ink, hair=hexc("#1e1734"), top=ink, pants=shade, boots=shade, sleeve=ink, gloves=hexc("#120e1e"), cuff=GOLD, collar=violet)
+    b, P = h.b, near(h.B, ["hips", "spine", "chest"], 5)
+    black, sheen, red, white = hexc("#1a1430"), hexc("#6f3be6"), hexc("#e0303c"), hexc("#fff3dc")
+    cloth = (GOLD, red, white, red)
+    for i in range(16):  # A thick ruff of feathers.
+        a = math.tau * (i + .5) / 16
+        c, q = math.cos(a), math.sin(a)
+        h.strand([(c * .14, q * .12, 1.62), (c * .27, q * .23, 1.60), (c * .37, q * .31, 1.50), (c * .41, q * .34, 1.38 + .03 * (i % 2))], .092, black, sheen, ref=(c, q, .4), flat=.5, bone="chest")
+    for s, k in (("r", 1), ("l", -1)):  # Wing feathers along the arms.
+        S0, E, W = (Vector((p[0] * k, p[1], p[2])) for p in (h.B["arm_r"][0], h.B["fore_r"][0], h.wrist))
+        for i in range(8):
+            f = i / 7
+            p = S0.lerp(E, f * 2) if f < .5 else E.lerp(W, f * 2 - 1)
+            l = .24 + .20 * math.sin(math.pi * min(1, f * 1.15))
+            d = Vector((.62 * k, -.62, -.55)).normalized()
+            h.strand([p + Vector((0, -.05, 0)), p + d * l * .4 + Vector((0, 0, .03)), p + d * l * .75, p + d * l + Vector((0, 0, -.05))], .078, black, sheen if i % 2 else violet, ref=(k * .6, .5, .3), flat=.42, bone="arm_" + s if f < .5 else "fore_" + s)
+    for i in range(7):  # Tail.
+        a = (i - 3) * .30
+        c, q = math.cos(a), math.sin(a)
+        h.strand([(q * .10, -.24, .88), (q * .26, -.42, .82), (q * .42, -.36 - .24 * c, .74), (q * .52, -.38 - .42 * c, .80)], .092, black, violet, ref=(0, -.2, 1), flat=.4, bone="hips")
+    # The cape: black, with an embroidered edge in gold and red and torn feathers for a hem.
+    CW, CL, cw = .86, .62, near(h.B, ["cape1", "cape2"], 5)
+    def cp(u, v, out=0.0):
+        return Vector(((u - .5) * CW * (1 + .75 * v), -.25 - .10 * v - .13 * math.cos((u - .5) * 3.0) - (.052 * math.sin(u * 21) + .018 * math.sin(u * 47 + 1)) * v ** .8 - out, 1.5 - CL * v + .012 * math.sin(u * 21)))
+    h.cape(hexc("#110c1f"), GOLD, CW, CL, hexc("#351a70"))
+    for i in range(13):
+        u = (i + .5) / 13
+        p, x, l = cp(u, .95, -.005), (u - .5) * .30, .25 + .06 * ((i * 5) % 3 - 1)
+        h.strand([p, p + Vector((x * .3, -.03, -l * .35)), p + Vector((x * .7, -.04, -l * .7)), p + Vector((x, -.02, -l))], .080, black, violet, ref=(0, -1, .2), flat=.35, bone=cw)
+    for i in range(13):
+        u = (i + .5) / 13
+        b.add(box(.078, .030, .078, .008), T(*cp(u, .80, .026)) @ R('Z', 100 * (u - .5)) @ R('Y', 45), cloth[i % 4], "armor", cw)
+    b.add(limb([cp(u / 20, .64, .012) for u in range(21)], [.015] * 21, 5, 34), None, GOLD, "armor", cw, angle=80)
+    # A tall collar, torn at the edge, violet inside.
+    def stand(u, v):
+        a, e = math.radians(-112 + 224 * u), abs(2 * u - 1)
+        q = .27 + .17 * v + .05 * v * v
+        return Vector((math.sin(a) * q * 1.10, -math.cos(a) * q * .94 - .02, 1.48 + (.34 + .18 * e ** 3 + .030 * math.cos(u * math.tau * 5.5)) * v))
+    b.add(sheet(stand, 34, 6, .022), None, lambda p, n: hexc("#6a2ad8") if n.x * p.x + n.y * (p.y + .02) < 0 else hexc("#110c1f"), "cloth", "chest", angle=70)
+    b.add(limb([stand(u / 34, 1.0) for u in range(35)], [.014] * 35, 5, 44), None, GOLD, "armor", "chest", angle=80)
+    h.pauldron(.215, iron, GOLD, .03, spike=3)
+    for row, (z0, dip, size) in enumerate(((1.40, .20, .056), (1.325, .23, .044))):  # The necklace of his grandfathers.
+        for i in range(13):
+            u = (i - 6) / 6
+            x, zz = u * (.31 - .02 * row), z0 - dip * (1 - abs(u) ** 1.6)
+            y = .74 * math.sqrt(max(0, (.425 + .05 * smooth(1.35, 1.1, zz)) ** 2 - x * x)) + .012
+            b.add(box(size, .026, size, .007), T(x, y, zz) @ R('Z', -math.degrees(x * 1.9)) @ R('Y', 45), cloth[(i + row) % 4], "armor", P)
+    b.add(crystal(.058, .19, 6, 4), T(0, .378, 1.00), hexc("#7a26ff"), "glow", P)
+    b.add(lathe([(.074, -.012), (.092, 0), (.074, .014)], 16, cap=False), T(0, .375, 1.10) @ R('X', 90), GOLD, "armor", P)
+    h.belt(hexc("#4a2a1c"), GOLD, .392, .855)
+    for k in (-1, 1):  # Spare jachnuns in the belt, like cartridges.
+        for a in (32, 53, 74):
+            q = math.radians(a)
+            M = T(math.sin(q) * .425 * k, math.cos(q) * .425 * .80, .815) @ R('Z', -a * k)
+            b.add(lathe([(.012, 0), (.040, .006), (.053, .03), (.056, .09), (.053, .15), (.040, .176), (.012, .182)], 12), M, grad(hexc("#8a4614"), hexc("#f0b050"), .81, 1.0), "leather", "hips", angle=70)
+            b.add(lathe([(.054, -.010), (.064, 0), (.054, .010)], 12, cap=False), M @ T(0, 0, .085), hexc("#2e1a10"), "leather", "hips")
+    butt = ({"spine": (18, 0, 0), "chest": (16, 0, 0), "head": (18, 0, 0), "arm_l": (-20, 46, 0), "arm_r": (-20, -46, 0), "hips": (0, 0, 0, 0, -.12, -.02)},
+            {"spine": (-36, 0, 0), "chest": (-28, 0, 0), "head": (-20, 0, 0), "arm_l": (-58, 34, 0), "arm_r": (-58, -34, 0), "fore_l": (20, 0, 0), "fore_r": (20, 0, 0), "hips": (0, 0, 0, 0, .42, -.12), **_LUNGE},
+            {"spine": (-24, 0, 0), "chest": (-18, 0, 0), "head": (6, 0, 0), "arm_l": (-40, 34, 0), "arm_r": (-40, -34, 0), "hips": (0, 0, 0, 0, .34, -.10), **_LUNGE})
+    wrap = ({"arm_l": (64, -34, 0), "arm_r": (64, 34, 0), "fore_l": (104, 0, 0), "fore_r": (104, 0, 0), "spine": (-18, 0, 0), "chest": (-10, 0, 0), "head": (-12, 0, 0), "hips": (0, 0, 0, 0, 0, -.14), "thigh_l": (32, 10, 0), "thigh_r": (28, -10, 0), "shin_l": (-54, 0, 0), "shin_r": (-50, 0, 0)},
+            {"arm_l": (34, 98, 0), "arm_r": (34, -98, 0), "fore_l": (4, 0, 0), "fore_r": (4, 0, 0), "spine": (12, 0, 0), "chest": (14, 0, 0), "head": (16, 0, 0), "jaw": (-26, 0, 0), "hips": (0, 0, 0, 0, 0, .12)},
+            {"arm_l": (20, 76, 0), "arm_r": (20, -76, 0), "fore_l": (10, 0, 0), "fore_r": (10, 0, 0), "chest": (6, 0, 0), "jaw": (-10, 0, 0)})
+    h.animate(punch("r"), butt, {"arm_l": (14, 24, 0), "arm_r": (14, -24, 0), "fore_l": (50, 0, 0), "fore_r": (50, 0, 0), "thigh_l": (10, 9, 0), "thigh_r": (-2, -9, 0)}, .8, wrap)
+    h.finish()
+
+
+ALL = dict(erez=erez, stephen=stephen, amit=amit, nissim=nissim, rogo=rogo, yakir=yakir, edgy=edgy, duckduck=duckduck)
 names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(ALL)
 for n in names:
     reset()

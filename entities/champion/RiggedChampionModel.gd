@@ -25,6 +25,11 @@ var _yaw: float = 0.0
 var _speed: float = 0.0
 var _lean: Vector2 = Vector2.ZERO
 var _lean_speed: Vector2 = Vector2.ZERO
+var _own_run: String = ""     # A run of its own while a buff lasts (circling arms).
+var _own_run_left: float = 0.0
+var _cloths: Array[SpringBoneSimulator3D] = []
+var _settle_frames: int = 0
+var _last_place: Vector3 = Vector3.INF
 
 
 func _ready() -> void:
@@ -61,6 +66,18 @@ func _add_cloth(scene: Node3D) -> void:
 		cloth.set_stiffness(0, 2.2)
 		cloth.set_drag(0, 0.35)
 		cloth.set_gravity(0, 0.6)
+		_cloths.append(cloth)
+
+
+## Cloth forgets a fall or a teleport instead of wrapping itself around the front of the body.
+func _settle_cloth() -> void:
+	if _last_place != Vector3.INF and global_position.distance_to(_last_place) > 3.0:
+		_settle_frames = 2
+	_last_place = global_position
+	if _settle_frames > 0:
+		_settle_frames -= 1
+		for cloth: SpringBoneSimulator3D in _cloths:
+			cloth.reset()
 
 
 ## The body turns a moment after the feet, leans into turns and rocks when it starts or stops.
@@ -89,6 +106,9 @@ func has_death_animation() -> bool:
 ## `duration` is the wind-up: the swing connects exactly when the damage lands.
 func trigger_attack(ranged: bool = false, duration: float = 0.26) -> void:
 	_second_swing = not _second_swing
+	var champion := _entity as Champion
+	if champion and champion.is_charged():
+		_second_swing = false  # The ram.
 	var windup: float = clampf(duration, 0.1, 0.6)
 	_strike("attack" if _second_swing else "attack2", windup, windup)
 	if not ranged:
@@ -100,6 +120,13 @@ func trigger_attack(ranged: bool = false, duration: float = 0.26) -> void:
 func trigger_ability(ability: AbilityData) -> void:
 	var area := ability as AreaAbility
 	var beam := ability as BeamAbility
+	var own: String = String(ability.id)
+	var has_own: bool = anim != null and anim.has_animation(own)
+	if anim != null and anim.has_animation("run_" + own):
+		_own_run = "run_" + own
+		_own_run_left = 0.0
+		for effect: StatusEffectData in ability.self_effects:
+			_own_run_left = maxf(_own_run_left, effect.duration)
 	if ability.is_ultimate and anim != null and anim.has_animation("ult"):
 		var windup: float = clampf(ability.cast_time + (beam.charge_time if beam != null else 0.0), 0.18, 0.9)
 		_strike("ult", windup, maxf(windup, 0.32))
@@ -109,16 +136,16 @@ func trigger_ability(ability: AbilityData) -> void:
 		_strike("attack2", clampf(ability.cast_time, 0.2, 0.6), 0.5)
 	elif ability is ProjectileAbility or beam != null:
 		var windup: float = ability.cast_time + (beam.charge_time if beam != null else 0.0)
-		_strike("attack", clampf(windup, 0.12, 0.9), clampf(windup, 0.12, 0.9))
+		_strike(own if has_own else "attack", clampf(windup, 0.12, 0.9), clampf(windup, 0.12, 0.9))
 	elif area != null and area.center == AreaAbility.Center.SELF and area.damage_type == GameConst.DamageType.PHYSICAL:
 		_strike("attack2", clampf(ability.cast_time, 0.16, 0.6), 0.3)
 	else:
 		_reset_swing()
 		if anim:
 			anim.stop(true)
-			anim.play("cast", 0.06, 1.35)
-			_busy_left = 0.52
-			_busy_locks_run = maxf(0.24, ability.cast_time)
+			anim.play(own if has_own else "cast", 0.06, 1.35)
+			_busy_left = 0.70 if has_own else 0.52
+			_busy_locks_run = 0.0 if _own_run_left > 0.0 else maxf(0.24, ability.cast_time)
 
 
 ## Plays a weapon clip so that it connects after `windup`; running cannot interrupt it for `lock` seconds.
@@ -156,6 +183,7 @@ func _reset_swing() -> void:
 func _process(delta: float) -> void:
 	if anim == null:
 		return
+	_settle_cloth()
 	if _entity != null and _entity.dead:
 		if anim.current_animation != "death" and anim.assigned_animation != "death":
 			_reset_swing()
@@ -164,6 +192,7 @@ func _process(delta: float) -> void:
 	if anim.assigned_animation == "death":
 		anim.stop()
 		_busy_left = 0.0
+		_settle_frames = 3
 	# A melee swing sticks for a few frames when it connects, which gives the blow its weight.
 	if _contact_left > 0.0:
 		_contact_left -= delta
@@ -182,6 +211,7 @@ func _process(delta: float) -> void:
 			_busy_left = anim.current_animation_length * (0.94 - CONTACT)
 	_busy_left -= delta
 	_busy_locks_run -= delta
+	_own_run_left -= delta
 	var speed: float = 0.0
 	if _entity != null:
 		speed = Vector2(_entity.net_velocity.x, _entity.net_velocity.z).length()
@@ -201,7 +231,7 @@ func _process(delta: float) -> void:
 		return
 	_busy_left = 0.0
 	if running:
-		_loop("run", clampf(speed / RUN_REFERENCE_SPEED, 0.7, 1.9))
+		_loop(_own_run if _own_run_left > 0.0 else "run", clampf(speed / RUN_REFERENCE_SPEED, 0.7, 1.9))
 	else:
 		_loop("idle", 1.0)
 
@@ -209,4 +239,4 @@ func _process(delta: float) -> void:
 func _loop(clip: String, speed: float) -> void:
 	if anim.current_animation != clip:
 		anim.play(clip)
-	anim.speed_scale = speed if clip == "run" else 1.0
+	anim.speed_scale = speed if clip.begins_with("run") else 1.0

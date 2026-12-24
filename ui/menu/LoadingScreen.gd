@@ -155,7 +155,13 @@ func _plan_rehearsal(game: Game) -> void:
 		if champion.data == null or seen.has(champion.champion_id):
 			continue
 		seen[champion.champion_id] = true
+		if champion.data.passive is WalkChargePassive:
+			_rehearsal.append(func() -> void: Fx.play("ram", stage, at, {"color": champion.data.passive.color, "dir": Vector3.RIGHT}))
+			if _hero:
+				_rehearsal.append(func() -> void: AbilityFx.buffalo_ready(_hero, champion.data.passive.color))
 		for ability: AbilityData in champion.data.abilities:
+			if ability is ConeAbility:
+				_rehearsal.append(func() -> void: AbilityFx.shout(stage, at, Vector3.RIGHT, 8.5, 70.0, ability.color))
 			if _hero:
 				_rehearsal.append(func() -> void: AbilityFx.cast(_hero, ability))
 			_rehearsal.append(func() -> void:

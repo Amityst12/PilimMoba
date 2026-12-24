@@ -107,7 +107,7 @@ static func ground(parent: Node, pos: Vector3, radius: float, mode: Ground, colo
 
 
 ## Ring of light or fire that races outwards and sinks into the ground.
-static func wall(parent: Node, pos: Vector3, radius: float, height: float, color: Color, duration: float = 0.5, start: float = 0.2) -> void:
+static func wall(parent: Node, pos: Vector3, radius: float, height: float, color: Color, duration: float = 0.5, start: float = 0.2) -> MeshInstance3D:
 	if _wall_mesh == null:
 		_wall_mesh = CylinderMesh.new()
 		_wall_mesh.top_radius = 1.0
@@ -131,6 +131,13 @@ static func wall(parent: Node, pos: Vector3, radius: float, height: float, color
 	tween.tween_property(holder, "scale", Vector3(radius, height * 0.25, radius), duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(node.material_override, "shader_parameter/fade", 0.0, duration).from(1.3).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tween.chain().tween_callback(holder.queue_free)
+	return node
+
+
+## Cuts a ground effect or a wall down to a fan of `degrees` around `dir`.
+static func fan(node: MeshInstance3D, dir: Vector3, degrees: float) -> void:
+	node.rotation.y = atan2(-dir.x, -dir.z)
+	(node.material_override as ShaderMaterial).set_shader_parameter("cone", deg_to_rad(degrees) * 0.5)
 
 
 ## Crystals or rocks that burst out of the ground around a point and sink back.
@@ -366,6 +373,198 @@ static func end_status(node: Node3D) -> void:
 	tween.tween_callback(node.queue_free)
 
 
+# --- DuckDuck -------------------------------------------------------------------------------------
+
+## Horns of light on his head and embers at his feet: the next blow is a charge.
+static func buffalo_ready(champion: Champion, color: Color) -> Node3D:
+	var node := Node3D.new()
+	champion.visual.add_child(node)
+	var horns := spirit(node, "horns", Vector3(0.0, champion.bar_height - 0.38, -0.05), 0.01, color.lightened(0.35))
+	horns.create_tween().tween_property(horns, "scale", Vector3.ONE * 1.4, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var embers := CPUParticles3D.new()
+	embers.amount = amount(30)
+	embers.lifetime = 0.7
+	embers.local_coords = false
+	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	embers.emission_sphere_radius = 0.8
+	embers.gravity = Vector3(0.0, 2.6, 0.0)
+	embers.initial_velocity_max = 0.6
+	embers.mesh = Fx._spark_mesh(color.lightened(0.2), 0.055, true)
+	embers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(embers)
+	embers.position.y = 0.3
+	return node
+
+
+## The buffalo in him runs straight through the target.
+static func ram(root: Node, pos: Vector3, dir: Vector3, color: Color) -> void:
+	var p := Vector3(pos.x, 0.0, pos.z)
+	var bull := spirit(root, "buffalo", p - dir * 1.5, 1.45, color.lightened(0.1))
+	(bull.material_override as ShaderMaterial).set_shader_parameter("fade", 1.7)
+	bull.rotation.y = atan2(-dir.x, -dir.z)
+	var tween: Tween = bull.create_tween()
+	tween.tween_property(bull, "position", p + dir * 1.9, 0.20)
+	tween.tween_property(bull, "position", p + dir * 3.0, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(bull.material_override, "shader_parameter/fade", 0.0, 0.22).from(1.7)
+	tween.tween_callback(bull.queue_free)
+	ground(root, p, 2.0, Ground.CRACKS, color, 0.12, 0.5, 0.6)
+	wall(root, p, 1.9, 1.3, color, 0.35)
+	Fx.star(root, p + Vector3(0.0, 1.1, 0.0), color.lightened(0.4), 3.8, 0.28)
+	Fx.shards(root, p + Vector3(0.0, 0.4, 0.0), STONE, amount(10), 7.0, 0.2)
+	Fx.snow_puff(root, p + Vector3(0.0, 0.3, 0.0), amount(14), 4.0, 0.9)
+
+
+## Hot shoulders: they crack and steam, and the air whirls around the circling arms as long as the clip shows them.
+static func _warm_up(champion: Champion, seconds: float) -> void:
+	var model := champion.visual.get_node_or_null("Model") as RiggedChampionModel
+	for side: float in [-1.0, 1.0]:
+		var shoulder := Vector3(0.62 * side, 1.62, 0.0)
+		Fx.star(champion.visual, shoulder, Color(1.0, 0.72, 0.4), 2.2, 0.24)
+		var whirl := MeshInstance3D.new()
+		var disc := PlaneMesh.new()
+		disc.size = Vector2.ONE * 2.1
+		whirl.mesh = disc
+		var arc: ShaderMaterial = Fx.fx_material("fx_slash", Color(1.0, 0.45, 0.16))
+		arc.set_shader_parameter("progress", 0.45)
+		whirl.material_override = arc
+		whirl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		champion.visual.add_child(whirl)
+		whirl.position = shoulder + Vector3(0.22 * side, 0.0, 0.0)
+		# The disc stands beside him, leaning outwards so that it can be seen from above.
+		var stand := Basis(Vector3.BACK, (-PI * 0.5 + 0.62) * side)
+		var spin: Tween = whirl.create_tween()
+		spin.tween_method(func(t: float) -> void:
+			whirl.basis = stand * Basis(Vector3.UP, -t * 10.2 * side)
+			whirl.visible = model == null or String(model.anim.current_animation).contains("shoulder_warm_up"), 0.0, seconds, seconds)
+		spin.tween_callback(whirl.queue_free)
+		var steam := CPUParticles3D.new()
+		steam.amount = amount(14)
+		steam.lifetime = 0.8
+		steam.local_coords = false
+		steam.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		steam.emission_sphere_radius = 0.22
+		steam.direction = Vector3(side, 1.0, 0.0)
+		steam.spread = 40.0
+		steam.gravity = Vector3(0.0, 1.4, 0.0)
+		steam.initial_velocity_min = 0.7
+		steam.initial_velocity_max = 1.7
+		steam.scale_amount_min = 0.5
+		steam.scale_amount_max = 1.0
+		var ramp := Gradient.new()
+		ramp.offsets = PackedFloat32Array([0.0, 0.2, 1.0])
+		ramp.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color(1, 1, 1, 0)])
+		steam.color_ramp = ramp
+		var quad := QuadMesh.new()
+		quad.size = Vector2.ONE * 0.55
+		quad.material = Fx.soft_material(Color(0.95, 0.90, 1.0, 0.30), false)
+		steam.mesh = quad
+		steam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		champion.visual.add_child(steam)
+		steam.position = shoulder + Vector3(0.0, 0.15, 0.0)
+		var tween: Tween = steam.create_tween()
+		tween.tween_callback(steam.set_emitting.bind(false)).set_delay(seconds)
+		tween.tween_callback(steam.queue_free).set_delay(1.0)
+
+
+static var _letters: Dictionary = {}
+
+
+## One solid letter with a dark edge. Meshes are kept, since cutting them out of the font takes a moment.
+static func _letter(parent: Node, sign: String, color: Color) -> Node3D:
+	if not _letters.has(sign):
+		var text := TextMesh.new()
+		text.text = sign
+		text.font = load("res://assets/fonts/Cinzel-Bold.woff2")
+		text.font_size = 96
+		text.pixel_size = 0.0125
+		text.depth = 0.24
+		text.curve_step = 1.5
+		_letters[sign] = text
+	var node := Node3D.new()
+	parent.add_child(node)
+	for edge: bool in [true, false]:
+		var part := MeshInstance3D.new()
+		part.mesh = _letters[sign]
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if edge:
+			var dark := StandardMaterial3D.new()
+			dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			dark.albedo_color = Color(0.07, 0.01, 0.14)
+			dark.cull_mode = BaseMaterial3D.CULL_FRONT
+			dark.grow = true
+			dark.grow_amount = 0.05
+			part.material_override = dark
+		else:
+			part.material_override = Fx.emissive_material(color, 1.5)
+		node.add_child(part)
+	return node
+
+
+## A word shouted into the world: the letters shoot out of the mouth, tremble in the air and fly on.
+static func shout_word(root: Node, word: String, from: Vector3, to: Vector3, color: Color, size: float = 1.0) -> void:
+	var camera: Camera3D = root.get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var view: Basis = camera.global_basis
+	var font: Font = load("res://assets/fonts/Cinzel-Bold.woff2")
+	var width: float = font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 96).x * 0.0125 * size
+	var x: float = -width * 0.5
+	for i: int in range(word.length()):
+		var advance: float = font.get_string_size(word[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 96).x * 0.0125 * size
+		var letter := _letter(root, word[i], color)
+		var bow: float = sin(PI * (float(i) + 0.5) / float(word.length())) * 0.28 * size
+		var place: Vector3 = to + view.x * (x + advance * 0.5) + view.y * bow
+		x += advance
+		letter.global_basis = view.scaled(Vector3.ONE * 0.05)
+		letter.global_position = from
+		var turned: Basis = view * Basis(Vector3.BACK, randf_range(-0.10, 0.10))
+		var tween: Tween = letter.create_tween()
+		tween.tween_interval(0.014 * float(i))
+		tween.tween_property(letter, "global_position", place, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.parallel().tween_method(func(k: float) -> void: letter.global_basis = turned.scaled(Vector3.ONE * size * k), 0.05, 1.0, 0.15) \
+				.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		for shake: int in range(9):
+			var fade: float = 0.13 * size * (1.0 - float(shake) / 10.0)
+			tween.tween_property(letter, "global_position", place + view.x * randf_range(-fade, fade) + view.y * randf_range(-fade, fade), 0.042)
+		var away: Vector3 = (to - from) * Vector3(0.75, 0.0, 0.75)
+		tween.tween_property(letter, "global_position", place + away, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.parallel().tween_property(letter, "scale", Vector3.ONE * 0.02, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.tween_callback(letter.queue_free)
+
+
+## REPORT!: sound races through the fan, tears the ground open and blows the snow away.
+static func shout(root: Node, from: Vector3, dir: Vector3, reach: float, degrees: float, color: Color) -> void:
+	var mouth: Vector3 = from + dir * 1.0 + Vector3(0.0, 1.9, 0.0)
+	fan(ground(root, from, reach, Ground.CRACKS, color, 0.14, 0.9, 0.8), dir, degrees)
+	for i: int in range(4):
+		_later(root, i * 0.10, func() -> void:
+			var tone: Color = color.lightened(0.12 * float(i))
+			fan(ground(root, from, reach, Ground.SOUND, tone, 0.30, 0.0, 0.16), dir, degrees)
+			fan(wall(root, from, reach, 2.6 - 0.35 * float(i), tone, 0.42, 0.10), dir, degrees))
+	for kind: int in range(2):
+		var blast := Fx._particles(amount(46 if kind == 0 else 30), 17.0 if kind == 0 else 21.0, 0.55, 0.0)
+		blast.direction = dir
+		blast.spread = degrees * 0.5
+		blast.flatness = 0.85
+		blast.initial_velocity_min = 9.0
+		blast.damping_min = 14.0
+		blast.damping_max = 24.0
+		if kind == 0:
+			var quad := QuadMesh.new()
+			quad.size = Vector2.ONE * 0.9
+			quad.material = Fx.soft_material(Color(0.93, 0.90, 1.0, 0.42), false)
+			blast.mesh = quad
+		else:
+			blast.mesh = Fx._spark_mesh(color.lightened(0.3), 0.20, true)
+		root.add_child(blast)
+		blast.position = from + dir * 0.9 + Vector3(0.0, 0.5 if kind == 0 else 1.5, 0.0)
+		blast.emitting = true
+		Fx._auto_free(blast, 1.0)
+	Fx.star(root, mouth, color.lightened(0.5), 6.0, 0.35)
+	Fx.flash_light(root, from + dir * reach * 0.45 + Vector3(0.0, 1.0, 0.0), color, 11.0, reach * 1.5, 0.6)
+	shout_word(root, "REPORT!", mouth, from + dir * reach * 0.52 + Vector3(0.0, 2.7, 0.0), Color(0.95, 0.80, 1.0), 1.15)
+
+
 # --- Casts ----------------------------------------------------------------------------------------
 
 ## Played on every client the moment a champion starts casting.
@@ -379,7 +578,7 @@ static func cast(champion: Champion, ability: AbilityData) -> void:
 	if ability is DashAbility:
 		champion.dash_style = String(ability.id)
 		champion.dash_color = color
-	elif ability is SelfBuffAbility:
+	elif ability is SelfBuffAbility or ability.id == &"midnight_feathers":
 		champion.shield_style = String(ability.id)
 		champion.shield_color = color
 		champion.renew_bubble()
@@ -424,10 +623,29 @@ static func cast(champion: Champion, ability: AbilityData) -> void:
 		"bayanihan_shield":
 			afterimage(champion, color, 0.6)
 			motes(root, pos, Color(0.5, 1.0, 0.8), 0.8, 14)
+		"shoulder_warm_up":
+			_warm_up(champion, 3.0)
+			wall(root, pos, 1.9, 1.3, color, 0.4)
+			Fx.snow_puff(root, pos + Vector3(0.0, 0.2, 0.0), amount(10), 2.6, 0.7)
+		"midnight_feathers":
+			orbit(champion, "feather", 9, 1.25, 1.0, 1.15, 3.0, -3.4, null, 0.4)
+		"report":
+			# Everybody hears him breathe in: the air rushes to his bill.
+			var air := Fx._particles(amount(40), 0.1, 0.42, 0.0)
+			air.explosiveness = 0.1
+			air.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+			air.emission_sphere_radius = 3.4
+			air.radial_accel_min = -34.0
+			air.radial_accel_max = -22.0
+			air.mesh = Fx._spark_mesh(color.lightened(0.45), 0.13, true)
+			root.add_child(air)
+			air.position = pos - champion.visual.global_basis.z * 1.1 + Vector3(0.0, 1.9, 0.0)
+			air.emitting = true
+			Fx._auto_free(air, 1.2)
 		"pop_slide":
 			fling(root, pos, "note", 7, 6.0, 0.8, Color(1.0, 0.35, 0.8))
 			ground(root, pos, 1.9, Ground.SOUND, color, 0.4, 0.0, 0.2)
-		"solar_orb", "rock_powerchord", "tactical_decree", "energy_drink_toss":
+		"solar_orb", "rock_powerchord", "tactical_decree", "energy_drink_toss", "jachnun_roll":
 			var forward: Vector3 = -champion.visual.global_basis.z
 			Fx.star(root, pos + forward * 0.9 + Vector3(0.0, 1.1, 0.0), color.lightened(0.2), 2.6, 0.25)
 
@@ -523,6 +741,8 @@ static func area_begin(effect: AreaEffect) -> void:
 				fly.tween_callback(shard.queue_free)
 		"rallying_quake":
 			ground(root, p, r * 0.8, Ground.CRACKS, effect.tint, d, 0.05, 0.1)
+		"midnight_feathers":
+			ground(root, p, r, Ground.LIQUID, Color(0.42, 0.18, 0.85), d, 0.35, 0.5, 6.0, Color(0.03, 0.01, 0.07))
 
 
 ## The hit itself. Returns false when the style has no look of its own.
@@ -603,6 +823,26 @@ static func area_hit(style: String, root: Node, pos: Vector3, r: float, color: C
 			Fx.shards(root, p + Vector3(0.0, 0.6, 0.0), Color(1.0, 0.72, 0.92), amount(20), 8.0, 0.18)
 			Fx.star(root, p + Vector3(0.0, 1.1, 0.0), Color(1.0, 0.8, 1.0), 6.0, 0.35)
 			Fx.flash_light(root, p, PRISM, 6.0, r * 2.5, 0.5)
+		"midnight_feathers":
+			var count: int = amount(22)
+			for i: int in range(count):
+				var angle: float = TAU * (float(i) + randf() * 0.5) / float(count)
+				var out := Vector3(cos(angle), 0.0, sin(angle))
+				var quill := prop(root, "feather", p + out * 0.5 + Vector3(0.0, 1.0, 0.0), 1.5)
+				quill.rotation = Vector3(-0.12, atan2(-out.x, -out.z), randf_range(-0.6, 0.6))
+				var fly: Tween = quill.create_tween()
+				fly.tween_property(quill, "position", p + out * r * randf_range(0.84, 1.0) + Vector3(0.0, 0.28, 0.0), 0.17).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+				fly.parallel().tween_property(quill, "rotation:x", -0.75, 0.17).set_ease(Tween.EASE_IN)
+				fly.tween_interval(0.35 + randf() * 0.25)
+				fly.tween_property(quill, "scale", Vector3.ONE * 0.02, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+				fly.tween_callback(quill.queue_free)
+			wall(root, p, r, 1.9, color, 0.45)
+			wall(root, p, r * 0.75, 2.8, Color(0.30, 0.10, 0.75), 0.5)
+			ground(root, p, r * 1.05, Ground.CRACKS, color, 0.14, 0.45, 0.6)
+			fling(root, p + Vector3(0.0, 0.8, 0.0), "feather", 14, 7.5, 1.0, Color.WHITE, 1.3, -5.0)
+			Fx.star(root, p + Vector3(0.0, 1.2, 0.0), color.lightened(0.25), 5.5, 0.32)
+			Fx.flash_light(root, p, color, 5.0, r * 2.5, 0.45)
+			Game.current.shake_camera_at(p, 0.22)
 		_:
 			return false
 	return true
@@ -677,6 +917,31 @@ static func build_projectile(parent: Node3D, style: String, color: Color) -> boo
 			can.create_tween().set_loops().tween_property(can, "rotation:x", TAU, 0.32).as_relative()
 			FxStyles._comet(parent, 0.9, 2.6, color)
 			FxStyles._trail(parent, Color(0.6, 1.0, 0.7), 0.12)
+		"jachnun_roll":
+			# It rolls on the ground, although the shot itself flies at chest height.
+			var roll := prop(parent, "jachnun", Vector3(0.0, -0.45, 0.0), 1.0)
+			roll.create_tween().set_loops().tween_property(roll, "rotation:x", -TAU, 0.30).as_relative()
+			for hot: bool in [true, false]:
+				var cloud := CPUParticles3D.new()
+				cloud.amount = amount(26 if hot else 18)
+				cloud.lifetime = 0.7 if hot else 0.45
+				cloud.local_coords = false
+				cloud.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+				cloud.emission_box_extents = Vector3(0.9, 0.1, 0.1)
+				cloud.direction = Vector3.UP
+				cloud.spread = 30.0
+				cloud.gravity = Vector3(0.0, 1.8 if hot else -3.0, 0.0)
+				cloud.initial_velocity_min = 0.4
+				cloud.initial_velocity_max = 1.4 if hot else 2.6
+				cloud.scale_amount_min = 0.5
+				cloud.scale_amount_max = 1.1
+				var puff := QuadMesh.new()
+				puff.size = Vector2.ONE * (0.95 if hot else 0.6)
+				puff.material = Fx.soft_material(Color(1.0, 0.93, 0.80, 0.30) if hot else Color(0.92, 0.95, 1.0, 0.45), false)
+				cloud.mesh = puff
+				cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				parent.add_child(cloud)
+				cloud.position = Vector3(0.0, 0.15 if hot else -0.95, 0.35)
 		_:
 			return false
 	return true
@@ -695,6 +960,13 @@ static func projectile_end(style: String, pos: Vector3, color: Color) -> void:
 			ground(root, p, 1.8, Ground.SOUND, Color(1.0, 0.3, 0.35), 0.35, 0.0, 0.15)
 			fling(root, pos, "note", 5, 6.0, 0.7, Color(1.0, 0.4, 0.5))
 			Fx.star(root, pos, Color(1.0, 0.45, 0.5), 3.6, 0.28)
+		"jachnun_roll":
+			# Grated tomato, and flakes everywhere.
+			ground(root, p, 1.8, Ground.LIQUID, Color(1.0, 0.24, 0.10), 0.18, 0.9, 0.5, 6.0, Color(0.45, 0.03, 0.01))
+			Fx.burst(root, p + Vector3(0.0, 0.7, 0.0), Color(1.0, 0.70, 0.25), amount(30), 8.0, 0.6, 0.17, -12.0)
+			fling(root, p + Vector3(0.0, 0.3, 0.0), "jachnun", 6, 7.0, 0.26)
+			Fx.star(root, p + Vector3(0.0, 0.8, 0.0), Color(1.0, 0.75, 0.4), 3.4, 0.28)
+			Fx.snow_puff(root, p + Vector3(0.0, 0.3, 0.0), amount(10), 3.0, 0.8)
 		"tactical_decree":
 			Fx.star(root, pos, color.lightened(0.3), 3.2, 0.28)
 			Fx.burst(root, pos, color, amount(16), 7.0, 0.4, 0.14)
@@ -726,6 +998,9 @@ static func beam_charge(beam: BeamEffect) -> void:
 static func beam_fire(beam: BeamEffect) -> void:
 	var root: Node3D = Game.current.local_fx_root()
 	var from := Vector3(beam.global_position.x, 0.0, beam.global_position.z)
+	if beam.cone > 0.0:
+		shout(root, from, beam.direction, beam.length, beam.cone, beam.tint)
+		return
 	var steps: int = 5
 	for i: int in range(steps):
 		var p: Vector3 = from + beam.direction * beam.length * (float(i) + 0.6) / float(steps)

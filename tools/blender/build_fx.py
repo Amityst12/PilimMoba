@@ -187,4 +187,55 @@ b = Builder("spike")
 b.add(crystal(.34, 1.35, 5, 4, .6), None, grad(hexc("#39404f"), hexc("#a3aebd"), 0, 1.3), "cloth", angle=10)
 b.add(crystal(.20, .75, 5, 9, .6), T(.26, .08, 0) @ R('Y', 26), grad(hexc("#39404f"), hexc("#8e99a8"), 0, .8), "cloth", angle=10)
 b.object()
+# --- DuckDuck: a giant jachnun that turns around its own middle, the buffalo in him, a black feather ---
+b = Builder("jachnun")
+side = [(.545, -.93), (.575, -.80), (.585, -.45), (.60, 0), (.585, .45), (.575, .80), (.545, .93)]
+rim = [0, .06, .12, .18, .24, .30, .36, .42, .48]
+roll = lathe([(r, -.98 + .05 * r) for r in rim] + side + [(r, .98 - .05 * r) for r in reversed(rim)], 44)
+for v in roll.verts:
+    a, q = math.atan2(v.co.y, v.co.x) / math.tau + .5, math.hypot(v.co.x, v.co.y)
+    if q > .5:  # The loose end of the dough and the folds of the thin sheet.
+        k = 1 + .13 * a + .012 * math.sin(a * math.tau * 11 + 2.5 * v.co.z) + .010 * math.sin(7 * v.co.z + a * 9)
+        v.co.x, v.co.y = v.co.x * k, v.co.y * k
+    elif q > .01:
+        v.co.z -= math.copysign(.055 * ((q / .12 - a) % 1), v.co.z)
+
+
+def baked(p, n):
+    a, q = math.atan2(p.z, p.y) / math.tau + .5, math.hypot(p.y, p.z)
+    if abs(n.x) > .6:
+        return mix(hexc("#7c3a0e"), hexc("#ffdf9a"), smooth(.05, .55, (q / .12 - a) % 1))
+    brown = .5 + .5 * math.sin(a * math.tau * 3 + 2.2 * p.x + 1.4 * math.sin(3 * p.x))
+    return mix(mix(hexc("#a8540f"), hexc("#f3a93c"), brown), hexc("#4a2006"), .8 * smooth(.10, .0, min(a, 1 - a)))
+
+
+b.add(roll, R('Y', 90), baked, "leather", angle=60)
+b.object()
+
+b = Builder("buffalo")
+HORN = [(.12, .98, .80), (.40, .93, .78), (.68, 1.00, .92), (.78, 1.10, 1.18), (.64, 1.20, 1.42)]
+b.add(ball(.36, .66, .37, 16, 12), T(0, -.12, .80), WHITE, "cloth")
+b.add(ball(.40, .40, .46, 16, 12), T(0, .30, .96), WHITE, "cloth")
+b.add(tube([(0, .46, .98), (0, .78, .86), (0, .98, .70)], [.31, .26, .19], 12), None, WHITE, "cloth")
+b.add(ball(.21, .27, .18, 12, 9), T(0, 1.04, .66) @ R('X', -30), WHITE, "cloth")
+b.add(ball(.14, .15, .12, 10, 8), T(0, 1.26, .50), WHITE, "cloth")
+for k in (-1, 1):
+    b.add(limb([(x * k, y, z) for x, y, z in HORN], [.15, .145, .115, .065, .008], 9, 14), None, WHITE, "cloth")
+    b.add(ball(.13, .05, .07, 8, 6), T(.30 * k, .90, .66) @ R('Y', 24 * k), WHITE, "cloth")
+    b.add(ball(.034), T(.13 * k, 1.20, .72), WHITE, "glow")
+    b.add(tube([(.18 * k, .34, .68), (.20 * k, .70, .52), (.18 * k, .94, .34), (.18 * k, 1.08, .24)], [.14, .10, .065, .085], 8), None, WHITE, "cloth")
+    b.add(tube([(.18 * k, -.52, .68), (.21 * k, -.78, .54), (.18 * k, -.98, .46), (.18 * k, -1.20, .24)], [.18, .12, .065, .08], 8), None, WHITE, "cloth")
+b.add(tube([(0, -.74, .92), (0, -.98, 1.02), (0, -1.22, .92), (0, -1.36, .78)], [.045, .035, .03, .075], 7), None, WHITE, "cloth")
+b.object()
+
+b = Builder("horns")
+for k in (-1, 1):
+    b.add(limb([(x * k, y - 1.0, z - .78) for x, y, z in HORN], [.15, .145, .115, .065, .008], 10, 16), None, WHITE, "cloth")
+b.add(tube([(-.14, -.02, .02), (0, 0, .05), (.14, -.02, .02)], [.09, .11, .09], 9), None, WHITE, "cloth")
+b.object()
+
+b = Builder("feather")
+b.add(limb([(0, -.30, 0), (0, -.08, .025), (0, .18, .03), (0, .44, 0)], [.03, .105, .085, .004], 8, 12, flat=.16, ref=(0, 0, 1)), None, lambda p, n: mix(hexc("#130d24"), hexc("#a55cff"), smooth(.12, .44, p.y)), "leather")
+b.add(tube([(0, -.50, -.01), (0, -.28, 0)], [.007, .013], 6), None, hexc("#cbb8ff"), "cloth")
+b.object()
 export("fx.glb")

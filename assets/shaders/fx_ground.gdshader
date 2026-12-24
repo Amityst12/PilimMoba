@@ -11,6 +11,8 @@ uniform float progress = 0.0;
 uniform float fade = 1.0;
 uniform float sides = 6.0;
 uniform float seed = 0.0;
+// Half the opening angle of a fan around -Z in radians, 0 = the whole circle.
+uniform float cone = 0.0;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 
 float hash(vec2 p) {
@@ -102,6 +104,11 @@ void fragment() {
 		float v = smoothstep(0.45, 0.94, w) * (1.0 - smoothstep(0.94, 1.0, w)) * bars * step(r, progress * 1.6);
 		v += line(r - min(progress * 1.5, 0.96), 0.016, aa) * 1.4;
 		glow = (tint * v * 1.5 + vec3(v * v * 0.25)) * smoothstep(1.0, 0.93, r) * smoothstep(0.0, 0.12, r) * fade;
+	}
+	if (cone > 0.0) {
+		float inside = smoothstep(cone, cone - 0.07, abs(atan(p.x, -p.y)));
+		glow *= inside;
+		cover *= inside;
 	}
 	ALBEDO = max(glow, vec3(0.0));
 	ALPHA = clamp(cover, 0.0, 1.0);

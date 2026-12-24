@@ -122,4 +122,4 @@ func _play_fire_visual() -> void:
 		return
 	AbilityFx.beam_fire(self)
 	if Game.current:
-		Game.current.shake_camera_at(global_position + direction * length * 0.3, 0.55)
+		Game.current.shake_camera_at(global_position + direction * length * 0.3, 0.95 if cone > 0.0 else 0.55)

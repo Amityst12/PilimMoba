@@ -1005,6 +1005,9 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 			Sfx.play_own(who, "hit", "slash", pos, -12.0 if who == "minion" else -5.0)
 		"impact":
 			Sfx.play_at("impact", pos, -5.0)
+		"ram":
+			shake_camera_at(pos, 0.3)
+			Sfx.play_own(who, "ram", "impact", pos)
 		"dash":
 			Sfx.play_at("dash", pos, -4.0)
 		"heal":

@@ -9,7 +9,7 @@
 [ext_resource type="Texture2D" path="res://assets/icons/abilities/rogo_e.png" id="7_xrx78"]
 [ext_resource type="Script" path="res://core/abilities/ConeAbility.gd" id="8_s482l"]
 [ext_resource type="Texture2D" path="res://assets/icons/abilities/rogo_r.png" id="9_di24c"]
-[ext_resource type="PackedScene" path="res://entities/champion/models/RogoModel.tscn" id="10_qupx6"]
+[ext_resource type="PackedScene" path="res://entities/champion/models/DuckduckModel.tscn" id="10_qupx6"]
 [ext_resource type="Texture2D" path="res://assets/icons/abilities/rogo_p.png" id="11_887ar"]
 [ext_resource type="Script" path="res://core/abilities/WalkChargePassive.gd" id="12_hxx0e"]
 [ext_resource type="Texture2D" path="res://assets/icons/champions/rogo.png" id="13_38bg5"]
@@ -35,7 +35,7 @@ description = "Rolls a giant, steaming jachnun down the lane. It runs over every
 icon = ExtResource("2_em057")
 color = Color(0.95, 0.62, 0.22, 1)
 cast_range = 10.5
-cast_time = 0.15
+cast_time = 0.25
 cooldown = PackedFloat32Array(8, 7.5, 7, 6.5, 6)
 mana_cost = PackedFloat32Array(45, 50, 55, 60, 65)
 indicator_size = 1.9
