@@ -21,7 +21,12 @@ func _wait(seconds: float) -> void:
 
 
 func _run() -> void:
+	var shot_list: PackedStringArray = String(NetworkManager.launch_options.get("shot-list", DEFAULT_SHOTS)).split(",")
 	await _wait(0.4)
+	if "menu" in shot_list:
+		await _wait(1.6)
+		await _save("menu")
+		await _measure("menu", 1.5)
 	if NetworkManager.launch_options.has("join"):
 		await _observe()
 		return
@@ -33,6 +38,10 @@ func _run() -> void:
 	while get_tree().current_scene == null or get_tree().current_scene.name != "Lobby":
 		await _wait(0.1)
 	await _wait(0.3)
+	if "lobby" in shot_list:
+		await _wait(1.2)
+		await _save("lobby")
+		await _measure("lobby", 1.5)
 	var patience: float = 20.0
 	while with_client and NetworkManager.players.size() < 2 and patience > 0.0:
 		await _wait(0.2)
@@ -56,7 +65,7 @@ func _run() -> void:
 	rig.edge_pan_enabled = false
 	rig.locked = false
 	await _wait(1.0)
-	for shot: String in String(NetworkManager.launch_options.get("shot-list", DEFAULT_SHOTS)).split(","):
+	for shot: String in shot_list:
 		if hud:
 			hud.visible = shot == "combat"
 		match shot:
@@ -98,6 +107,29 @@ func _run() -> void:
 				await _save("units_front")
 				for u: Node3D in units:
 					u.get_parent().get_parent().queue_free()
+			"ui":
+				hud.visible = true
+				rig.set_process(true)
+				await _wait(0.4)
+				hud._toggle_shop()
+				hud._select_shop_item("storm_bow")
+				await _wait(0.4)
+				await _save("ui_shop")
+				hud._toggle_shop()
+				hud._refresh_scoreboard()
+				hud._scoreboard_modal.visible = true
+				await _wait(0.4)
+				await _save("ui_scoreboard")
+				hud._scoreboard_modal.visible = false
+				hud._open_settings()
+				await _wait(0.4)
+				await _save("ui_settings")
+				hud._open_settings()
+				game.winner_team = GameConst.TEAM_BLUE
+				hud._on_phase_changed(Game.Phase.ENDED)
+				await _wait(1.2)
+				await _save("ui_victory")
+				hud._game_over_modal.visible = false
 			"story":
 				hud.visible = true
 				await _story(game, rig)
