@@ -117,3 +117,47 @@ static func full_rect(control: Control) -> Control:
 static func champion_portrait(champion_id: String) -> Texture2D:
 	var data: ChampionData = ChampionDB.get_champion(StringName(champion_id))
 	return data.portrait if data else null
+
+
+## Opens a screen out of black. The cover never catches the mouse.
+static func fade_in(screen: Node, seconds: float = 0.6) -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 90
+	var cover := full_rect(ColorRect.new()) as ColorRect
+	cover.color = Color(0.005, 0.010, 0.025)
+	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(cover)
+	screen.add_child(layer)
+	var tween := cover.create_tween()
+	tween.tween_interval(0.08)
+	tween.tween_property(cover, "modulate:a", 0.0, seconds).set_trans(Tween.TRANS_SINE)
+	tween.tween_callback(layer.queue_free)
+
+
+## Where the face is in each splash art (tools/make_ui_art.py uses the same places).
+const FACES: Dictionary = {
+	&"erez": Vector2(0.507, 0.225), &"stephen": Vector2(0.51, 0.25), &"amit": Vector2(0.484, 0.215), &"nissim": Vector2(0.516, 0.225),
+	&"rogo": Vector2(0.511, 0.235), &"yakir": Vector2(0.531, 0.215), &"edgy": Vector2(0.49, 0.205),
+}
+
+
+## A strip of a champion's splash art around his face. `face_at` is where the face lands inside the strip,
+## `fades` how far the left, right and bottom edges melt away.
+static func splash_strip(data: ChampionData, dimensions: Vector2, zoom: float, face_at: Vector2, fades: Vector3) -> TextureRect:
+	var strip := texture_rect(data.get_splash_art(), dimensions)
+	strip.stretch_mode = TextureRect.STRETCH_SCALE
+	strip.size = dimensions
+	var look := ShaderMaterial.new()
+	look.shader = preload("res://assets/shaders/ui_splash.gdshader")
+	var aspect: float = dimensions.x / dimensions.y
+	var span := Vector2(1.0, 1.7917 / aspect) if aspect > 1.7917 else Vector2(aspect / 1.7917, 1.0)
+	span /= zoom
+	look.set_shader_parameter("aspect", aspect)
+	look.set_shader_parameter("art_aspect", 1.7917)
+	look.set_shader_parameter("zoom", zoom)
+	look.set_shader_parameter("focus", (FACES.get(data.id, Vector2(0.5, 0.25)) as Vector2) - (face_at - Vector2(0.5, 0.5)) * span)
+	look.set_shader_parameter("left_fade", fades.x)
+	look.set_shader_parameter("right_fade", fades.y)
+	look.set_shader_parameter("bottom_fade", fades.z)
+	strip.material = look
+	return strip

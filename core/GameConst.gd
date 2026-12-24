@@ -3,7 +3,7 @@ extends RefCounted
 ## Global constants, enums and tuning values shared by every system.
 ## Balance the game from here: most numbers that affect pacing live in this file.
 
-const GAME_VERSION: String = "1.0.0"
+const GAME_VERSION: String = "1.1.0"
 const DEFAULT_PORT: int = 7777
 const MAX_PLAYERS: int = 10
 const MAX_TEAM_SIZE: int = 5

@@ -1,21 +1,40 @@
 extends Node3D
-## Main menu over a slowly orbiting view of the arena.
+## Main menu: the champions in the snow in front of the frozen valley, the logo and the big buttons.
 
-@onready var _camera: Camera3D = $MenuCamera
+const LEFT: float = 58.0
+const WIDE: float = 352.0
+const SHADE: Shader = preload("res://assets/shaders/ui_shade.gdshader")
+
 @onready var _ui: CanvasLayer = $UI
 
+var _stage: MenuStage
+var _root: Control
 var _name_edit: LineEdit
 var _address_edit: LineEdit
 var _port_edit: LineEdit
 var _status: Label
 var _modal: Control
-var _orbit: float = 0.6
+var _controls: Control
+var _hero: StringName = &""
+var _hero_name: Label
+var _hero_title: Label
+var _stagger: float = 0.45
 
 
 func _ready() -> void:
 	get_tree().paused = false
 	Engine.time_scale = float(NetworkManager.launch_options.get("timescale", 1.0))
+	_hero = StringName(Settings.last_champion)
+	if not _hero in ChampionDB.IDS:
+		_hero = ChampionDB.IDS.pick_random()
+	if not Fx.is_headless():
+		_stage = MenuStage.new()
+		add_child(_stage)
+		_stage.show_team(_hero)
+		_stage.view(Vector3(-2.9, 0.75, 11.5), Vector3(-0.6, 1.5, 0.0))
+		_stage.view(Vector3(-1.42, 1.08, 7.9), Vector3(-1.36, 1.40, 0.0), 2.4)
 	_build_ui()
+	UI.fade_in(self, 0.9)
 	NetworkManager.status_changed.connect(_on_status)
 	if NetworkManager.pending_message != "":
 		_on_status(NetworkManager.pending_message, true)
@@ -23,131 +42,147 @@ func _ready() -> void:
 	_handle_launch_options.call_deferred()
 
 
-func _process(delta: float) -> void:
-	_orbit += delta * 0.04
-	var focus := Vector3(sin(_orbit * 0.7) * 30.0, 0.0, 0.0)
-	_camera.global_position = focus + Vector3(sin(_orbit) * 42.0, 30.0, cos(_orbit) * 42.0)
-	_camera.look_at(focus, Vector3.UP)
+## Puts a control at a fixed place and lets it glide in from the left, one after the other.
+func _enter(control: Control, rect: Rect2) -> Control:
+	control.position = rect.position - Vector2(46.0, 0.0)
+	control.size = rect.size
+	control.modulate.a = 0.0
+	_root.add_child(control)
+	var tween := control.create_tween().set_parallel()
+	tween.tween_property(control, "position:x", rect.position.x, 0.55).set_delay(_stagger).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(control, "modulate:a", 1.0, 0.4).set_delay(_stagger)
+	_stagger += 0.07
+	return control
 
 
 func _build_ui() -> void:
-	var root := UI.full_rect(Control.new())
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(root)
-	var shade := UI.full_rect(ColorRect.new())
-	shade.color = Color(0.02, 0.03, 0.05, 0.45)
+	_root = UI.full_rect(Control.new())
+	_root.theme = UITheme.shared()
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_root)
+	var shade := UI.full_rect(ColorRect.new()) as ColorRect
+	var look := ShaderMaterial.new()
+	look.shader = SHADE
+	shade.material = look
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(shade)
+	_root.add_child(shade)
 
-	var column := UI.vbox(10)
-	column.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	column.offset_left = 60.0
-	column.offset_top = -240.0
-	column.offset_bottom = 240.0
-	column.custom_minimum_size = Vector2(380, 0)
-	root.add_child(column)
+	var logo := UI.texture_rect(load("res://assets/ui/logo.png") as Texture2D, Vector2(WIDE, 181.0))
+	_enter(logo, Rect2(LEFT, 18.0, WIDE, 181.0))
+	logo.set_meta(&"bleeds", true)  # Drops in from a larger size.
+	logo.pivot_offset = Vector2(WIDE, 181.0) * 0.5
+	logo.scale = Vector2.ONE * 1.22
+	logo.create_tween().tween_property(logo, "scale", Vector2.ONE, 0.9).set_delay(0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-	var title_box := UI.vbox(4)
-	column.add_child(title_box)
+	_name_edit = _field(Settings.player_name, "Your name", 16)
+	_enter(_name_edit, Rect2(LEFT, 220.0, WIDE, 40.0))
+	var hint := UI.outlined(UI.title("YOUR NAME", 11, UITheme.GOLD), 3)
+	_enter(hint, Rect2(LEFT + 4.0, 203.0, WIDE, 16.0))
 
-	var header_row := UI.hbox(12)
-	title_box.add_child(header_row)
+	_enter(ForgedButton.make("PLAY", _on_practice, Vector2(WIDE, 72.0), 28, true, "You and four bots against five"), Rect2(LEFT, 274.0, WIDE, 72.0))
 
-	var logo_rect := TextureRect.new()
-	logo_rect.custom_minimum_size = Vector2(56, 56)
-	logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo_rect.texture = load("res://assets/icons/ui/logo.svg")
-	header_row.add_child(logo_rect)
+	_enter(ForgedButton.make("HOST A GAME", _on_host, Vector2(244.0, 48.0), 17), Rect2(LEFT, 362.0, 244.0, 48.0))
+	_port_edit = _field(str(Settings.port), "Port", 5)
+	_port_edit.tooltip_text = "Port. Everyone needs the same one."
+	_port_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_enter(_port_edit, Rect2(LEFT + 252.0, 362.0, 100.0, 48.0))
 
-	var title_texts := UI.vbox(2)
-	header_row.add_child(title_texts)
-
-	var title_row := UI.hbox(8)
-	title_texts.add_child(title_row)
-	var title := UI.outlined(UI.label("PILIM", 42, UITheme.ACCENT, true), 6)
-	title_row.add_child(title)
-	var subtitle := UI.outlined(UI.label("MOBA (ARAM)", 22, Color(0.85, 0.9, 1.0), true), 4)
-	subtitle.size_flags_vertical = Control.SIZE_SHRINK_END
-	title_row.add_child(subtitle)
-	title_texts.add_child(UI.outlined(UI.label("5v5 Single-Lane All-Mid Arena  -  v%s" % GameConst.GAME_VERSION, 12, UITheme.TEXT_DIM)))
-
-	var panel := UI.panel(UITheme.panel_style(UITheme.BG, UITheme.BORDER, 8))
-	column.add_child(panel)
-	var box := UI.vbox(10)
-	panel.add_child(box)
-
-	box.add_child(UI.label("Champion name", 13, UITheme.TEXT_DIM))
-	_name_edit = LineEdit.new()
-	_name_edit.text = Settings.player_name
-	_name_edit.max_length = 16
-	_name_edit.placeholder_text = "Your name"
-	box.add_child(_name_edit)
-
-	var practice := UI.button("PLAY ARAM (PRACTICE VS BOTS)", _on_practice)
-	practice.custom_minimum_size.y = 44
-	practice.add_theme_font_size_override("font_size", 16)
-	practice.add_theme_color_override("font_color", UITheme.ACCENT)
-	box.add_child(practice)
-	box.add_child(HSeparator.new())
-
-	var host_row := UI.hbox(8)
-	box.add_child(host_row)
-	var host_button := UI.button("HOST GAME", _on_host)
-	host_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	host_row.add_child(host_button)
-	host_row.add_child(UI.label("Port", 13, UITheme.TEXT_DIM))
-	_port_edit = LineEdit.new()
-	_port_edit.text = str(Settings.port)
-	_port_edit.custom_minimum_size.x = 70
-	host_row.add_child(_port_edit)
-
-	var join_row := UI.hbox(8)
-	box.add_child(join_row)
-	_address_edit = LineEdit.new()
-	_address_edit.text = Settings.last_address
-	_address_edit.placeholder_text = "Host IP address"
-	_address_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_address_edit = _field(Settings.last_address, "Your friend's IP address", 64)
 	_address_edit.text_submitted.connect(func(_t: String) -> void: _on_join())
-	join_row.add_child(_address_edit)
-	var join_button := UI.button("JOIN", _on_join, 90)
-	join_row.add_child(join_button)
+	_enter(_address_edit, Rect2(LEFT, 418.0, 244.0, 48.0))
+	_enter(ForgedButton.make("JOIN", _on_join, Vector2(100.0, 48.0), 17), Rect2(LEFT + 252.0, 418.0, 100.0, 48.0))
 
-	box.add_child(HSeparator.new())
-	var bottom_row := UI.hbox(8)
-	box.add_child(bottom_row)
-	var settings_button := UI.button("Settings", _on_settings)
-	settings_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bottom_row.add_child(settings_button)
-	var quit_button := UI.button("Quit", func() -> void: get_tree().quit())
-	quit_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bottom_row.add_child(quit_button)
+	var third: float = (WIDE - 16.0) / 3.0
+	var small: Array = [["SETTINGS", _on_settings], ["CONTROLS", _toggle_controls], ["QUIT", func() -> void: get_tree().quit()]]
+	for i: int in range(3):
+		_enter(ForgedButton.make(small[i][0], small[i][1], Vector2(third, 38.0), 13), Rect2(LEFT + float(i) * (third + 8.0), 482.0, third, 38.0))
 
-	_status = UI.outlined(UI.label("", 14, UITheme.TEXT_DIM))
+	_status = UI.outlined(UI.label("", 15, UITheme.TEXT, true), 5)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.custom_minimum_size.x = 380
-	column.add_child(_status)
+	_enter(_status, Rect2(LEFT, 530.0, WIDE, 60.0))
 
-	var controls := UI.rich("[color=#c9b27a][b]CONTROLS[/b][/color]\n"
-		+ "[color=#e8e4d8]Right click[/color]  move / attack\n"
-		+ "[color=#e8e4d8]Q W E R[/color]  hold to aim, release to cast\n"
-		+ "[color=#e8e4d8]Ctrl + Q/W/E/R[/color]  rank up ability\n"
-		+ "[color=#e8e4d8]G / V / Alt+Click[/color]  smart pings\n"
-		+ "[color=#e8e4d8]A[/color] attack-move   [color=#e8e4d8]S[/color] stop   [color=#e8e4d8]B[/color] recall\n"
-		+ "[color=#e8e4d8]P[/color] shop   [color=#e8e4d8]Tab[/color] scoreboard   [color=#e8e4d8]Y[/color] lock camera\n"
-		+ "[color=#e8e4d8]Space[/color] center camera")
-	controls.add_theme_font_size_override("normal_font_size", 12)
-	controls.add_theme_font_size_override("bold_font_size", 13)
-	var controls_panel := UI.panel(UITheme.panel_style(Color(0.03, 0.04, 0.06, 0.85), UITheme.BORDER_DIM, 8))
-	controls_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	controls_panel.offset_left = -330.0
-	controls_panel.offset_top = -20.0
-	controls_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	controls_panel.offset_right = -20.0
-	controls_panel.offset_bottom = -20.0
-	controls_panel.custom_minimum_size = Vector2(310, 0)
-	controls_panel.add_child(controls)
-	root.add_child(controls_panel)
+	var version := UI.outlined(UI.label("Version %s   -   everyone in a match needs the same version" % GameConst.GAME_VERSION, 12, Color(0.75, 0.82, 0.92, 0.8)), 3)
+	_enter(version, Rect2(LEFT, 690.0, 420.0, 18.0))
+
+	_hero_name = UI.outlined(UI.gild(UI.title("", 40), 54.0), 8)
+	_hero_title = UI.outlined(UI.title("", 15, Color(0.86, 0.94, 1.0)), 5)
+	for spec: Array in [[_hero_name, 628.0, 54.0], [_hero_title, 680.0, 22.0]]:
+		var text := spec[0] as Label
+		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		text.position = Vector2(700.0, spec[1])
+		text.size = Vector2(536.0, spec[2])
+		text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_root.add_child(text)
+	_present(_hero)
+	_build_controls()
+
+
+func _field(value: String, hint: String, longest: int) -> LineEdit:
+	var edit := LineEdit.new()
+	edit.text = value
+	edit.placeholder_text = hint
+	edit.max_length = longest
+	edit.add_theme_font_size_override("font_size", 16)
+	for state: String in ["normal", "focus"]:
+		var style := UITheme.panel_style(Color(0.015, 0.025, 0.055, 0.82), UITheme.GOLD if state == "focus" else Color(0.45, 0.55, 0.72, 0.55), 3)
+		style.set_content_margin_all(8.0)
+		style.content_margin_left = 14.0
+		style.shadow_size = 0
+		edit.add_theme_stylebox_override(state, style)
+	return edit
+
+
+func _present(id: StringName) -> void:
+	var data: ChampionData = ChampionDB.get_champion(id)
+	if data == null:
+		return
+	_hero_name.text = data.display_name.to_upper()
+	_hero_title.text = data.title
+	for text: Label in [_hero_name, _hero_title]:
+		text.modulate.a = 0.0
+		text.create_tween().tween_property(text, "modulate:a", 1.0, 0.5).set_delay(0.9 if _stagger > 0.0 else 0.0)
+	_stagger = 0.0
+
+
+func _build_controls() -> void:
+	_controls = ForgedPanel.make(20, 16.0, 0.6)
+	_controls.position = Vector2(LEFT + WIDE + 28.0, 274.0)
+	_controls.custom_minimum_size = Vector2(380.0, 0.0)
+	_controls.visible = false
+	_root.add_child(_controls)
+	var box := UI.vbox(7)
+	_controls.add_child(box)
+	box.add_child(UI.gild(UI.title("CONTROLS", 20), 28.0))
+	for line: Array in [
+		["Right click", "Move, or attack a target"], ["Q W E R", "Hold to aim, let go to cast"], ["Ctrl + Q W E R", "Upgrade an ability"],
+		["A", "Attack on the way"], ["S", "Stop"], ["P", "Shop"], ["Tab", "Score"], ["Y  /  Space", "Lock or centre the camera"], ["G   V   Alt + click", "Signal your team"],
+	]:
+		var row := UI.hbox(10)
+		var key := UI.label(line[0], 14, UITheme.ACCENT, true)
+		key.custom_minimum_size.x = 142.0
+		row.add_child(key)
+		row.add_child(UI.label(line[1], 14))
+		box.add_child(row)
+
+
+func _toggle_controls() -> void:
+	_controls.visible = not _controls.visible
+
+
+## A click on a champion makes him show a move and puts his name on the screen.
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _stage != null:
+		_controls.visible = false
+		var id: StringName = _stage.champion_at(event.position)
+		if id != &"":
+			Sfx.play("cast", -6.0)
+			_stage.gesture(id)
+			_present(id)
+	elif event.is_action_pressed("ui_cancel"):
+		if _controls.visible:
+			_controls.visible = false
+		else:
+			_on_settings()
 
 
 func _save_name() -> String:
@@ -186,12 +221,18 @@ func _on_join() -> void:
 func _on_settings() -> void:
 	if is_instance_valid(_modal):
 		return
-	var panel := SettingsPanel.new()
-	_modal = panel
+	var overlay := UI.full_rect(Control.new())
+	overlay.theme = UITheme.shared()
+	var dark := UI.full_rect(ColorRect.new()) as ColorRect
+	dark.color = Color(0.0, 0.01, 0.03, 0.55)
+	overlay.add_child(dark)
 	var center := UI.full_rect(CenterContainer.new())
-	_ui.add_child(center)
+	overlay.add_child(center)
+	var panel := SettingsPanel.new()
 	center.add_child(panel)
-	panel.closed.connect(center.queue_free)
+	panel.closed.connect(overlay.queue_free)
+	_modal = overlay
+	_ui.add_child(overlay)
 
 
 func _on_status(text: String, is_error: bool) -> void:

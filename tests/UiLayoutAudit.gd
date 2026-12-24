@@ -38,6 +38,8 @@ func _run() -> void:
 		push_error("[UI AUDIT] match did not start")
 		get_tree().quit(1)
 		return
+	while LoadingScreen.current != null:
+		await _wait(0.1)
 	await _wait(1.5)
 	var hud: HUD = game.get_node("HUD") as HUD
 	await _capture("04_hud_default")

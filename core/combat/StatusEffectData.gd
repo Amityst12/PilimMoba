@@ -32,9 +32,9 @@ func describe(rank: int) -> String:
 		GameConst.Status.HASTE:
 			return "+%d%% move speed for %.1fs" % [roundi(v * 100.0), duration]
 		GameConst.Status.STUN:
-			return "stuns for %.2gs" % duration
+			return "stuns for %.1fs" % duration
 		GameConst.Status.ROOT:
-			return "roots for %.2gs" % duration
+			return "roots for %.1fs" % duration
 		GameConst.Status.SHIELD:
 			return "shield of %d for %.1fs" % [roundi(v), duration]
 		GameConst.Status.ATTACK_SPEED:
@@ -42,5 +42,5 @@ func describe(rank: int) -> String:
 		GameConst.Status.EMPOWER:
 			return "next attack deals +%d damage" % roundi(v)
 		GameConst.Status.UNTARGETABLE:
-			return "untargetable for %.2gs" % duration
+			return "untargetable for %.1fs" % duration
 	return ""

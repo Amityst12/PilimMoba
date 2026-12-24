@@ -22,6 +22,8 @@ var mode: Mode = Mode.NONE
 ## peer id (bots use negative ids) -> {id, name, team, champion, bot}
 var players: Dictionary = {}
 var in_match: bool = false
+## Peers whose match scene is ready. It lives here because a fast client can finish before the host does.
+var loaded_peers: Dictionary = {}
 var dedicated: bool = false
 var host_port: int = GameConst.DEFAULT_PORT
 ## Message the main menu shows after returning (e.g. why the connection closed).
@@ -216,6 +218,7 @@ func send_chat(text: String) -> void:
 func start_match() -> void:
 	if not is_host() or in_match or players.is_empty():
 		return
+	loaded_peers.clear()
 	in_match = true
 	_broadcast_lobby()
 	_rpc_load_game.rpc()
@@ -408,7 +411,27 @@ func _rpc_chat(sender_name: String, team: int, text: String) -> void:
 @rpc("authority", "call_local", "reliable")
 func _rpc_load_game() -> void:
 	in_match = true
+	if not Fx.is_headless():
+		LoadingScreen.open(get_tree())
+		# The cards slide in first; building the match then freezes a finished picture.
+		await get_tree().create_timer(0.75).timeout
+		if not in_match:
+			return
 	_change_scene(GAME_SCENE)
+
+
+## Tells the host that this computer has the match scene open.
+func report_loaded() -> void:
+	if multiplayer.is_server():
+		loaded_peers[multiplayer.get_unique_id()] = true
+	else:
+		_rpc_loaded.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_loaded() -> void:
+	if multiplayer.is_server():
+		loaded_peers[multiplayer.get_remote_sender_id()] = true
 
 
 @rpc("authority", "call_local", "reliable")

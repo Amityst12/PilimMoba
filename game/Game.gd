@@ -44,7 +44,6 @@ var relics: Array[HealthRelic] = []
 var local_champion: Champion
 
 var _next_net_id: int = 1
-var _loaded_peers: Dictionary = {}
 var _load_elapsed: float = 0.0
 var _next_wave_time: float = GameConst.FIRST_WAVE_TIME
 var _wave_number: int = 0
@@ -86,14 +85,7 @@ func _ready() -> void:
 	monster_spawner.spawn_function = _spawn_monster
 	relic_spawner.spawn_function = _spawn_relic
 	NetworkManager.peer_left.connect(_on_peer_left)
-	if multiplayer.is_server():
-		_loaded_peers[multiplayer.get_unique_id()] = true
-	else:
-		_notify_loaded.call_deferred()
-
-
-func _notify_loaded() -> void:
-	_rpc_client_loaded.rpc_id(1)
+	NetworkManager.report_loaded.call_deferred()
 
 
 func is_playing() -> bool:
@@ -306,7 +298,7 @@ func _physics_process(delta: float) -> void:
 func _all_peers_loaded() -> bool:
 	for id: int in NetworkManager.players:
 		var info: Dictionary = NetworkManager.players[id]
-		if not bool(info["bot"]) and not _loaded_peers.has(id):
+		if not bool(info["bot"]) and not NetworkManager.loaded_peers.has(id):
 			return false
 	return true
 
@@ -314,7 +306,7 @@ func _all_peers_loaded() -> bool:
 func _begin_match() -> void:
 	for id: int in NetworkManager.players.keys():
 		var info: Dictionary = NetworkManager.players[id]
-		if not bool(info["bot"]) and not _loaded_peers.has(id):
+		if not bool(info["bot"]) and not NetworkManager.loaded_peers.has(id):
 			push_warning("Peer %d did not load in time, converting to bot." % id)
 			info["bot"] = true
 	for structure: Dictionary in Arena.structure_layout():
@@ -863,12 +855,6 @@ func _send_sound(peer_id: int, sound: String, pos: Vector3) -> void:
 		_rpc_sound.rpc_id(peer_id, sound, pos)
 
 
-@rpc("any_peer", "call_remote", "reliable")
-func _rpc_client_loaded() -> void:
-	if multiplayer.is_server():
-		_loaded_peers[multiplayer.get_remote_sender_id()] = true
-
-
 @rpc("authority", "call_remote", "reliable")
 func _rpc_phase(new_phase: int, time: float) -> void:
 	phase = new_phase as Phase
@@ -994,7 +980,7 @@ func _process(_delta: float) -> void:
 func _on_peer_left(peer_id: int, player_name: String) -> void:
 	if not multiplayer.is_server():
 		return
-	_loaded_peers.erase(peer_id)
+	NetworkManager.loaded_peers.erase(peer_id)
 	for champion: Champion in champions:
 		if champion.owner_peer_id == peer_id:
 			champion.convert_to_bot()

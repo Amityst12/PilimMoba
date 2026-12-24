@@ -24,7 +24,7 @@ func _run() -> void:
 	var shot_list: PackedStringArray = String(NetworkManager.launch_options.get("shot-list", DEFAULT_SHOTS)).split(",")
 	await _wait(0.4)
 	if "menu" in shot_list:
-		await _wait(1.6)
+		await _wait(3.4)
 		await _save("menu")
 		await _measure("menu", 1.5)
 	if NetworkManager.launch_options.has("join"):
@@ -50,6 +50,9 @@ func _run() -> void:
 	if "kits" in shot_list:
 		await _fill_lobby()
 	NetworkManager.start_match()
+	if "loading" in shot_list:
+		await _wait(0.72)
+		await _save("loading")
 	var left: float = 25.0
 	while left > 0.0 and (Game.current == null or Game.current.phase != Game.Phase.PLAYING):
 		await _wait(0.2)
@@ -59,6 +62,8 @@ func _run() -> void:
 		push_error("VisualShots: match did not start")
 		get_tree().quit(1)
 		return
+	while LoadingScreen.current != null:
+		await _wait(0.1)
 	# Not saved to the player's settings file.
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0

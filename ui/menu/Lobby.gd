@@ -1,56 +1,54 @@
 class_name Lobby
 extends Node3D
-## League of Legends ARAM-style Champion Select screen.
-## Strict 1280x720 layout: Left Order (Blue), Center Champion Grid & Spotlight, Right Chaos (Red).
+## Champion select. The chosen champion stands in the snow in the middle; the teams are at the sides,
+## the champions, the bench and the start button at the bottom.
 
-@onready var _camera: Camera3D = $LobbyCamera
+const SHADE: Shader = preload("res://assets/shaders/ui_shade.gdshader")
+const SLOT := Vector2(244.0, 66.0)
+const REROLLS: int = 2
+
 @onready var _ui: CanvasLayer = $UI
 
-# Theme Colors
-const COLOR_GOLD := Color(0.85, 0.72, 0.42)
-const COLOR_GOLD_BRIGHT := Color(0.98, 0.88, 0.55)
-const COLOR_GOLD_DIM := Color(0.55, 0.45, 0.25)
-const COLOR_HEX_CYAN := Color(0.08, 0.82, 0.78)
-const COLOR_BLUE_TEAM := Color(0.25, 0.6, 1.0)
-const COLOR_RED_TEAM := Color(1.0, 0.35, 0.35)
-const COLOR_BG_DARK := Color(0.02, 0.04, 0.07, 0.94)
-
-# UI Elements
-var _blue_container: VBoxContainer
-var _red_container: VBoxContainer
-var _blue_count_label: Label
-var _red_count_label: Label
-var _lock_in_button: Button
+var _stage: MenuStage
+var _root: Control
+var _rows: Dictionary = {}            # team -> VBoxContainer
+var _counts: Dictionary = {}          # team -> Label
+var _join_buttons: Dictionary = {}    # team -> ForgedButton
+var _lock_in_button: ForgedButton
 var _status_label: Label
 var _chat_log: RichTextLabel
 var _chat_input: LineEdit
 var _search_input: LineEdit
-var _grid_container: GridContainer
-var _bg_splash: TextureRect
-
-# Selection & Spotlight
-var _champ_cards: Dictionary = {}
+var _cards: Dictionary = {}           # champion id -> Button
+var _frames: Dictionary = {}          # champion id -> AbilitySlot
+var _chips: Dictionary = {}           # role -> Button
 var _selected_preview_id: StringName = &""
 var _current_role_filter: String = "ALL"
-var _spotlight_name: Label
-var _spotlight_title: Label
-var _spotlight_role: Label
-var _spotlight_desc: Label
-var _abilities_container: HBoxContainer
-var _ability_desc_label: Label
+var _name: Label
+var _title: Label
+var _kit_row: HBoxContainer
+var _kit_slots: Array[AbilitySlot] = []
+var _kit_title: Label
+var _kit_text: Label
 var _timer_label: Label
 var _countdown: float = 30.0
-var _orbit: float = 1.2
 var _is_locked_in: bool = false
 var _team_bench: Array[StringName] = []
-var _rerolls_remaining: int = 2
+var _rerolls_remaining: int = REROLLS
 var _bench_container: HBoxContainer
-var _reroll_btn: Button
+var _reroll_btn: ForgedButton
 
 
 func _ready() -> void:
 	get_tree().paused = false
+	if not Fx.is_headless():
+		_stage = MenuStage.new()
+		_stage.painting_shift = Vector2(-5.2, 2.2)
+		add_child(_stage)
+		_stage.view(Vector3(0.0, 1.5, 9.4), Vector3(0.0, 0.8, 0.0))
+		_stage.view(Vector3(0.0, 1.15, 7.9), Vector3(0.0, 0.70, 0.0), 1.5)
 	_build_ui()
+	UI.fade_in(self, 0.6)
 	NetworkManager.lobby_changed.connect(_refresh)
 	NetworkManager.chat_received.connect(_on_chat)
 	NetworkManager.status_changed.connect(_on_status)
@@ -64,695 +62,400 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_orbit += delta * 0.03
-	var focus := Vector3(0.0, 0.0, 0.0)
-	_camera.global_position = focus + Vector3(sin(_orbit) * 35.0, 24.0, cos(_orbit) * 35.0)
-	_camera.look_at(focus, Vector3.UP)
-
-	# ARAM Timer Tick
 	if _countdown > 0.0:
 		_countdown = maxf(0.0, _countdown - delta)
-		if _timer_label:
-			_timer_label.text = "%02d" % int(ceilf(_countdown))
-			if _countdown <= 5.0:
-				_timer_label.modulate = Color(1.0, 0.3, 0.3)
-			else:
-				_timer_label.modulate = COLOR_GOLD_BRIGHT
+		_timer_label.text = str(ceili(_countdown))
+		_timer_label.modulate = Color(1.0, 0.45, 0.40) if _countdown <= 5.0 else Color.WHITE
+	var mine := StringName(NetworkManager.local_player().get("champion", ""))
+	for id: StringName in _frames:
+		(_frames[id] as AbilitySlot).show_state(0.0, true, true, id == mine, false, delta)
+	for slot: AbilitySlot in _kit_slots:
+		slot.show_state(0.0, true, true, false, false, delta)
+
+
+# --- Construction -----------------------------------------------------------------------------
+
+func _place(control: Control, rect: Rect2, parent: Control = null) -> Control:
+	control.position = rect.position
+	control.size = rect.size
+	(parent if parent else _root).add_child(control)
+	return control
 
 
 func _build_ui() -> void:
-	# 1. Full-screen root container (strictly clamped to viewport)
-	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.clip_contents = true
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui.add_child(root)
-
-	# Dark Atmospheric Background
-	var shade := ColorRect.new()
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.015, 0.03, 0.05, 0.88)
+	_root = UI.full_rect(Control.new())
+	_root.theme = UITheme.shared()
+	_root.clip_contents = true
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_root)
+	var shade := UI.full_rect(ColorRect.new()) as ColorRect
+	var look := ShaderMaterial.new()
+	look.shader = SHADE
+	look.set_shader_parameter("mirror", 1.0)
+	look.set_shader_parameter("reach", 0.36)
+	look.set_shader_parameter("vignette", 0.6)
+	look.set_shader_parameter("below", 0.72)
+	shade.material = look
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(shade)
+	_root.add_child(shade)
 
-	# Subtle Champion Splash Art Backdrop (fades behind champ select)
-	_bg_splash = TextureRect.new()
-	_bg_splash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_bg_splash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_bg_splash.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_bg_splash.modulate = Color(1.0, 1.0, 1.0, 0.12)
-	_bg_splash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_bg_splash)
-
-	# Main Margin Container (14px padding to guarantee 100% on-screen visibility)
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_bottom", 10)
-	root.add_child(margin)
-
-	var main_vbox := UI.vbox(6)
-	main_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	margin.add_child(main_vbox)
-
-	# --- 1. TOP HEADER (LoL ARAM Style) ---
-	_build_header(main_vbox)
-
-	# --- 2. MAIN BODY (Blue Team | Center LoL Select | Red Team) ---
-	var body := UI.hbox(10)
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main_vbox.add_child(body)
-
-	# Left Column: Order / Blue Team (Fixed 225px)
-	_build_blue_column(body)
-
-	# Center Column: ARAM Champion Grid & Spotlight (~770px available)
-	_build_center_column(body)
-
-	# Right Column: Chaos / Red Team (Fixed 225px)
-	_build_red_column(body)
-
-	# --- 3. BOTTOM FOOTER STATUS ---
-	var footer := UI.hbox(8)
-	footer.custom_minimum_size.y = 20
-	main_vbox.add_child(footer)
-
-	_status_label = UI.label("Select your champion for the Single-Lane bridge!", 12, COLOR_GOLD_DIM)
-	footer.add_child(_status_label)
-	footer.add_child(UI.spacer(true))
-
-	var mode_label := UI.label("HOWLING RIFT  •  5v5 ARAM", 11, COLOR_HEX_CYAN)
-	footer.add_child(mode_label)
+	_build_header()
+	_build_team(GameConst.TEAM_BLUE, 16.0)
+	_build_team(GameConst.TEAM_RED, 1280.0 - 16.0 - SLOT.x)
+	_build_chat()
+	_build_kit()
+	_build_center()
 
 
-# =========================================================================
-# Header Construction
-# =========================================================================
-func _build_header(parent: VBoxContainer) -> void:
-	var header := UI.hbox(10)
-	header.custom_minimum_size.y = 44
-	parent.add_child(header)
-
-	# Left: Game branding & Leave button
-	var left_box := UI.hbox(8)
-	left_box.custom_minimum_size.x = 220
-	header.add_child(left_box)
-
-	var title := UI.outlined(UI.label("PILIM MOBA", 20, COLOR_GOLD, true), 3)
-	left_box.add_child(title)
-
-	var leave_btn := UI.button("✕ Leave", _on_leave, 70)
-	leave_btn.add_theme_font_size_override("font_size", 11)
-	left_box.add_child(leave_btn)
-
-	header.add_child(UI.spacer(true))
-
-	# Center: LoL ARAM Banner & Countdown Timer
-	var center_banner := UI.hbox(12)
-	center_banner.alignment = BoxContainer.ALIGNMENT_CENTER
-	header.add_child(center_banner)
-
-	var aram_tag := UI.label("⚔️ ARAM - ALL MID ⚔️", 18, COLOR_GOLD_BRIGHT, true)
-	aram_tag = UI.outlined(aram_tag, 4)
-	center_banner.add_child(aram_tag)
-
-	# Circular timer box
-	var timer_panel := UI.panel(UITheme.panel_style(Color(0.05, 0.08, 0.12, 0.95), COLOR_GOLD, 16, 2))
-	timer_panel.custom_minimum_size = Vector2(40, 36)
-	center_banner.add_child(timer_panel)
-
-	_timer_label = UI.label("30", 17, COLOR_GOLD_BRIGHT, true)
+func _build_header() -> void:
+	_place(ForgedButton.make("LEAVE", _on_leave, Vector2(92.0, 32.0), 13), Rect2(16.0, 12.0, 92.0, 32.0))
+	var heading := UI.outlined(UI.gild(UI.title("CHOOSE YOUR CHAMPION", 25), 34.0), 6)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(heading, Rect2(340.0, 10.0, 600.0, 34.0))
+	_timer_label = UI.outlined(UI.title("30", 24, Color(1.0, 0.93, 0.76)), 6)
 	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	timer_panel.add_child(_timer_label)
-
-	header.add_child(UI.spacer(true))
-
-	# Right: Host / Network Info Badge
-	var right_box := UI.hbox(8)
-	right_box.custom_minimum_size.x = 220
-	right_box.alignment = BoxContainer.ALIGNMENT_END
-	header.add_child(right_box)
-
-	var mode_text := "Practice (Single Lane)"
+	_place(_timer_label, Rect2(600.0, 44.0, 80.0, 30.0))
+	var mode: String = "PRACTICE"
 	if NetworkManager.mode == NetworkManager.Mode.HOST:
-		mode_text = "Host :%d" % NetworkManager.host_port
+		mode = "YOU HOST   PORT %d" % NetworkManager.host_port
 	elif NetworkManager.mode == NetworkManager.Mode.CLIENT:
-		mode_text = "Client"
-	var info_pill := UI.panel(UITheme.panel_style(Color(0.06, 0.1, 0.16, 0.85), COLOR_GOLD_DIM, 10, 1))
-	var pill_lbl := UI.label(mode_text, 11, COLOR_GOLD)
-	info_pill.add_child(pill_lbl)
-	right_box.add_child(info_pill)
+		mode = "CONNECTED"
+	var info := UI.outlined(UI.title(mode, 14, UITheme.ICE), 5)
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_place(info, Rect2(964.0, 12.0, 300.0, 32.0))
 
 
-# =========================================================================
-# Blue Team Column (Order)
-# =========================================================================
-func _build_blue_column(parent: HBoxContainer) -> void:
-	var blue_panel := UI.panel(UITheme.panel_style(Color(0.03, 0.07, 0.13, 0.94), COLOR_BLUE_TEAM, 6, 2))
-	blue_panel.custom_minimum_size = Vector2(225, 0)
-	parent.add_child(blue_panel)
+func _build_team(team: int, x: float) -> void:
+	var tint: Color = GameConst.team_color(team)
+	var heading := UI.outlined(UI.title("BLUE TEAM" if team == GameConst.TEAM_BLUE else "RED TEAM", 18, tint.lightened(0.35)), 5)
+	_place(heading, Rect2(x + 2.0, 54.0, 170.0, 26.0))
+	var count := UI.outlined(UI.label("0/5", 14, UITheme.TEXT, true), 4)
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(count, Rect2(x + SLOT.x - 62.0, 58.0, 60.0, 20.0))
+	_counts[team] = count
+	var rows := UI.vbox(5)
+	_place(rows, Rect2(x, 84.0, SLOT.x, SLOT.y * 5.0 + 20.0))
+	_rows[team] = rows
+	var join := ForgedButton.make("JOIN THIS TEAM", func() -> void: NetworkManager.request_team(team), Vector2(SLOT.x, 30.0), 13)
+	_place(join, Rect2(x, 440.0, SLOT.x, 30.0))
+	_join_buttons[team] = join
 
-	var blue_box := UI.vbox(4)
-	blue_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	blue_panel.add_child(blue_box)
 
-	# Team Header
-	var hdr := UI.hbox(4)
-	blue_box.add_child(hdr)
-	hdr.add_child(UI.label("ORDER (BLUE)", 14, COLOR_BLUE_TEAM, true))
-	hdr.add_child(UI.spacer(true))
-	_blue_count_label = UI.label("0/5", 12, UITheme.TEXT_DIM)
-	hdr.add_child(_blue_count_label)
-
-	blue_box.add_child(HSeparator.new())
-
-	# Player Slots List
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	blue_box.add_child(scroll)
-
-	_blue_container = UI.vbox(4)
-	_blue_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_blue_container)
-
-	# Action Buttons (Switch to Blue / + Bot)
-	var btn_row := UI.hbox(4)
-	blue_box.add_child(btn_row)
-
-	var switch_btn := UI.button("Switch Blue", func() -> void: NetworkManager.request_team(GameConst.TEAM_BLUE))
-	switch_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	switch_btn.add_theme_font_size_override("font_size", 11)
-	btn_row.add_child(switch_btn)
-
-	if NetworkManager.is_host():
-		var add_bot := UI.button("+ Bot", func() -> void: NetworkManager.request_add_bot(GameConst.TEAM_BLUE), 55)
-		add_bot.add_theme_font_size_override("font_size", 11)
-		btn_row.add_child(add_bot)
-
-	# Docked Team Chat at bottom of left column
-	blue_box.add_child(HSeparator.new())
-	var chat_box := UI.vbox(2)
-	chat_box.custom_minimum_size.y = 110
-	blue_box.add_child(chat_box)
-
-	var chat_hdr := UI.label("TEAM CHAT", 10, COLOR_GOLD_DIM, true)
-	chat_box.add_child(chat_hdr)
-
+func _build_chat() -> void:
+	var plate := ForgedPanel.make(10, 12.0, 0.4)
+	_place(plate, Rect2(16.0, 486.0, SLOT.x, 220.0))
+	var box := UI.vbox(5)
+	plate.add_child(box)
+	box.add_child(UI.title("CHAT", 13, UITheme.GOLD))
 	_chat_log = RichTextLabel.new()
 	_chat_log.bbcode_enabled = true
 	_chat_log.scroll_following = true
 	_chat_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_chat_log.focus_mode = Control.FOCUS_NONE
-	_chat_log.add_theme_font_size_override("normal_font_size", 11)
-	chat_box.add_child(_chat_log)
-
-	var chat_input_row := UI.hbox(4)
-	chat_box.add_child(chat_input_row)
-
+	_chat_log.add_theme_font_size_override("normal_font_size", 13)
+	_chat_log.add_theme_font_size_override("bold_font_size", 13)
+	box.add_child(_chat_log)
 	_chat_input = LineEdit.new()
-	_chat_input.placeholder_text = "Chat..."
-	_chat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_chat_input.add_theme_font_size_override("font_size", 11)
+	_chat_input.placeholder_text = "Write to everyone"
+	_chat_input.add_theme_font_size_override("font_size", 13)
 	_chat_input.text_submitted.connect(_on_send_chat)
-	chat_input_row.add_child(_chat_input)
+	box.add_child(_chat_input)
 
 
-# =========================================================================
-# Red Team Column (Chaos)
-# =========================================================================
-func _build_red_column(parent: HBoxContainer) -> void:
-	var red_panel := UI.panel(UITheme.panel_style(Color(0.12, 0.04, 0.04, 0.94), COLOR_RED_TEAM, 6, 2))
-	red_panel.custom_minimum_size = Vector2(225, 0)
-	parent.add_child(red_panel)
-
-	var red_box := UI.vbox(4)
-	red_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	red_panel.add_child(red_box)
-
-	# Team Header
-	var hdr := UI.hbox(4)
-	red_box.add_child(hdr)
-	hdr.add_child(UI.label("CHAOS (RED)", 14, COLOR_RED_TEAM, true))
-	hdr.add_child(UI.spacer(true))
-	_red_count_label = UI.label("0/5", 12, UITheme.TEXT_DIM)
-	hdr.add_child(_red_count_label)
-
-	red_box.add_child(HSeparator.new())
-
-	# Player Slots List
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	red_box.add_child(scroll)
-
-	_red_container = UI.vbox(4)
-	_red_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_red_container)
-
-	# Action Buttons (Switch to Red / + Bot)
-	var btn_row := UI.hbox(4)
-	red_box.add_child(btn_row)
-
-	var switch_btn := UI.button("Switch Red", func() -> void: NetworkManager.request_team(GameConst.TEAM_RED))
-	switch_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	switch_btn.add_theme_font_size_override("font_size", 11)
-	btn_row.add_child(switch_btn)
-
-	if NetworkManager.is_host():
-		var add_bot := UI.button("+ Bot", func() -> void: NetworkManager.request_add_bot(GameConst.TEAM_RED), 55)
-		add_bot.add_theme_font_size_override("font_size", 11)
-		btn_row.add_child(add_bot)
+func _build_kit() -> void:
+	var plate := ForgedPanel.make(12, 12.0, 0.4)
+	_place(plate, Rect2(1280.0 - 16.0 - SLOT.x, 486.0, SLOT.x, 220.0))
+	var box := UI.vbox(7)
+	plate.add_child(box)
+	_kit_row = UI.hbox(8)
+	box.add_child(_kit_row)
+	_kit_title = UI.label("", 15, UITheme.ACCENT, true)
+	box.add_child(_kit_title)
+	_kit_text = UI.label("", 13)
+	_kit_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_kit_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_kit_text.clip_text = true
+	box.add_child(_kit_text)
 
 
-# =========================================================================
-# Center Column: LoL ARAM Champion Select & Spotlight
-# =========================================================================
-func _build_center_column(parent: HBoxContainer) -> void:
-	var center_box := UI.vbox(6)
-	center_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(center_box)
+func _build_center() -> void:
+	_name = UI.outlined(UI.gild(UI.title("", 50), 68.0), 10)
+	_title = UI.outlined(UI.title("", 15, Color(0.88, 0.95, 1.0)), 6)
+	for spec: Array in [[_name, Rect2(290.0, 438.0, 700.0, 68.0)], [_title, Rect2(290.0, 498.0, 700.0, 22.0)]]:
+		(spec[0] as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_place(spec[0], spec[1])
 
-	# 1. ARAM Team Bench Bar (LoL Style)
-	var bench_panel := UI.panel(UITheme.panel_style(Color(0.04, 0.07, 0.12, 0.95), COLOR_GOLD_DIM, 6, 1))
-	bench_panel.custom_minimum_size.y = 44
-	center_box.add_child(bench_panel)
-
-	var bench_row := UI.hbox(8)
-	bench_row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bench_row.offset_left = 8
-	bench_row.offset_right = -8
-	bench_panel.add_child(bench_row)
-
-	var bench_title := UI.label("BENCH:", 11, COLOR_GOLD_BRIGHT, true)
-	bench_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	bench_row.add_child(bench_title)
-
-	_bench_container = UI.hbox(6)
-	_bench_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bench_row.add_child(_bench_container)
-
-	_reroll_btn = Button.new()
-	_reroll_btn.text = "🎲 REROLL (%d/2)" % _rerolls_remaining
-	_reroll_btn.custom_minimum_size = Vector2(130, 30)
-	_reroll_btn.add_theme_font_size_override("font_size", 11)
-	_reroll_btn.add_theme_color_override("font_color", COLOR_GOLD_BRIGHT)
-	var dice_tex := load("res://assets/icons/ui/dice_reroll.svg") as Texture2D
-	if dice_tex:
-		_reroll_btn.icon = dice_tex
-		_reroll_btn.expand_icon = true
-	_reroll_btn.pressed.connect(_on_reroll_champion)
-	bench_row.add_child(_reroll_btn)
-
-	# 2. Search & Role Filter Bar
-	var filter_bar := UI.hbox(6)
-	filter_bar.custom_minimum_size.y = 30
-	center_box.add_child(filter_bar)
-
-	_search_input = LineEdit.new()
-	_search_input.placeholder_text = "🔍 Search champion..."
-	_search_input.custom_minimum_size.x = 180
-	_search_input.add_theme_font_size_override("font_size", 12)
-	_search_input.text_changed.connect(func(_new_text: String) -> void: _filter_grid())
-	filter_bar.add_child(_search_input)
-
-	# Role Filter Buttons
-	var roles: Array[String] = ["ALL", "FIGHTER", "TANK", "MAGE", "SUPPORT"]
-	for r: String in roles:
-		var r_btn := UI.button(r, func() -> void:
-			_current_role_filter = r
+	# Role filter and search.
+	var tools := UI.hbox(4)
+	tools.alignment = BoxContainer.ALIGNMENT_CENTER
+	_place(tools, Rect2(290.0, 525.0, 700.0, 26.0))
+	for role: String in ["ALL", "FIGHTER", "TANK", "MAGE", "SUPPORT"]:
+		var chip := UI.button(role, func() -> void:
+			_current_role_filter = role
 			_filter_grid()
 		)
-		r_btn.add_theme_font_size_override("font_size", 11)
-		filter_bar.add_child(r_btn)
+		chip.flat = true
+		chip.focus_mode = Control.FOCUS_NONE
+		chip.add_theme_font_size_override("font_size", 13)
+		chip.add_theme_color_override("font_outline_color", Color(0.0, 0.01, 0.03, 0.9))
+		chip.add_theme_constant_override("outline_size", 5)
+		tools.add_child(chip)
+		_chips[role] = chip
+	_search_input = LineEdit.new()
+	_search_input.placeholder_text = "Search"
+	_search_input.custom_minimum_size = Vector2(120.0, 24.0)
+	_search_input.add_theme_font_size_override("font_size", 13)
+	for state: String in ["normal", "focus"]:
+		var style := UITheme.panel_style(Color(0.015, 0.025, 0.055, 0.75), UITheme.BORDER_DIM, 3)
+		style.set_content_margin_all(3.0)
+		style.content_margin_left = 9.0
+		style.shadow_size = 0
+		_search_input.add_theme_stylebox_override(state, style)
+	_search_input.text_changed.connect(func(_text: String) -> void: _filter_grid())
+	tools.add_child(_search_input)
 
-	# 3. Champion Grid Frame (LoL Style Grid of Champion Cards)
-	var grid_panel := UI.panel(UITheme.panel_style(Color(0.03, 0.05, 0.08, 0.9), COLOR_GOLD_DIM, 6, 1))
-	grid_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	center_box.add_child(grid_panel)
+	var strip := UI.hbox(10)
+	strip.alignment = BoxContainer.ALIGNMENT_CENTER
+	_place(strip, Rect2(290.0, 556.0, 700.0, 92.0))
+	for id: StringName in ChampionDB.IDS:
+		var data: ChampionData = ChampionDB.get_champion(id)
+		if data:
+			strip.add_child(_build_champ_card(data))
 
-	var grid_scroll := ScrollContainer.new()
-	grid_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	grid_panel.add_child(grid_scroll)
-
-	_grid_container = GridContainer.new()
-	_grid_container.columns = 7
-	_grid_container.add_theme_constant_override("h_separation", 10)
-	_grid_container.add_theme_constant_override("v_separation", 10)
-	_grid_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid_scroll.add_child(_grid_container)
-
-	_champ_cards.clear()
-	for champ_id: StringName in ChampionDB.IDS:
-		var champ_data: ChampionData = ChampionDB.get_champion(champ_id)
-		if champ_data == null:
-			continue
-		var card := _build_champ_card(champ_data)
-		_grid_container.add_child(card)
-		_champ_cards[champ_id] = card
-
-	# 3. Selected Champion Spotlight & Abilities Box (Bounded height to avoid overflow)
-	var spotlight_panel := UI.panel(UITheme.panel_style(Color(0.04, 0.07, 0.12, 0.95), COLOR_GOLD, 6, 1))
-	spotlight_panel.custom_minimum_size.y = 120
-	center_box.add_child(spotlight_panel)
-
-	var spot_vbox := UI.vbox(4)
-	spotlight_panel.add_child(spot_vbox)
-
-	var spot_top_row := UI.hbox(10)
-	spot_vbox.add_child(spot_top_row)
-
-	_spotlight_name = UI.label("SELECT A CHAMPION", 18, COLOR_GOLD_BRIGHT, true)
-	spot_top_row.add_child(_spotlight_name)
-
-	_spotlight_title = UI.label("", 13, COLOR_HEX_CYAN)
-	spot_top_row.add_child(_spotlight_title)
-
-	_spotlight_role = UI.label("", 12, COLOR_GOLD_DIM)
-	spot_top_row.add_child(_spotlight_role)
-
-	spot_top_row.add_child(UI.spacer(true))
-
-	# Abilities Row (5 neat square buttons [P] [Q] [W] [E] [R])
-	_abilities_container = UI.hbox(6)
-	spot_top_row.add_child(_abilities_container)
-
-	# Bounded Ability Description Label (strict autowrap to NEVER exceed width)
-	_ability_desc_label = UI.label("", 11, UITheme.TEXT)
-	_ability_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_ability_desc_label.custom_minimum_size = Vector2(0, 36)
-	_ability_desc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spot_vbox.add_child(_ability_desc_label)
-
-	# 4. Prominent LoL "LOCK IN" Button (Always Centered and Accessible!)
-	var lock_row := UI.hbox(8)
-	lock_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	center_box.add_child(lock_row)
-
-	_lock_in_button = Button.new()
-	_lock_in_button.custom_minimum_size = Vector2(260, 42)
-	_lock_in_button.focus_mode = Control.FOCUS_NONE
-	_lock_in_button.text = "LOCK IN"
-	_lock_in_button.add_theme_font_size_override("font_size", 16)
-	_lock_in_button.add_theme_color_override("font_color", Color(0.05, 0.05, 0.05))
-
-	var gold_style := StyleBoxFlat.new()
-	gold_style.bg_color = COLOR_GOLD_BRIGHT
-	gold_style.border_color = Color(1.0, 0.95, 0.7)
-	gold_style.set_border_width_all(2)
-	gold_style.set_corner_radius_all(4)
-	_lock_in_button.add_theme_stylebox_override("normal", gold_style)
-
-	var gold_hover := gold_style.duplicate() as StyleBoxFlat
-	gold_hover.bg_color = Color(1.0, 0.95, 0.65)
-	_lock_in_button.add_theme_stylebox_override("hover", gold_hover)
-
-	_lock_in_button.pressed.connect(_on_lock_in_pressed)
-	lock_row.add_child(_lock_in_button)
+	_lock_in_button = ForgedButton.make("LOCK IN", _on_lock_in_pressed, Vector2(300.0, 52.0), 22, true)
+	_place(_lock_in_button, Rect2(490.0, 657.0, 300.0, 52.0))
+	_bench_container = UI.hbox(6)
+	_bench_container.alignment = BoxContainer.ALIGNMENT_END
+	_place(_bench_container, Rect2(276.0, 664.0, 204.0, 40.0))
+	_reroll_btn = ForgedButton.make("REROLL   %d" % _rerolls_remaining, _on_reroll_champion, Vector2(150.0, 40.0), 15)
+	_reroll_btn.tooltip_text = "A random champion. The one you had goes to the bench."
+	_place(_reroll_btn, Rect2(802.0, 663.0, 150.0, 40.0))
+	_status_label = UI.outlined(UI.label("", 13, UITheme.TEXT, true), 5)
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(_status_label, Rect2(290.0, 76.0, 700.0, 20.0))
+	_filter_grid()
 
 
-# =========================================================================
-# Champion Card Tile Builder (Grid Item)
-# =========================================================================
 func _build_champ_card(data: ChampionData) -> Button:
-	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(80, 92)
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.flat = true
-
-	var vbox := UI.vbox(2)
-	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn.add_child(vbox)
-
-	# Framed Portrait
-	var frame := PanelContainer.new()
-	var frame_style := StyleBoxFlat.new()
-	frame_style.bg_color = Color(0.08, 0.1, 0.15, 0.9)
-	frame_style.border_color = COLOR_GOLD_DIM
-	frame_style.set_border_width_all(2)
-	frame_style.set_corner_radius_all(4)
-	frame.add_theme_stylebox_override("panel", frame_style)
+	var card := Button.new()
+	card.flat = true
+	card.focus_mode = Control.FOCUS_NONE
+	card.custom_minimum_size = Vector2(74.0, 92.0)
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state: String in ["normal", "hover", "pressed"]:
+		card.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	var frame := AbilitySlot.make(74.0)
+	frame.show_icon(data.portrait, data.color, "")
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(frame)
-
-	if data.portrait:
-		var tex_rect := UI.texture_rect(data.portrait, Vector2(60, 60))
-		tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		frame.add_child(tex_rect)
-
-	var name_lbl := UI.label(data.display_name, 11, UITheme.TEXT, true)
-	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(name_lbl)
-
-	btn.mouse_entered.connect(func() -> void:
-		frame_style.border_color = COLOR_GOLD_BRIGHT
+	card.add_child(frame)
+	var caption := UI.outlined(UI.label(data.display_name, 13, UITheme.TEXT, true), 5)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caption.position = Vector2(0.0, 75.0)
+	caption.size = Vector2(74.0, 18.0)
+	card.add_child(caption)
+	card.pivot_offset = Vector2(37.0, 74.0)
+	card.mouse_entered.connect(func() -> void:
 		Sfx.play("hover", -14.0, 0.02)
+		card.create_tween().tween_property(card, "scale", Vector2.ONE * 1.10, 0.12).set_ease(Tween.EASE_OUT)
 	)
-	btn.mouse_exited.connect(func() -> void:
-		if StringName(NetworkManager.local_player().get("champion", "")) != data.id:
-			frame_style.border_color = COLOR_GOLD_DIM
+	card.mouse_exited.connect(func() -> void:
+		card.create_tween().tween_property(card, "scale", Vector2.ONE, 0.16).set_ease(Tween.EASE_OUT)
 	)
-
-	btn.pressed.connect(func() -> void:
+	card.pressed.connect(func() -> void:
 		NetworkManager.request_champion(String(data.id))
 		_select_preview(data.id)
 		Sfx.play("click", -6.0)
 	)
+	_cards[data.id] = card
+	_frames[data.id] = frame
+	return card
 
-	return btn
 
+# --- The champion on show ---------------------------------------------------------------------
 
-# =========================================================================
-# Spotlight & Ability Inspection
-# =========================================================================
 func _select_preview(champion_id: StringName) -> void:
 	_selected_preview_id = champion_id
 	var data: ChampionData = ChampionDB.get_champion(champion_id)
 	if data == null:
 		return
+	if _stage:
+		_stage.show_champion(champion_id)
+	_name.text = data.display_name.to_upper()
+	_title.text = "%s   -   %s   -   %s" % [data.title, data.role, ["Easy to play", "Medium", "Hard to play"][clampi(data.difficulty - 1, 0, 2)]]
+	_name.pivot_offset = _name.size * 0.5
+	_name.scale = Vector2.ONE * 1.18
+	_name.modulate.a = 0.0
+	var tween := _name.create_tween().set_parallel()
+	tween.tween_property(_name, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(_name, "modulate:a", 1.0, 0.25)
 
-	_spotlight_name.text = data.display_name.to_upper()
-	_spotlight_title.text = "— %s" % data.title
-	_spotlight_role.text = "[ %s ]  •  Difficulty %d/3" % [data.role.to_upper(), data.difficulty]
-
-	# Update background splash artwork
-	if _bg_splash:
-		_bg_splash.texture = data.get_splash_art()
-
-	# Clear previous ability icons
-	for child: Node in _abilities_container.get_children():
-		child.queue_free()
-
-	# Add Passive Icon Button
+	for slot: AbilitySlot in _kit_slots:
+		slot.queue_free()
+	_kit_slots.clear()
 	if data.passive:
-		var p_btn := _build_ability_button("[P]", data.passive.display_name, data.passive.description, data.passive.icon)
-		_abilities_container.add_child(p_btn)
-
-	# Add Q, W, E, R Ability Icon Buttons
-	var keys: Array[String] = ["Q", "W", "E", "R"]
+		_add_kit_slot("P", data.passive.icon, UITheme.ICE, data.passive.display_name, data.passive.description)
 	for i: int in range(data.abilities.size()):
-		var ab: AbilityData = data.abilities[i]
-		if ab:
-			var key: String = keys[i] if i < keys.size() else "?"
-			var ab_btn := _build_ability_button("[%s]" % key, ab.display_name, ab.description, ab.icon)
-			_abilities_container.add_child(ab_btn)
-
-	# Default description to passive
+		var ability: AbilityData = data.abilities[i]
+		if ability:
+			_add_kit_slot("QWER"[i], ability.icon, ability.color, ability.display_name, ability.description)
 	if data.passive:
-		_show_ability_desc("[P] " + data.passive.display_name, data.passive.description)
-	elif not data.abilities.is_empty():
-		_show_ability_desc("[Q] " + data.abilities[0].display_name, data.abilities[0].description)
+		_show_ability_desc("Passive   %s" % data.passive.display_name, data.passive.description, UITheme.ICE)
 
 
-func _build_ability_button(key: String, ab_name: String, ab_desc: String, icon_tex: Texture2D) -> Button:
-	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(34, 34)
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.tooltip_text = "%s %s\n%s" % [key, ab_name, ab_desc]
-
-	if icon_tex:
-		btn.icon = icon_tex
-		btn.expand_icon = true
-
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.1, 0.12, 0.16, 0.9)
-	style.border_color = COLOR_GOLD_DIM
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(3)
-	btn.add_theme_stylebox_override("normal", style)
-
-	var hover_style := style.duplicate() as StyleBoxFlat
-	hover_style.border_color = COLOR_GOLD_BRIGHT
-	btn.add_theme_stylebox_override("hover", hover_style)
-
-	btn.mouse_entered.connect(func() -> void:
-		_show_ability_desc("%s %s" % [key, ab_name], ab_desc)
+func _add_kit_slot(key: String, texture: Texture2D, tint: Color, title: String, text: String) -> void:
+	var slot := AbilitySlot.make(37.0, key)
+	slot.show_icon(texture, tint, "")
+	slot.mouse_entered.connect(func() -> void:
+		_show_ability_desc("%s   %s" % ["Passive" if key == "P" else key, title], text, tint)
 		Sfx.play("hover", -18.0)
 	)
-	btn.pressed.connect(func() -> void:
-		_show_ability_desc("%s %s" % [key, ab_name], ab_desc)
-	)
-
-	return btn
+	_kit_row.add_child(slot)
+	_kit_slots.append(slot)
 
 
-func _show_ability_desc(title: String, desc: String) -> void:
-	if _ability_desc_label:
-		_ability_desc_label.text = "%s: %s" % [title, desc]
+func _show_ability_desc(title: String, text: String, tint: Color) -> void:
+	_kit_title.text = title
+	_kit_title.add_theme_color_override("font_color", tint.lightened(0.35))
+	_kit_text.text = text
 
 
-# =========================================================================
-# Live Grid Filtering
-# =========================================================================
 func _filter_grid() -> void:
-	var search_query: String = _search_input.text.strip_edges().to_lower() if _search_input else ""
-	for champ_id: StringName in _champ_cards:
-		var card: Button = _champ_cards[champ_id]
-		var data: ChampionData = ChampionDB.get_champion(champ_id)
-		if data == null:
-			continue
-
-		var matches_search: bool = search_query.is_empty() or data.display_name.to_lower().contains(search_query)
-		var matches_role: bool = _current_role_filter == "ALL" or data.role.to_upper() == _current_role_filter
-
-		card.visible = matches_search and matches_role
+	var query: String = _search_input.text.strip_edges().to_lower()
+	for id: StringName in _cards:
+		var data: ChampionData = ChampionDB.get_champion(id)
+		(_cards[id] as Button).visible = (query.is_empty() or data.display_name.to_lower().contains(query)) \
+				and (_current_role_filter == "ALL" or data.role.to_upper() == _current_role_filter)
+	for role: String in _chips:
+		(_chips[role] as Button).add_theme_color_override("font_color", UITheme.ACCENT if role == _current_role_filter else Color(0.80, 0.86, 0.95))
 
 
-# =========================================================================
-# Refresh & Player Slots
-# =========================================================================
+# --- Teams ------------------------------------------------------------------------------------
+
 func _refresh() -> void:
-	for child: Node in _blue_container.get_children():
-		child.queue_free()
-	for child: Node in _red_container.get_children():
-		child.queue_free()
+	for team: int in _rows:
+		var rows := _rows[team] as VBoxContainer
+		for child: Node in rows.get_children():
+			child.queue_free()
+		var members: int = 0
+		for id: int in NetworkManager.players:
+			var info: Dictionary = NetworkManager.players[id]
+			if int(info.get("team", GameConst.TEAM_BLUE)) == team:
+				rows.add_child(_build_player_row(info, team))
+				members += 1
+		for i: int in range(members, GameConst.MAX_TEAM_SIZE):
+			rows.add_child(_build_empty_row(team))
+		(_counts[team] as Label).text = "%d/%d" % [members, GameConst.MAX_TEAM_SIZE]
+		(_join_buttons[team] as Control).visible = int(NetworkManager.local_player().get("team", team)) != team and members < GameConst.MAX_TEAM_SIZE
 
-	var blue_players: Array[Dictionary] = []
-	var red_players: Array[Dictionary] = []
+	var mine: String = String(NetworkManager.local_player().get("champion", ChampionDB.default_id()))
+	if not ChampionDB.IDS.has(StringName(mine)):
+		mine = String(ChampionDB.default_id())
+		NetworkManager.request_champion(mine)
+	if _selected_preview_id.is_empty():
+		_select_preview(StringName(mine))
 
-	for id: int in NetworkManager.players:
-		var info: Dictionary = NetworkManager.players[id]
-		if int(info.get("team", 1)) == GameConst.TEAM_BLUE:
-			blue_players.append(info)
-		else:
-			red_players.append(info)
-
-	_blue_count_label.text = "%d/%d" % [blue_players.size(), GameConst.MAX_TEAM_SIZE]
-	_red_count_label.text = "%d/%d" % [red_players.size(), GameConst.MAX_TEAM_SIZE]
-
-	for info: Dictionary in blue_players:
-		_blue_container.add_child(_build_player_row(info, GameConst.TEAM_BLUE))
-	for info: Dictionary in red_players:
-		_red_container.add_child(_build_player_row(info, GameConst.TEAM_RED))
-
-	# Update champion card highlights
-	var my_champ: String = String(NetworkManager.local_player().get("champion", ChampionDB.default_id()))
-	if not ChampionDB.IDS.has(StringName(my_champ)):
-		my_champ = String(ChampionDB.default_id())
-		NetworkManager.request_champion(my_champ)
-
-	for cid: StringName in _champ_cards:
-		var card: Button = _champ_cards[cid]
-		var frame: PanelContainer = card.get_child(0).get_child(0) as PanelContainer
-		if frame:
-			var style: StyleBoxFlat = frame.get_theme_stylebox("panel") as StyleBoxFlat
-			if style:
-				if String(cid) == my_champ:
-					style.border_color = COLOR_HEX_CYAN
-					style.set_border_width_all(3)
-					card.modulate = Color(1.3, 1.2, 0.9)
-				else:
-					style.border_color = COLOR_GOLD_DIM
-					style.set_border_width_all(2)
-					card.modulate = Color(0.85, 0.85, 0.85)
-
-	if _selected_preview_id == &"" or _selected_preview_id == null:
-		_select_preview(StringName(my_champ))
-
-	# Lock In Button State
 	if NetworkManager.is_host():
-		_lock_in_button.text = "START ARAM MATCH"
+		_lock_in_button.text = "START THE MATCH"
 		_lock_in_button.disabled = NetworkManager.players.is_empty()
 	else:
-		if _is_locked_in:
-			_lock_in_button.text = "LOCKED IN (WAITING FOR HOST)"
-			_lock_in_button.disabled = true
-		else:
-			_lock_in_button.text = "LOCK IN"
-			_lock_in_button.disabled = false
+		_lock_in_button.text = "WAITING FOR THE HOST" if _is_locked_in else "LOCK IN"
+		_lock_in_button.disabled = _is_locked_in
+
+
+## A slot that nobody took yet. The host fills it with a bot.
+func _build_empty_row(team: int) -> Control:
+	var row := Button.new()
+	row.custom_minimum_size = SLOT
+	row.focus_mode = Control.FOCUS_NONE
+	row.disabled = not NetworkManager.is_host()
+	row.text = "+  ADD A BOT" if NetworkManager.is_host() else "Waiting for a player"
+	row.add_theme_font_size_override("font_size", 13)
+	row.add_theme_color_override("font_color", Color(0.75, 0.83, 0.95, 0.75))
+	row.add_theme_color_override("font_disabled_color", Color(0.75, 0.83, 0.95, 0.45))
+	var tint: Color = GameConst.team_color(team)
+	for state: String in ["normal", "hover", "pressed", "disabled"]:
+		var style := UITheme.panel_style(Color(0.02, 0.035, 0.075, 0.70 if state == "hover" else 0.42), Color(tint, 0.75 if state == "hover" else 0.25), 4)
+		style.shadow_size = 0
+		row.add_theme_stylebox_override(state, style)
+	row.pressed.connect(func() -> void:
+		Sfx.play("click", -6.0)
+		NetworkManager.request_add_bot(team)
+	)
+	return row
 
 
 func _build_player_row(info: Dictionary, team: int) -> Control:
-	var team_color: Color = COLOR_BLUE_TEAM if team == GameConst.TEAM_BLUE else COLOR_RED_TEAM
-	var row_panel := UI.panel(UITheme.panel_style(Color(0.04, 0.06, 0.1, 0.92), team_color.lerp(Color.BLACK, 0.4), 4, 1))
-	row_panel.custom_minimum_size.y = 48
-
-	var row := UI.hbox(6)
-	row_panel.add_child(row)
-
-	var cid: StringName = StringName(info.get("champion", ChampionDB.default_id()))
-	var champ: ChampionData = ChampionDB.get_champion(cid)
-	if champ and champ.portrait:
-		var p_tex := UI.texture_rect(champ.portrait, Vector2(36, 36))
-		row.add_child(p_tex)
-
-	var name_box := UI.vbox(1)
-	name_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(name_box)
-
+	var is_blue: bool = team == GameConst.TEAM_BLUE
 	var is_local: bool = int(info["id"]) == NetworkManager.local_id()
-	var name_str: String = String(info["name"]) + (" (You)" if is_local else "")
-	var name_color: Color = COLOR_GOLD_BRIGHT if is_local else UITheme.TEXT
-	name_box.add_child(UI.label(name_str, 12, name_color, is_local))
+	var is_bot: bool = bool(info.get("bot", false))
+	var id := StringName(info.get("champion", ChampionDB.default_id()))
+	var data: ChampionData = ChampionDB.get_champion(id)
+	var row := ForgedPanel.make(0, 9.0, 0.0, Color(GameConst.team_color(team), 0.30))
+	row.custom_minimum_size = SLOT
+	row.dress("border", 1.6)
+	row.dress("gold", UITheme.GOLD if is_local else GameConst.team_color(team).darkened(0.25))
+	var inside := Control.new()
+	inside.clip_contents = true
+	inside.custom_minimum_size = SLOT
+	row.add_child(inside)
+	if data:
+		var art := UI.splash_strip(data, Vector2(170.0, SLOT.y - 6.0), 1.75, Vector2(0.60 if is_blue else 0.40, 0.50), Vector3(0.55, 0.06, 0.0) if is_blue else Vector3(0.06, 0.55, 0.0))
+		art.position = Vector2(SLOT.x - 173.0 if is_blue else 3.0, 3.0)
+		inside.add_child(art)
+	var align: int = HORIZONTAL_ALIGNMENT_LEFT if is_blue else HORIZONTAL_ALIGNMENT_RIGHT
+	var who := UI.outlined(UI.label(String(info["name"]), 16, UITheme.ACCENT if is_local else Color.WHITE, true), 6)
+	var what := UI.outlined(UI.label((data.display_name if data else String(id)) + ("   bot" if is_bot else ("   you" if is_local else "")), 13, (data.color if data else UITheme.TEXT).lightened(0.45), true), 5)
+	for spec: Array in [[who, 9.0, 24.0], [what, 34.0, 20.0]]:
+		var text := spec[0] as Label
+		text.horizontal_alignment = align
+		text.clip_text = true
+		text.position = Vector2(12.0, spec[1])
+		text.size = Vector2(SLOT.x - 24.0, spec[2])
+		inside.add_child(text)
+	if NetworkManager.is_host() and not is_local:
+		# Small tools on the far side: another champion for a bot, and out.
+		var tools := UI.hbox(3)
+		tools.position = Vector2(SLOT.x - 58.0 if is_blue else 6.0, SLOT.y - 29.0)
+		inside.add_child(tools)
+		if is_bot:
+			tools.add_child(_tool("minion", "Another champion", func() -> void:
+				var next: int = (ChampionDB.IDS.find(id) + 1) % ChampionDB.IDS.size()
+				NetworkManager.request_bot_champion(int(info["id"]), String(ChampionDB.IDS[next]))
+			))
+		tools.add_child(_tool("close", "Remove", func() -> void: NetworkManager.request_remove(int(info["id"]))))
+	return row
 
-	var champ_str: String = champ.display_name if champ else String(cid)
-	if bool(info.get("bot", false)):
-		champ_str += " [BOT]"
-	name_box.add_child(UI.label(champ_str, 10, champ.color if champ else UITheme.TEXT_DIM))
 
-	# Host controls for bot champion selection and kick
-	if NetworkManager.is_host():
-		if bool(info.get("bot", false)):
-			var cycle_btn := UI.button("Change", func() -> void:
-				var next_idx: int = (ChampionDB.IDS.find(cid) + 1) % ChampionDB.IDS.size()
-				NetworkManager.request_bot_champion(int(info["id"]), String(ChampionDB.IDS[next_idx]))
-			, 44)
-			cycle_btn.add_theme_font_size_override("font_size", 9)
-			row.add_child(cycle_btn)
-
-		if not is_local:
-			var kick_btn := UI.button("✕", func() -> void:
-				NetworkManager.request_remove(int(info["id"]))
-			, 22)
-			kick_btn.add_theme_color_override("font_color", Color(1.0, 0.35, 0.35))
-			row.add_child(kick_btn)
-
-	return row_panel
+func _tool(glyph: String, hint: String, action: Callable) -> Button:
+	var button := UI.button("", action)
+	button.custom_minimum_size = Vector2(24.0, 24.0)
+	button.tooltip_text = hint
+	for state: String in ["normal", "hover", "pressed"]:
+		var style := UITheme.panel_style(Color(0.02, 0.03, 0.06, 0.85), UITheme.GOLD if state == "hover" else Color(0.5, 0.55, 0.65, 0.6), 4)
+		style.set_content_margin_all(0.0)
+		style.shadow_size = 0
+		button.add_theme_stylebox_override(state, style)
+	var mark := Glyph.make(glyph, 14.0, UITheme.TEXT)
+	mark.position = Vector2(5.0, 5.0)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(mark)
+	return button
 
 
-# =========================================================================
-# Lock In, Chat & Networking
-# =========================================================================
+# --- Actions and messages ---------------------------------------------------------------------
+
 func _on_lock_in_pressed() -> void:
 	Sfx.play("announce", -2.0)
 	_is_locked_in = true
 	if NetworkManager.is_host():
 		NetworkManager.start_match()
 	else:
-		_lock_in_button.text = "LOCKED IN (WAITING FOR HOST)"
+		_lock_in_button.text = "WAITING FOR THE HOST"
 		_lock_in_button.disabled = true
-		if _status_label:
-			_status_label.text = "Locked in! Waiting for host to launch the match..."
+		if _stage:
+			_stage.gesture(_selected_preview_id)
 
 
 func _on_chat(sender: String, team: int, text: String) -> void:
@@ -778,9 +481,8 @@ func _on_send_chat(text: String) -> void:
 
 
 func _on_status(text: String, is_error: bool) -> void:
-	if _status_label:
-		_status_label.text = text
-		_status_label.modulate = Color(1.0, 0.35, 0.35) if is_error else COLOR_GOLD_DIM
+	_status_label.text = text
+	_status_label.modulate = Color(1.0, 0.45, 0.40) if is_error else Color(0.80, 0.92, 1.0)
 
 
 func _on_leave() -> void:
@@ -788,79 +490,56 @@ func _on_leave() -> void:
 
 
 func _update_bench_ui() -> void:
-	if _bench_container == null:
-		return
-	for child in _bench_container.get_children():
+	for child: Node in _bench_container.get_children():
 		child.queue_free()
-
 	if _team_bench.is_empty():
-		var empty_lbl := UI.label("(Empty - Rerolled champions appear here)", 10, COLOR_GOLD_DIM)
-		empty_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_bench_container.add_child(empty_lbl)
 		return
-
-	for cid: StringName in _team_bench:
-		var cdata: ChampionData = ChampionDB.get_champion(cid)
-		if cdata == null:
+	var caption := UI.outlined(UI.title("BENCH", 13, UITheme.GOLD), 4)
+	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bench_container.add_child(caption)
+	for id: StringName in _team_bench:
+		var data: ChampionData = ChampionDB.get_champion(id)
+		if data == null:
 			continue
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(34, 34)
-		btn.tooltip_text = "Click to swap and play %s!" % cdata.display_name
-		btn.icon = cdata.get_portrait()
-		btn.expand_icon = true
-
-		var swap_icon := TextureRect.new()
-		swap_icon.texture = load("res://assets/icons/ui/bench_swap.svg")
-		swap_icon.custom_minimum_size = Vector2(14, 14)
-		swap_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		swap_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		swap_icon.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-		btn.add_child(swap_icon)
-
-		btn.pressed.connect(func() -> void: _on_swap_from_bench(cid))
-		_bench_container.add_child(btn)
+		var button := Button.new()
+		button.flat = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(38.0, 38.0)
+		button.tooltip_text = "Take %s from the bench" % data.display_name
+		var badge := HeroBadge.make(38.0, 0.0, UITheme.GOLD, false)
+		badge.face.texture = data.portrait
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(badge)
+		button.pressed.connect(func() -> void: _on_swap_from_bench(id))
+		_bench_container.add_child(button)
 
 
 func _on_reroll_champion() -> void:
 	if _rerolls_remaining <= 0:
 		return
-
 	if not _selected_preview_id.is_empty() and not _team_bench.has(_selected_preview_id):
 		_team_bench.append(_selected_preview_id)
-
-	var candidates: Array[StringName] = []
-	for cid: StringName in ChampionDB.IDS:
-		if cid != _selected_preview_id and not _team_bench.has(cid):
-			candidates.append(cid)
-
+	var candidates: Array = ChampionDB.IDS.filter(func(id: StringName) -> bool: return id != _selected_preview_id and not _team_bench.has(id))
 	if candidates.is_empty():
-		for cid: StringName in ChampionDB.IDS:
-			if cid != _selected_preview_id:
-				candidates.append(cid)
-
+		candidates = ChampionDB.IDS.filter(func(id: StringName) -> bool: return id != _selected_preview_id)
 	if candidates.is_empty():
 		return
-
-	var rolled_id: StringName = candidates[randi() % candidates.size()]
+	var rolled: StringName = candidates.pick_random()
 	_rerolls_remaining -= 1
-	if _reroll_btn:
-		_reroll_btn.text = "🎲 REROLL (%d/2)" % _rerolls_remaining
-		if _rerolls_remaining <= 0:
-			_reroll_btn.disabled = true
-
-	NetworkManager.request_champion(String(rolled_id))
-	_select_preview(rolled_id)
+	_reroll_btn.text = "REROLL   %d" % _rerolls_remaining
+	_reroll_btn.disabled = _rerolls_remaining <= 0
+	NetworkManager.request_champion(String(rolled))
+	_select_preview(rolled)
 	_update_bench_ui()
 	Sfx.play("powerup", -6.0)
 
 
-func _on_swap_from_bench(bench_cid: StringName) -> void:
-	var old_id := _selected_preview_id
-	_team_bench.erase(bench_cid)
-	if not old_id.is_empty() and not _team_bench.has(old_id):
-		_team_bench.append(old_id)
-
-	NetworkManager.request_champion(String(bench_cid))
-	_select_preview(bench_cid)
+func _on_swap_from_bench(bench_id: StringName) -> void:
+	var old: StringName = _selected_preview_id
+	_team_bench.erase(bench_id)
+	if not old.is_empty() and not _team_bench.has(old):
+		_team_bench.append(old)
+	NetworkManager.request_champion(String(bench_id))
+	_select_preview(bench_id)
 	_update_bench_ui()
 	Sfx.play("click", -4.0)
