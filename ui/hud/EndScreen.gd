@@ -125,6 +125,8 @@ func _show_star(champion: Champion) -> void:
 	var model: RiggedChampionModel = _stage.show_hero(champion.data, GameConst.team_color(champion.team))
 	if model:
 		model.dance()
+	var hero: String = String(champion.data.id)
+	get_tree().create_timer(3.2, true, false, true).timeout.connect(func() -> void: Voices.say(hero, "victory"))
 
 
 func open(won: bool, champion: Champion, game: Game) -> void:

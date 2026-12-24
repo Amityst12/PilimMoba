@@ -1,28 +1,32 @@
 # ⚔️ Pilim MOBA
 
-A lightweight, top-down multiplayer MOBA built in **Godot 4.7** using typed GDScript, authoritative server-client multiplayer networking, responsive 16:9 UI, neutral jungle camps, and 5 distinct champions.
+A small ARAM MOBA for a group of friends: one snowy bridge, seven heroes who are the friends themselves, and bots for whoever is missing. Built in **Godot 4.7** with typed GDScript and an authoritative host.
 
-![Pilim MOBA](https://raw.githubusercontent.com/Amityst12/PilimMoba/main/icon.svg)
+![Pilim MOBA](assets/ui/logo.png)
 
 ---
 
 ## 🚀 How to Run & Play
 
-### Option 1: Quick Launch
-1. Ensure you have **[Godot Engine 4](https://godotengine.org/download)** (v4.3+ / v4.7).
-2. Either place your `Godot_v4.x.exe` in the root project folder, or open Godot and click **Import** -> select `project.godot`.
-3. Press **F5** or click the **Play** button in Godot / VS Code.
-4. You can also run `Play_Game.bat` directly!
+### Option 1: Just play
+1. Get `PilimMoba-<version>.zip` from a friend and unpack the whole folder.
+2. Double-click **`PilimMoba.exe`**. If Windows warns you, choose **More info** and **Run anyway**.
+
+Nothing has to be installed. To make that zip yourself, run `python tools/build_game.py`; it lands in `build/`.
+
+### From the project
+1. Put **[Godot 4.7](https://godotengine.org/download)** (`Godot_v4.7.2-stable_win64.exe`) into the project folder.
+2. Run `Play_Game.bat`, or `Open_In_Editor.bat` to change things.
 
 ### Option 2: Playing Multiplayer With a Friend 🌐
 
 Pilim MOBA supports seamless online and local multiplayer:
 
 #### 1. On Local Network (Same Wi-Fi / LAN):
-1. **Host**: Open the game -> Click **HOST GAME** (default port: `7777`).
+1. **Host**: Open the game -> Click **HOST A GAME** (default port: `7777`).
 2. The lobby will display your local IP address (e.g. `192.168.1.X`).
 3. **Friend**: Open the game -> Enter the Host's IP address -> Click **JOIN**.
-4. Both choose your champions and teams, add bots if desired, and click **START MATCH**!
+4. Both choose your champions and teams, add bots if desired, and click **START THE MATCH**!
 
 #### 2. Over the Internet (Remote Friends):
 - Use a virtual LAN tool like **[Radmin VPN](https://www.radmin-vpn.com/)** or **Hamachi** (recommended, zero-configuration):
@@ -40,6 +44,7 @@ Pilim MOBA supports seamless online and local multiplayer:
 | **Move / Attack** | `Right Click` | Smart click-to-move pathfinding or basic attack target |
 | **Attack-Move** | `A + Left Click` | Attack-move towards destination |
 | **Stop Movement** | `S` | Immediately halt movement and combat |
+| **Dance and Taunt** | `T` | Your hero dances on the spot and says his taunt |
 | **Recall** | `B` | 8-second channel to return to base fountain |
 | **Abilities (Q, W, E, R)** | `Q`, `W`, `E`, `R` | Hold to aim indicator, release to cast. `Right Click` while aiming cancels |
 | **Rank Up Ability** | `Ctrl + Q/W/E/R` | Level up abilities when skill points are available (or click `+` on HUD) |
@@ -52,47 +57,29 @@ Pilim MOBA supports seamless online and local multiplayer:
 
 ---
 
-## 🛡️ The 5 Champions
+## 🎙️ Your Own Voices
 
-1. **Arcanist (Mage)**
-   - *Role*: Burst Magic Damage & Crowd Control
-   - *Passive*: **Arcane Flow** (Every 3rd ability grants +40% speed boost).
-   - *Q*: **Mystic Bolt** (Long-range skillshot projectile).
-   - *W*: **Phase Dash** (Instant blink/teleport).
-   - *E*: **Gravity Well** (Delayed vortex pulling and slowing enemies).
-   - *R*: **Obliteration Beam** (Massive piercing laser beam).
+Every hero can speak with the voice of the friend he is: when he is picked, on a kill, a killing spree, his ultimate, a death, a taunt and a victory.
 
-2. **Warden (Tank)**
-   - *Role*: Frontline Initiator & CC
-   - *Passive*: **Ironclad** (Periodically gains armor boost and bonus regen).
-   - *Q*: **Shield Charge** (Dash forward colliding with and knocking back enemies).
-   - *W*: **Bulwark** (Durable shield absorbing incoming damage).
-   - *E*: **Ground Slam** (AoE earthquake stunning nearby foes).
-   - *R*: **Colossus Roar** (Massive team-wide damage reduction and taunt).
+1. In the main menu choose **VOICES**, then your hero.
+2. Press **RECORD** beside a moment, say your line, press **STOP**. The game cuts the silence, evens out the loudness and plays it back.
+3. That is all: whoever meets in a lobby gets the newest recordings of everybody by himself.
 
-3. **Ranger (Marksman)**
-   - *Role*: High-Sustained Physical Ranged DPS
-   - *Passive*: **Swift Hunter** (Bonus attack speed on consecutive hits).
-   - *Q*: **Piercing Arrow** (High-velocity sniper shot).
-   - *W*: **Quick Tumble** (Combat roll reposition).
-   - *E*: **Caltrop Trap** (Ground trap dealing damage and slowing).
-   - *R*: **Volley Barrage** (Cone barrage of deadly arrows).
+Voice messages from a phone work too: `python tools/convert_voices.py amit kill message.ogg` (needs ffmpeg). Recordings are never part of this repository.
 
-4. **Wraith (Assassin)**
-   - *Role*: High-Mobility Burst & Flanking
-   - *Passive*: **Shadow Stalker** (Burst of speed after ability cast).
-   - *Q*: **Shadow Dash** (Slash through enemies dealing physical damage).
-   - *W*: **Smoke Shroud** (Deploys smoke cloud granting brief untargetability).
-   - *E*: **Crippling Dagger** (Throws poison blade heavily slowing target).
-   - *R*: **Death Mark** (Leap behind an enemy with heavy burst & silence).
+---
 
-5. **Luminary (Support / Mage)**
-   - *Role*: Radiant Healing, Buffs & Disruption
-   - *Passive*: **Solar Grace** (Grants nearby allies movement haste).
-   - *Q*: **Sunburst** (Piercing radiant light beam).
-   - *W*: **Solar Aegis** (Heals and grants protective radiant shield).
-   - *E*: **Starlight Snare** (Constellation trap rooting enemies in place).
-   - *R*: **Dawn's Radiance** (Massive solar explosion dealing magic damage and silencing enemies).
+## 🛡️ The Champions
+
+| Champion | Title | Role |
+| :--- | :--- | :--- |
+| **Erez** | The Beast Vanguard | Fighter |
+| **Stephen** | The Radiant Spirit | Support |
+| **Amit** | The Maestro of Stances | Fighter |
+| **Nissim** | Everyone's Dad | Mage |
+| **Rogo** | The Heavy Smasher | Tank |
+| **Yakir** | The Refreshment Specialist | Support |
+| **Edgy** | The Graceful Vanguard | Tank |
 
 ---
 

@@ -780,6 +780,23 @@ func cmd_stop() -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
+func cmd_taunt() -> void:
+	var champion: Champion = _commanding_champion()
+	if champion and not champion.dead and game_time > champion.next_taunt_time:
+		champion.next_taunt_time = game_time + 3.0
+		champion.order_stop()
+		_rpc_taunt.rpc(champion.net_id)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_taunt(champion_id: int) -> void:
+	var champion := get_entity(champion_id) as Champion
+	if champion:
+		champion.taunt()
+		Voices.say(String(champion.data.id), "taunt", champion.team)
+
+
+@rpc("any_peer", "call_local", "reliable")
 func cmd_cast(slot: int, point: Vector3, target_id: int) -> void:
 	var champion: Champion = _commanding_champion()
 	if champion == null or not point.is_finite():
@@ -944,6 +961,8 @@ func _rpc_ability_cast(champion_id: int, slot: int, pos: Vector3) -> void:
 	Sfx.play_at("spell" if ability.is_ultimate else String(ability.cast_sound), pos)
 	champion.play_ability_animation(ability)
 	AbilityFx.cast(champion, ability)
+	if ability.is_ultimate:
+		Voices.say(String(champion.data.id), "ult", champion.team)
 
 
 @rpc("authority", "call_local", "unreliable")
@@ -980,11 +999,13 @@ func _rpc_moment(kind: String, champion_id: int) -> void:
 	shake_camera_at(at, 0.35 + 0.4 * power)
 	Music.duck(1.2 + 1.6 * power)
 	Sfx.play("triumph", -5.0 + 5.0 * power, 0.0)
+	Voices.say(String(champion.data.id), "multi", champion.team)
 
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_kill_feed(entry: Dictionary) -> void:
 	kill_feed.emit(entry)
+	Voices.on_kill(entry)
 
 
 @rpc("authority", "call_local", "reliable")

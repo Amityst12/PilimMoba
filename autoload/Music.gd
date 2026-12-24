@@ -9,6 +9,7 @@ const FIGHT_RANGE: float = 15.0
 const MUFFLED_HZ: float = 650.0
 
 var playing: String = ""
+var silent: bool = false  # While somebody records a voice.
 var heat: Array[float] = [1.0, 0.0, 0.0]  # How present each layer of the battle is.
 
 var _enabled: bool = true
@@ -21,6 +22,7 @@ var _look_left: float = 0.0
 var _muffled: float = 0.0
 var _duck_left: float = 0.0
 var _duck: float = 0.0
+var _open: float = 1.0
 
 
 func _ready() -> void:
@@ -29,6 +31,9 @@ func _ready() -> void:
 	if not _enabled:
 		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	var limiter := AudioEffectHardLimiter.new()  # Music, voices and a big fight together never crackle.
+	limiter.ceiling_db = -0.5
+	AudioServer.add_bus_effect(0, limiter)
 	AudioServer.add_bus()
 	_bus = AudioServer.bus_count - 1
 	AudioServer.set_bus_name(_bus, "Music")
@@ -63,7 +68,8 @@ func _process(delta: float) -> void:
 	_muffler.cutoff_hz = exp(lerpf(log(18000.0), log(MUFFLED_HZ), _muffled))
 	_duck_left -= delta
 	_duck = move_toward(_duck, 1.0 if _duck_left > 0.0 else 0.0, delta / (0.12 if _duck_left > 0.0 else 0.9))
-	AudioServer.set_bus_volume_db(_bus, linear_to_db(maxf(Settings.music_volume, 0.0001)) - 8.0 * _duck)
+	_open = move_toward(_open, 0.0 if silent else 1.0, delta / 0.25)
+	AudioServer.set_bus_volume_db(_bus, linear_to_db(maxf(Settings.music_volume * _open, 0.0001)) - 8.0 * _duck)
 
 
 func _piece_for_now() -> String:

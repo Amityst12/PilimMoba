@@ -21,3 +21,10 @@ test_out.txt
 # OS metadata
 .DS_Store
 Thumbs.db
+
+# The friends' recordings stay private
+voices/*
+!voices/.gdignore
+
+# The finished game, made by tools/build_game.py
+build/

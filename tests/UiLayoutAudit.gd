@@ -23,6 +23,10 @@ func _run() -> void:
 	if menu.has_method("_on_settings"):
 		menu.call("_on_settings")
 		await _capture("02_menu_settings")
+		(menu.get("_modal") as Control).free()
+		menu.call("_on_voices")
+		await _wait(0.4)
+		await _capture("02b_voices")
 
 	NetworkManager.start_practice("AuditTester")
 	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED, GameConst.TEAM_RED]:

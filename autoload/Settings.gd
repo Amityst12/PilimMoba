@@ -37,7 +37,8 @@ var port: int = GameConst.DEFAULT_PORT
 var last_champion: String = "erez"
 var master_volume: float = 0.8
 var sfx_volume: float = 0.9
-var music_volume: float = 0.5
+var music_volume: float = 0.6
+var voice_volume: float = 0.9
 var resolution_idx: int = 0
 var window_mode_idx: int = 0
 var fullscreen: bool:
@@ -52,6 +53,7 @@ var _quality_override: int = -1
 
 
 func _ready() -> void:
+	DisplayServer.window_set_title.call_deferred(ProjectSettings.get_setting("application/config/name"))  # Without "(DEBUG)".
 	load_settings()
 	_apply_launch_overrides()
 	if player_name.strip_edges().is_empty():
@@ -77,6 +79,7 @@ func load_settings() -> void:
 	master_volume = config.get_value("audio", "master", master_volume)
 	sfx_volume = config.get_value("audio", "sfx", sfx_volume)
 	music_volume = config.get_value("audio", "music", music_volume)
+	voice_volume = config.get_value("audio", "voice", voice_volume)
 	resolution_idx = config.get_value("video", "resolution_idx", resolution_idx)
 	window_mode_idx = config.get_value("video", "window_mode_idx", 1 if config.get_value("video", "fullscreen", false) else 0)
 	vsync = config.get_value("video", "vsync", vsync)
@@ -95,6 +98,7 @@ func save_settings() -> void:
 	config.set_value("audio", "master", master_volume)
 	config.set_value("audio", "sfx", sfx_volume)
 	config.set_value("audio", "music", music_volume)
+	config.set_value("audio", "voice", voice_volume)
 	config.set_value("video", "resolution_idx", resolution_idx)
 	config.set_value("video", "window_mode_idx", window_mode_idx)
 	config.set_value("video", "fullscreen", window_mode_idx == 1)

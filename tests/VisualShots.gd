@@ -25,13 +25,17 @@ func _run() -> void:
 	var shot_list: PackedStringArray = String(NetworkManager.launch_options.get("shot-list", DEFAULT_SHOTS)).split(",")
 	# Tests stay quiet. For a recording start the engine with `--audio-driver Dummy`: the recorder only hears the last pair
 	# of speakers, so with a surround device it would hear nothing.
-	AudioServer.set_bus_mute(0, not NetworkManager.launch_options.has("tape"))
+	# A film made with `--write-movie` keeps its sound with --film; nothing is heard while it is made.
+	AudioServer.set_bus_mute(0, not (NetworkManager.launch_options.has("tape") or NetworkManager.launch_options.has("film")))
 	if NetworkManager.launch_options.has("tape"):
 		AudioServer.set_bus_volume_db(0, -80.0)
 		_tape = AudioEffectRecord.new()
 		AudioServer.add_bus_effect(0, _tape)
 		_tape.set_recording_active(true)
 		_watch_music()
+	if NetworkManager.launch_options.has("voices"):
+		Voices.speaking.connect(func(hero: String, moment: String, seconds: float) -> void:
+			print("VOICE %5.1f s  %s: %s, %.1f s, %.1f dB" % [Time.get_ticks_msec() / 1000.0, hero, moment, seconds, Voices._player.volume_db]))
 	await _wait(0.4)
 	if NetworkManager.launch_options.has("lod"):
 		get_tree().root.mesh_lod_threshold = float(NetworkManager.launch_options["lod"])
@@ -40,6 +44,8 @@ func _run() -> void:
 		await _wait(3.4)
 		await _save("menu")
 		await _measure("menu", 1.5)
+	if "booth" in shot_list:
+		await _booth(String(NetworkManager.launch_options.get("say", "")))
 	if NetworkManager.launch_options.has("join"):
 		await _observe()
 		return
@@ -220,6 +226,8 @@ func _run() -> void:
 				await _finale(game, hud, rig)
 			"music":
 				await _music(game, hud, rig)
+			"voices":
+				await _voices(game, hud, rig)
 			"story":
 				hud.visible = true
 				await _story(game, rig)
@@ -285,6 +293,7 @@ func _run() -> void:
 				await _save("combat_a")
 				await _measure("combat")
 				await _save("combat_b")
+	_print_shelf()
 	if _tape:
 		_tape.set_recording_active(false)
 		_tape.get_recording().save_to_wav("%s/sound.wav" % _dir)
@@ -380,6 +389,7 @@ func _observe() -> void:
 					await _save("client_%d_%s" % [shots, clip])
 	for champion_name: String in clips:
 		print("OBSERVE %s: %s" % [champion_name, ", ".join(clips[champion_name].keys())])
+	_print_shelf()
 	print("OBSERVE local champion %s, max hurt %.2f, max squash %.2f" % [joined, hurt, squash])
 	get_tree().quit()
 
@@ -720,6 +730,9 @@ func _finale(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 	for structure: Entity in game.structures:
 		if structure is Nexus and structure.team == GameConst.TEAM_RED:
 			structure.die(null)
+	if NetworkManager.launch_options.has("smooth"):  # No pictures, they cost time: only how evenly it runs.
+		await _hitches("finale", 7.0)
+		return
 	var speeds: Array[float] = []
 	for shot: int in range(8):
 		await _wait([0.25, 0.5, 0.55, 0.6, 0.6, 0.9, 1.4, 1.4][shot])
@@ -727,6 +740,23 @@ func _finale(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 		await _save("finale_%d" % shot)
 	print("FINALE speeds ", speeds, " mvp ", game.mvp.player_name if game.mvp else "nobody")
 	await _measure("finale", 1.5)
+
+
+## Lists the frames that took too long, with the moment they happened, and the frame rate of every second.
+func _hitches(label: String, seconds: float) -> void:
+	var start: int = Time.get_ticks_usec()
+	var last: int = start
+	var frames: Array[int] = []
+	frames.resize(int(seconds) + 1)
+	var late: PackedStringArray = []
+	while last - start < int(seconds * 1000000.0):
+		await get_tree().process_frame
+		var now: int = Time.get_ticks_usec()
+		if now - last > 34000:
+			late.append("%.2fs:%dms" % [(now - start) / 1000000.0, (now - last) / 1000])
+		frames[mini(int((now - start) / 1000000.0), frames.size() - 1)] += 1
+		last = now
+	print("HITCHES %s: %s   fps per second %s" % [label, " ".join(late), frames])
 
 
 ## Notes what the music does and when, to compare with the tape.
@@ -763,3 +793,76 @@ func _music(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 	await _wait(3.0)
 	game._rpc_moment("penta", hero.net_id)
 	await _wait(5.0)
+
+
+## Which recordings this copy of the game has, to compare two copies that met in a lobby.
+func _print_shelf() -> void:
+	if NetworkManager.launch_options.has("voices") or NetworkManager.launch_options.has("shelf"):
+		var lines: PackedStringArray = []
+		for key: String in Voices._shelf:
+			lines.append("%s@%d%s" % [key, Voices.time_of(key), "" if Voices.has(key) else "(deleted)"])
+		lines.sort()
+		print("SHELF %d: %s" % [lines.size(), " ".join(lines)])
+
+
+## Records every line of a hero in the booth. The files 0.wav, 1.wav ... of `folder` stand in for the microphone.
+func _booth(folder: String) -> void:
+	get_tree().current_scene.call("_on_voices")
+	await _wait(0.4)
+	var booth := get_tree().root.find_children("*", "VoiceBooth", true, false)[0] as VoiceBooth
+	booth._choose("amit")
+	await _wait(0.3)
+	await _save("booth_empty")
+	for i: int in range(Voices.MOMENTS.size()):
+		var moment: String = Voices.MOMENTS.keys()[i]
+		var speech := AudioStreamWAV.load_from_file("%s/%d.wav" % [folder, i])
+		booth.microphone.stand_in = speech.instantiate_playback()
+		booth.microphone.stand_in.start()
+		booth._on_record(moment)
+		while booth._breath > 0.0 or booth.microphone.seconds < speech.get_length() + 0.4:
+			await _wait(0.05)
+			if i == 3 and booth.microphone.seconds > 1.0 and not FileAccess.file_exists(_dir + "/booth_recording.png"):
+				await _save("booth_recording")
+		var before: int = Time.get_ticks_msec()
+		booth._on_record(moment)
+		var clip: AudioStream = Voices.clip("amit/" + moment)
+		print("BOOTH %s: spoken %.2f s, kept %.2f s, cleaned in %d ms" % [moment, speech.get_length(), clip.get_length() if clip else 0.0, Time.get_ticks_msec() - before])
+		await _wait(0.9)
+	await _save("booth")
+	await _wait(1.5)
+	booth._on_erase("pick")
+	print("BOOTH pick after delete: ", Voices.has("amit/pick"))
+	booth.close()
+	await _wait(0.3)
+
+
+## Everything that makes a hero speak.
+func _voices(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
+	hud.visible = true
+	rig.set_process(true)
+	rig.locked = true
+	var me: Champion = game.local_champion
+	var foe: Champion = null
+	for other: Champion in game.champions:
+		if other.team != me.team:
+			foe = other
+	print("VOICE    kill feed")
+	game._rpc_kill_feed({"killer": me.player_name, "killer_team": me.team, "killer_champion": String(me.data.id), "victim": foe.player_name,
+			"victim_team": foe.team, "victim_champion": String(foe.data.id), "assists": 0})
+	await _wait(1.0)
+	await _save("voice_card")
+	await _wait(4.5)
+	print("VOICE    T is pressed")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_T
+	key.pressed = true
+	Input.parse_input_event(key)
+	await _wait(1.3)
+	await _save("taunt")
+	await _wait(2.5)
+	print("VOICE    ultimate")
+	game._rpc_ability_cast(me.net_id, 3, me.global_position)
+	await _wait(0.5)
+	print("VOICE    pentakill during the ultimate's line")
+	game._rpc_moment("penta", me.net_id)
+	await _wait(4.0)

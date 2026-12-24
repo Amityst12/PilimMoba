@@ -315,6 +315,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		mode = Mode.NORMAL
 		_game.cmd_stop.rpc_id(1)
 		return
+	if event.is_action_pressed("taunt"):
+		cancel_aim()
+		_game.cmd_taunt.rpc_id(1)
+		return
 	if event.is_action_pressed("attack_move"):
 		cancel_aim()
 		mode = Mode.ATTACK_MOVE

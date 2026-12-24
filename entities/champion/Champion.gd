@@ -60,6 +60,7 @@ var multi_kill_count: int = 0
 var last_kill_time: float = -100.0
 var last_combat_time: float = -100.0
 var last_damaged_time: float = -100.0
+var next_taunt_time: float = 0.0
 
 var _auto_acquired: bool = false
 var _pending_cast: Dictionary = {}
@@ -752,6 +753,12 @@ func finish(won: bool) -> void:
 	var model_node := visual.get_node_or_null("Model") as RiggedChampionModel if visual else null
 	if model_node and won and not dead:
 		model_node.dance(INF, true)
+
+
+func taunt() -> void:
+	var model_node := visual.get_node_or_null("Model") as RiggedChampionModel if visual else null
+	if model_node:
+		model_node.dance(4.5)
 
 
 func play_ability_animation(ability: AbilityData) -> void:

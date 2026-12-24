@@ -92,10 +92,10 @@ func _build_ui() -> void:
 	_enter(_address_edit, Rect2(LEFT, 418.0, 244.0, 48.0))
 	_enter(ForgedButton.make("JOIN", _on_join, Vector2(100.0, 48.0), 17), Rect2(LEFT + 252.0, 418.0, 100.0, 48.0))
 
-	var third: float = (WIDE - 16.0) / 3.0
-	var small: Array = [["SETTINGS", _on_settings], ["CONTROLS", _toggle_controls], ["QUIT", func() -> void: get_tree().quit()]]
-	for i: int in range(3):
-		_enter(ForgedButton.make(small[i][0], small[i][1], Vector2(third, 38.0), 13), Rect2(LEFT + float(i) * (third + 8.0), 482.0, third, 38.0))
+	var part: float = (WIDE - 18.0) / 4.0
+	var small: Array = [["VOICES", _on_voices], ["SETTINGS", _on_settings], ["CONTROLS", _toggle_controls], ["QUIT", func() -> void: get_tree().quit()]]
+	for i: int in range(4):
+		_enter(ForgedButton.make(small[i][0], small[i][1], Vector2(part, 38.0), 11), Rect2(LEFT + float(i) * (part + 6.0), 482.0, part, 38.0))
 
 	_status = UI.outlined(UI.label("", 15, UITheme.TEXT, true), 5)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -155,7 +155,7 @@ func _build_controls() -> void:
 	box.add_child(UI.gild(UI.title("CONTROLS", 20), 28.0))
 	for line: Array in [
 		["Right click", "Move, or attack a target"], ["Q W E R", "Hold to aim, let go to cast"], ["Ctrl + Q W E R", "Upgrade an ability"],
-		["A", "Attack on the way"], ["S", "Stop"], ["P", "Shop"], ["Tab", "Score"], ["Y  /  Space", "Lock or centre the camera"], ["G   V   Alt + click", "Signal your team"],
+		["A", "Attack on the way"], ["S", "Stop"], ["T", "Dance and taunt"], ["P", "Shop"], ["Tab", "Score"], ["Y  /  Space", "Lock or centre the camera"], ["G   V   Alt + click", "Signal your team"],
 	]:
 		var row := UI.hbox(10)
 		var key := UI.label(line[0], 14, UITheme.ACCENT, true)
@@ -224,7 +224,17 @@ func _on_join() -> void:
 
 
 func _on_settings() -> void:
+	_open(SettingsPanel.new())
+
+
+func _on_voices() -> void:
+	_open(VoiceBooth.new())
+
+
+## Shows a window that says `closed` when it is done.
+func _open(panel: Control) -> void:
 	if is_instance_valid(_modal):
+		panel.queue_free()
 		return
 	var overlay := UI.full_rect(Control.new())
 	overlay.theme = UITheme.shared()
@@ -233,9 +243,8 @@ func _on_settings() -> void:
 	overlay.add_child(dark)
 	var center := UI.full_rect(CenterContainer.new())
 	overlay.add_child(center)
-	var panel := SettingsPanel.new()
 	center.add_child(panel)
-	panel.closed.connect(overlay.queue_free)
+	panel.connect("closed", overlay.queue_free)
 	_modal = overlay
 	_ui.add_child(overlay)
 
