@@ -37,7 +37,12 @@ void fragment() {
 	vec3 base = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2)) * tint * mix(1.0, 0.45 + 1.1 * lum, detail_strength);
 	float drift = texture(noise_tex, wpos.xz * 0.13).g;
 	float s = smoothstep(0.80, 1.02, nn.y * 0.5 + n.y * 0.5 + (drift - 0.5) * 1.1) * snow;
+	float hidden = clamp(UV2.x, 0.0, 1.0);  // Measured by tools/blender/bake_shade.py.
+	s *= 1.0 - 0.7 * hidden;
 	base = mix(base, snow_color * (0.82 + 0.25 * lum), s);
+	base *= mix(vec3(1.0), 0.28 + 0.4 * sqrt(base), hidden);
+	AO = 1.0 - 0.85 * hidden;
+	AO_LIGHT_AFFECT = 0.4;
 
 	float deep = smoothstep(-1.5, -30.0, wpos.y);
 	ALBEDO = base * (1.0 - deep);

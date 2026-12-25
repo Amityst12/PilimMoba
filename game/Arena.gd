@@ -271,6 +271,7 @@ func navigation_polygon_count() -> int:
 # --- Visuals ------------------------------------------------------------------------------------
 
 var _placed: Dictionary = {}
+var _floor: ShaderMaterial
 var _torches: Array[OmniLight3D] = []
 var _mists: Array[MeshInstance3D] = []
 
@@ -279,6 +280,7 @@ func _setup_ground() -> void:
 	ground.visible = false
 	var material := ShaderMaterial.new()
 	material.shader = FLOOR_SHADER
+	_floor = material
 	material.set_shader_parameter("albedo_tex", preload("res://assets/textures/paving_albedo.png"))
 	material.set_shader_parameter("normal_tex", preload("res://assets/textures/paving_normal.png"))
 	material.set_shader_parameter("noise_tex", ModelLib.NOISE)
@@ -510,7 +512,12 @@ func apply_quality() -> void:
 	# The camera always looks from about the same distance, so one tight cascade beats several stretched ones.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 58.0
-	sun.shadow_blur = 1.2 if low else 2.0
+	sun.shadow_blur = 1.2 if low else 1.6 if not high else 1.0
+	# The sun is a disc, not a point: shadows are sharp at the feet and melt away further out.
+	sun.light_angular_distance = 1.6 if high else 0.0
+	sun.shadow_normal_bias = 2.2
+	sun.shadow_bias = 0.06
+	sun.light_volumetric_fog_energy = 0.22
 	RenderingServer.directional_shadow_atlas_set_size(2048 if low else 4096, true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 			RenderingServer.SHADOW_QUALITY_SOFT_LOW if low else RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
@@ -518,6 +525,11 @@ func apply_quality() -> void:
 	viewport.msaa_3d = Viewport.MSAA_4X if high else (Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X)
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if low else Viewport.SCREEN_SPACE_AA_DISABLED
 	viewport.scaling_3d_scale = 0.67 if low else 1.0
+	ModelLib.apply_quality()
+	_floor.set_shader_parameter("rich", not low)
+	for child: Node in decorations_root.get_children():
+		if String(child.name).begins_with("reeds"):
+			(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i: int in range(_torches.size()):
 		_torches[i].visible = not low or i % 2 == 1
 	for i: int in range(_mists.size()):

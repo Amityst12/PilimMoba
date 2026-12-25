@@ -5,13 +5,14 @@ shader_type spatial;
 uniform sampler2D albedo_tex : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_tex : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
-uniform vec3 stone_tint : source_color = vec3(0.80, 0.82, 0.88);
-uniform vec3 snow_color : source_color = vec3(0.66, 0.75, 0.88);
+uniform vec3 stone_tint : source_color = vec3(0.66, 0.73, 0.90);
+uniform vec3 snow_color : source_color = vec3(0.60, 0.69, 0.84);
 uniform vec3 ice_color : source_color = vec3(0.10, 0.34, 0.50);
 uniform vec3 blue_team : source_color = vec3(0.25, 0.62, 1.0);
 uniform vec3 red_team : source_color = vec3(1.0, 0.3, 0.34);
 uniform vec3 rune_color : source_color = vec3(0.35, 0.85, 1.0);
 uniform sampler2D emblem_tex : repeat_disable, filter_linear_mipmap;
+uniform bool rich = true;  // Glitter on the snow.
 uniform float lane_half = 10.5;
 uniform float base_half = 15.5;
 uniform float base_x = 50.0;
@@ -87,8 +88,20 @@ void fragment() {
 	col = mix(col, col * (0.55 + team * 1.1), in_base * 0.35);
 	col = mix(col, col * 0.45, runes * 0.7);
 
+	// Thin clouds drift past the sun.
+	float cloud = texture(noise_tex, p * 0.0085 + vec2(TIME * 0.0042, TIME * 0.0026)).r;
+	col *= mix(0.66, 1.06, smoothstep(0.36, 0.60, cloud));
+
 	ALBEDO = col;
-	EMISSION = glow * runes * pulse * 0.24;  // Low on purpose: spells must stand out against it.
+	EMISSION = glow * runes * pulse * 0.36;  // Low on purpose: spells must stand out against it.
+	if (rich) {
+		// Single snow crystals flash up when the light, the crystal and the eye line up.
+		vec2 cell = floor(p * 7.0);
+		float r = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+		vec2 at = fract(p * 7.0) - 0.5 - (vec2(fract(r * 57.0), fract(r * 131.0)) - 0.5) * 0.5;
+		float flash = smoothstep(0.93, 1.0, sin(r * 90.0 + dot(CAMERA_POSITION_WORLD.xz, vec2(0.9, 1.3)) + TIME * 0.8));
+		EMISSION += vec3(0.85, 0.94, 1.0) * flash * step(0.55, r) * smoothstep(0.20, 0.05, length(at)) * snow * 1.3;
+	}
 	NORMAL_MAP = mix(texture(normal_tex, p / 8.0).rgb, vec3(0.5, 0.5, 1.0), clamp(ice * 0.8 + snow * 0.6, 0.0, 0.9));
 	NORMAL_MAP_DEPTH = 1.1;
 	ROUGHNESS = mix(mix(0.82, 0.14, ice), 0.72, snow);

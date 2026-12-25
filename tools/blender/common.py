@@ -4,7 +4,7 @@ Conventions: Blender is Z-up and characters face +Y, which becomes -Z (forward) 
 Colours are written as sRGB values into the vertex colours; the Godot shaders convert them to linear.
 Materials carry only a name (stone, metal, cloth, glow, ...): Godot replaces them with shared shaders.
 """
-import bpy, bmesh, math, random, os
+import bpy, bmesh, math, random, os, sys
 from mathutils import Vector, Matrix, Quaternion, noise
 from mathutils.bvhtree import BVHTree
 
@@ -490,3 +490,6 @@ def export(filename, animations=False, uvs=False):
     bpy.ops.export_scene.gltf(**kw)
     tris = sum(len(o.data.loop_triangles) or sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')
     print("EXPORTED %s tris=%d size=%dKB" % (filename, tris, os.path.getsize(path) // 1024))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import bake_shade
+    bake_shade.bake(os.path.splitext(filename)[0])

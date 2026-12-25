@@ -86,6 +86,15 @@ static func apply_character_materials(root: Node, team: int = 0) -> void:
 			mesh_node.set_surface_override_material(i, character_material(key, team))
 
 
+## The fine structure of living things follows the graphics preset.
+static func apply_quality() -> void:
+	var rich: bool = Settings.effective_quality() != Settings.Quality.LOW
+	for id: String in _materials:
+		var m := _materials[id] as ShaderMaterial
+		if m and (m.shader == HERO_SHADER or m.shader == CHAMPION_SHADER and float(m.get_shader_parameter("glow")) == 0.0):
+			m.set_shader_parameter("rich", rich)
+
+
 static func character_material(key: String, team: int = 0) -> Material:
 	if key == "glow":
 		key = "char_glow"
@@ -100,6 +109,8 @@ static func character_material(key: String, team: int = 0) -> Material:
 		var p: Array = CHAR_PARAMS.get(key, CHAR_PARAMS["cloth"])
 		var m := ShaderMaterial.new()
 		m.shader = CHAMPION_SHADER
+		m.set_shader_parameter("noise_tex", NOISE)
+		m.set_shader_parameter("rich", Settings.effective_quality() != Settings.Quality.LOW and p[3] == 0.0 and p.size() < 5)
 		m.set_shader_parameter("metal", p[0])
 		m.set_shader_parameter("rough", p[1])
 		m.set_shader_parameter("rim", p[2])

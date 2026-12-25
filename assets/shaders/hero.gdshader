@@ -1,17 +1,34 @@
 // Heroes: one surface for everything they wear, so a hero costs a single draw. COLOR.a says what a part is
 // made of (KINDS in tools/blender/common.py) and skin, cloth, leather, hair, metal and light each answer in
 // their own way. UV holds metres on the body at rest, so the fine structure moves with the body.
+// UV2 holds what tools/blender/bake_shade.py measured: how hidden and how thin a spot is.
 shader_type spatial;
-render_mode diffuse_lambert_wrap;
+
+#include "living.gdshaderinc"
 
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
-uniform vec3 rim_color : source_color = vec3(0.62, 0.80, 1.0);
+uniform vec3 rim_color : source_color = vec3(0.50, 0.72, 1.0);
+uniform vec3 rim_from = vec3(0.80, 0.45, -0.10);  // The cold light from the sky opposite the sun.
+uniform float rim = 1.0;
 uniform float glow = 0.55;
+uniform float relief = 1.0;
 uniform bool rich = true;  // Weave, grain and scratches; off on weak graphics chips.
-varying float up;
+varying vec3 world_normal;
+varying float height;
 
 void vertex() {
-	up = normalize(mat3(MODEL_MATRIX) * NORMAL).y;
+	world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	height = VERTEX.y;
+}
+
+// How high the threads, pores, wrinkles and dents stand, in metres.
+float bump_at(vec2 uv, float cloth, float leather, float armor, float skin, float weave) {
+	vec4 fine = texture(noise_tex, uv * 5.0);
+	vec4 folds = texture(noise_tex, uv * 1.4);
+	float threads = (sin((uv.x + uv.y) * 380.0) * 0.6 + sin((uv.x - uv.y) * 380.0) * 0.4) * weave;
+	return cloth * (0.0011 * threads + 0.022 * folds.r + 0.004 * fine.g)
+			+ leather * (0.010 * fine.r + 0.012 * folds.g + 0.004 * smoothstep(0.0, 0.12, fine.a))
+			+ armor * (0.0028 * folds.r + 0.0004 * fine.b) + skin * 0.0006 * fine.g;
 }
 
 void fragment() {
@@ -22,9 +39,9 @@ void fragment() {
 	float hair = step(0.6, kind) * step(kind, 0.8);
 	float armor = step(0.8, kind) * step(kind, 0.95);
 	float light = step(0.95, kind);
+	float hidden = clamp(UV2.x, 0.0, 1.0) * (1.0 - light) * (1.0 - 0.35 * skin);
 
 	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
-	float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 
 	// Weave, grain and scratches. The weave fades out before its threads get smaller than two pixels.
 	vec4 n = vec4(0.5);
@@ -32,22 +49,34 @@ void fragment() {
 	if (rich) {
 		n = texture(noise_tex, UV * mix(vec2(2.6), vec2(1.3, 11.0), armor));
 		float px = max(fwidth(UV.x), fwidth(UV.y));
+		float weave = smoothstep(0.0055, 0.0020, px);
 		float twill = sin((UV.x + UV.y) * 380.0) * 0.6 + sin((UV.x - UV.y) * 380.0) * 0.4;
 		scratch = smoothstep(0.66, 0.80, n.b) * armor;
-		c *= 1.0 + 0.10 * twill * cloth * smoothstep(0.0055, 0.0020, px) + 0.35 * scratch
-				+ (n.g - 0.5) * (0.30 * cloth + 0.42 * leather + 0.16 * armor + 0.10 * skin + 0.22 * hair);
+		c *= 1.0 + 0.10 * twill * cloth * weave + 0.35 * scratch
+				+ (n.g - 0.5) * (0.30 * cloth + 0.42 * leather + 0.16 * armor + 0.05 * skin + 0.22 * hair);
+		if (hair + light < 0.5) {
+			float here = bump_at(UV, cloth, leather, armor, skin, weave);
+			float right = bump_at(UV + dFdx(UV), cloth, leather, armor, skin, weave);
+			float below = bump_at(UV + dFdy(UV), cloth, leather, armor, skin, weave);
+			NORMAL = bumped(NORMAL, VERTEX, right - here, below - here, relief * smoothstep(0.03, 0.012, px));
+		}
 	}
-	ALBEDO = c * (1.0 + 0.18 * up);
-	METALLIC = 0.62 * armor;
-	ROUGHNESS = clamp(0.56 * skin + 0.90 * cloth + 0.46 * leather + 0.44 * hair + 0.30 * armor + 0.5 * light
-			+ (n.r - 0.5) * (0.30 * armor + 0.25 * leather) + 0.25 * scratch, 0.05, 1.0);
-	SPECULAR = 0.35 + 0.20 * (leather + hair + armor);
+	float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	vec3 wn = normalize(world_normal);
+	// Heads and shoulders carry the light, the legs step back: that is where the eye should go.
+	float stage = mix(0.80, 1.08, smoothstep(0.0, 1.35, height)) * (1.0 + 0.10 * wn.y);
+	ALBEDO = surface_shade(c, hidden) * stage;
+	AO = 1.0 - 0.85 * hidden;
+	AO_LIGHT_AFFECT = 0.45;
+	METALLIC = 0.72 * armor;
+	ROUGHNESS = clamp(0.52 * skin + 0.90 * cloth + 0.46 * leather + 0.55 * hair + 0.30 * armor + 0.5 * light
+			+ (n.r - 0.5) * (0.30 * armor + 0.25 * leather + 0.15 * skin) + 0.25 * scratch, 0.08, 1.0);
+	SPECULAR = 0.38 + 0.20 * (leather + armor) + 0.06 * skin;
+	body = vec4(skin, hair, smoothstep(0.35, 0.95, UV2.y) * (1.0 - hidden) * (1.0 - hidden) * (0.8 * skin + 0.6 * cloth), 0.10 + 0.12 * cloth);
+	strand = n.g;
 
-	float edge = pow(f, 3.0);
-	vec3 shine = rim_color * edge * (0.62 * skin + 0.50 * cloth + 0.60 * leather + 0.55 * hair + 0.75 * armor)
-			* (0.35 + 0.65 * clamp(up + 0.4, 0.0, 1.0)) * (0.25 + c);
-	shine += c * vec3(1.0, 0.32, 0.18) * f * f * 0.45 * skin;                                  // Blood behind thin skin.
-	shine += c * f * f * 0.35 * cloth;                                                        // Fuzz on fabric.
-	shine += c * hair * 0.55 * smoothstep(0.16, 0.0, abs(f - 0.30 - 0.14 * (n.g - 0.5)));     // The band of light on hair.
-	EMISSION = c * (0.10 + light * glow) + shine;
+	float edge = pow(f, 3.0) * (0.25 + 0.9 * clamp(dot(wn, rim_from), 0.0, 1.0)) * (1.0 - 0.8 * hidden);
+	vec3 shine = rim_color * edge * rim * (0.8 * skin + 0.75 * cloth + 0.85 * leather + 0.75 * hair + 1.0 * armor) * (0.22 + c);
+	shine += c * f * f * 0.22 * cloth * (1.0 - hidden);  // Fuzz on fabric.
+	EMISSION = c * ((0.10 + 0.05 * skin) * (1.0 - hidden) + light * glow) + shine;
 }

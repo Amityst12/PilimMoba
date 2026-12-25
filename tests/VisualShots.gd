@@ -78,7 +78,7 @@ func _run() -> void:
 	if NetworkManager.launch_options.has("hero"):
 		NetworkManager.request_champion(String(NetworkManager.launch_options["hero"]))
 	await _wait(float(NetworkManager.launch_options.get("lobby-time", 0.3)))
-	if "kits" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list or "angles" in shot_list or "sides" in shot_list:
+	if "kits" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list or "light" in shot_list or "angles" in shot_list or "sides" in shot_list:
 		await _fill_lobby()
 	if "film" in shot_list:
 		await _film_lobby()
@@ -254,6 +254,8 @@ func _run() -> void:
 				await _charge(game, rig)
 			"angles":
 				await _angles(game, rig)
+			"light":
+				await _light(game, rig)
 			"sides":
 				hud.visible = true
 				await _sides(game, rig)
@@ -1339,6 +1341,73 @@ func _angles(game: Game, rig: CameraRig) -> void:
 			await _look(rig, Vector3(spot, 0.0, 0.0), part[3])
 			await _save("angle_%d_%d" % [number, [0.0, -24.0, -52.0, 52.0].find(spot)])
 		number += 1
+	Engine.time_scale = 1.0
+
+
+## The same frozen fight under different light. --lights=<json> holds a list of {"name": …, "set": {"Sun:light_energy": 1.2,
+## "Env:ssao_radius": 1, "Hero:<uniform>": …, "Floor:<uniform>": …, "Torch:light_energy": <factor>}, "ms": true}; settings pile up
+## unless an entry says "fresh": true. Prints how bright the pictures are and, with "ms", what a frame costs.
+func _light(game: Game, rig: CameraRig) -> void:
+	_stage_charge(game)
+	await _look(rig, Vector3(0.0, 0.0, 0.0), 27.0)
+	await _wait(float(NetworkManager.launch_options.get("after", 4.6)))
+	Engine.time_scale = 0.0
+	var arena: Node = game.arena
+	var env: Environment = (arena.get_node("WorldEnvironment") as WorldEnvironment).environment
+	var floor_material: ShaderMaterial = game.arena._floor
+	var before: Dictionary = {}
+	var entries: Array = JSON.parse_string(FileAccess.get_file_as_string(String(NetworkManager.launch_options.get("lights", ""))))
+	for entry: Dictionary in entries:
+		var changes: Dictionary = entry.get("set", {}).duplicate()
+		if bool(entry.get("fresh", false)):
+			for key: String in before:
+				if not changes.has(key):
+					changes[key] = before[key]
+		for key: String in changes:
+			var part: PackedStringArray = key.split(":")
+			var value: Variant = changes[key]
+			if value is Array:
+				value = Color(value[0], value[1], value[2]) if value.size() == 3 else Vector2(value[0], value[1])
+			match part[0]:
+				"Sun", "Sky", "Env", "View":
+					var thing: Object = env if part[0] == "Env" else env.sky.sky_material if part[0] == "Sky" else get_viewport() if part[0] == "View" else arena.get_node(part[0])
+					if not before.has(key):
+						before[key] = thing.get(part[1])
+					if part[1] == "rotation_degrees" and value is Color:
+						value = Vector3(value.r, value.g, value.b)
+					thing.set(part[1], value)
+				"Hero", "Floor":
+					var material: ShaderMaterial = floor_material if part[0] == "Floor" else ModelLib.character_material("body") as ShaderMaterial
+					if not before.has(key):
+						before[key] = material.get_shader_parameter(part[1])
+					material.set_shader_parameter(part[1], value)
+				"Prop":
+					for id: String in ModelLib._materials:
+						var prop := ModelLib._materials[id] as ShaderMaterial
+						if prop and prop.shader == ModelLib.PROP_SHADER:
+							prop.set_shader_parameter(part[1], value)
+				"Torch":
+					for torch: OmniLight3D in arena._torches:
+						if not torch.has_meta("first"):
+							torch.set_meta("first", torch.light_energy)
+						torch.light_energy = float(torch.get_meta("first")) * float(value)
+		var views: Array = entry.get("views", ["far", "near"])
+		for view: String in views:
+			match view:
+				"far":
+					await _look(rig, Vector3(0.0, 0.0, 0.0), 27.0)
+				"near":
+					await _look(rig, Vector3(-5.0, 0.0, -1.0), 13.0)
+				"base":
+					await _look(rig, Vector3(-46.0, 0.0, 0.0), 27.0)
+				"face":
+					var hero: Champion = game.local_champion
+					rig.camera.global_position = hero.global_position + Vector3(2.4, 2.3, 2.6)
+					rig.camera.look_at(hero.global_position + Vector3(0.0, 1.3, 0.0))
+					await _wait(0.3)
+			await _save("%s_%s" % [entry["name"], view])
+			if bool(entry.get("ms", false)):
+				await _measure("%s_%s" % [entry["name"], view], 2.0)
 	Engine.time_scale = 1.0
 
 

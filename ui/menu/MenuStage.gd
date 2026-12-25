@@ -65,6 +65,10 @@ func _build_light() -> void:
 	env.glow_bloom = 0.03
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	env.glow_hdr_threshold = 1.1
+	env.ssao_enabled = not _low
+	env.ssao_radius = 0.7
+	env.ssao_intensity = 2.0
+	env.ssao_light_affect = 0.25
 	world.environment = env
 	add_child(world)
 	# A soft warm key from the front, moonlight from behind and the aurora from the other side.
@@ -80,7 +84,9 @@ func _build_light() -> void:
 		light.shadow_enabled = spec[3]
 		light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		light.directional_shadow_max_distance = 18.0
-		light.shadow_blur = 1.6
+		light.shadow_blur = 1.6 if _low else 1.0
+		light.light_angular_distance = 0.0 if _low else 2.2
+		light.shadow_normal_bias = 1.6
 		add_child(light)
 		_accent = light
 
