@@ -124,6 +124,9 @@ func _run() -> void:
 		await _wait(0.3)
 		for id: int in NetworkManager.players:  # The same clothes in every take.
 			NetworkManager.players[id]["look"] = 0
+	if NetworkManager.launch_options.has("look"):  # --look=2: everybody wears the third look.
+		for id: int in NetworkManager.players:
+			NetworkManager.players[id]["look"] = int(NetworkManager.launch_options["look"])
 	NetworkManager.start_match()
 	if "loading" in shot_list:
 		await _wait(0.72)
