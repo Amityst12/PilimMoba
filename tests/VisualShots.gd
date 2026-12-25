@@ -205,7 +205,7 @@ func _run() -> void:
 				await _save("again_match")
 				print("AGAIN host: phase %d, champions %d" % [Game.current.phase, Game.current.champions.size()])
 				await _wait(1.0)
-				Game.current.end_match(GameConst.TEAM_RED)
+				Game.current.end_match(GameConst.TEAM_RED, NetworkManager.launch_options.has("gave-up"))
 				await _wait(0.6)
 				NetworkManager.return_to_lobby()
 				await _wait(2.0)
@@ -306,7 +306,7 @@ func _run() -> void:
 				var lead := PackedInt32Array([0])
 				for i: int in range(150):
 					lead.append(lead[-1] + randi_range(-260, 270) + (60 if i > 90 else -20))
-				game.report = {"heroes": made_up, "lead": lead, "step": 5.0, "towers": [[290, 1], [470, 2], [610, 2]]}
+				game.report = {"gave_up": NetworkManager.launch_options.has("gave-up"), "heroes": made_up, "lead": lead, "step": 5.0, "towers": [[290, 1], [470, 2], [610, 2]]}
 				hud._on_phase_changed(Game.Phase.ENDED)
 				await _wait(0.9)
 				await _save("ui_victory_start")
@@ -453,6 +453,8 @@ func _run() -> void:
 				get_tree().paused = false
 			"dark":
 				await _stage_dark(rig, hud)
+			"scout":
+				await _scout(rig, hud)
 			"edge":
 				await _look(rig, Vector3(6.0, 0.0, 8.0), 27.0)
 				await _save("edge")
@@ -828,6 +830,8 @@ func _augments(game: Game, hud: CanvasLayer) -> void:
 	var own: Array = AugmentDB.AUGMENTS.keys().filter(func(id: String) -> bool: return AugmentDB.AUGMENTS[id].get("hero", "") == hero.champion_id)
 	var hands: Array = [["snowball_professor", "elephant_on_ice", "mosquito_bite"], ["wounded_elephant", "echo", "again_again"],
 			["duck_parade", "unstoppable", "revolution"], ["falling_stars", own[0] if not own.is_empty() else "colossus", "black_hole"]]
+	if NetworkManager.launch_options.has("hand"):  # --hand=echo,meteor,colossus shows exactly these.
+		hands = [Array(String(NetworkManager.launch_options["hand"]).split(","))]
 	hero.blink_to(Arena.fountain_position(hero.team))  # Cards are only taken there, or while down.
 	hero.has_left_fountain = false
 	await _wait(0.4)
@@ -2111,6 +2115,38 @@ func _sides(game: Game, rig: CameraRig) -> void:
 
 
 ## What the own team sees, from the middle to the enemy base, and the same places with the light on.
+## Oran's drone lights its way through the dark, and three elephants of the lane have been promoted.
+func _scout(rig: CameraRig, hud: CanvasLayer) -> void:
+	var game: Game = Game.current
+	var hero: Champion = game.local_champion
+	var x: float = 0.0
+	for champion: Champion in game.champions:
+		champion.brain = null
+		x += 2.0
+		champion.blink_to(Vector3(-20.0 if champion == hero else -34.0 - x * 0.5, 0.0, 0.0 if champion == hero else -6.0 + x) if champion.team == hero.team else Vector3(4.0 + x, 0.0, -6.0 + x))
+		champion.order_stop()
+	var kinds: Array = [Minion.MinionType.MELEE, Minion.MinionType.CASTER, Minion.MinionType.SIEGE]
+	for k: int in range(3):
+		var minion: Minion = game.spawn_minion(kinds[k], hero.team, 0.0, Vector3(-15.0 + 3.0 * k, 0.0, -1.0))
+		minion.promote(0.9)
+		game.spawn_minion(kinds[k], hero.team, 0.0, Vector3(-15.0 + 3.0 * k, 0.0, 3.0))
+	await _wait(0.15)
+	for minion: Minion in game.minions:
+		minion.set_physics_process(false)  # They stand still for the picture.
+	hud.visible = true
+	game.sight.on = true
+	await _wait(1.2)
+	await _look(rig, Vector3(-12.0, 0.0, 1.5), 17.0)
+	await _save("scout_grown")
+	await _look(rig, Vector3(-4.0, 0.0, 0.0), 27.0)
+	await _save("scout_0")
+	var kit: ChampionData = ChampionDB.get_champion("oran")
+	kit.abilities[3].execute(hero, 3, Vector3(6.0, 0.0, 0.0), null)
+	for k: int in range(4):
+		await _wait([0.35, 0.45, 0.9, 2.2][k])
+		await _save("scout_%d" % (k + 1))
+
+
 func _stage_dark(rig: CameraRig, hud: CanvasLayer) -> void:
 	var game: Game = Game.current
 	var x: float = 0.0

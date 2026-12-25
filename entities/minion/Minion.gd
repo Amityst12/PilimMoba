@@ -34,6 +34,7 @@ var _repath_timer: float = 0.0
 var _desired_velocity: Vector3 = Vector3.ZERO
 var promoted: bool = false  ## Known to the server; everybody else reads the flag.
 var _model: MinionModel
+var _has_ring: bool = false
 
 @onready var nav_agent: NavigationAgent3D = $NavigationAgent3D
 
@@ -121,8 +122,10 @@ func _extra_status_flags() -> int:
 func _process(delta: float) -> void:
 	super._process(delta)
 	if _model and status_flags & GameConst.FLAG_PROMOTED:
-		if _model.scale.x == 1.0:
-			Fx.ground_decal(visual, 1.05, Fx.SHAPE_RING, Color(1.0, 0.78, 0.30, 0.85))
+		if not _has_ring:
+			_has_ring = true
+			bar_height *= 1.4
+			Fx.ground_decal(visual, 1.05 if minion_type == MinionType.SIEGE else 0.8, Fx.SHAPE_RING, Color(1.0, 0.78, 0.30, 0.85))
 			PerkFx.rising(visual, Color(1.0, 0.78, 0.30), 12, 0.13)
 		_model.scale = _model.scale.move_toward(Vector3.ONE * GROWN, delta * 1.1)
 

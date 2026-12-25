@@ -374,7 +374,8 @@ func _vote() -> void:
 	give_up.say(false)
 	_check(give_up.vote.is_empty(), "a no opens a vote")
 	give_up.say(true)
-	give_up.say(true)
+	_check(give_up.has_voted, "whoever opens the vote is asked again")
+	give_up.say(false)
 	_check(int(give_up.vote.get("yes", 0)) == 1 and int(give_up.vote.get("people", 0)) == 2 and give_up.has_voted, "one voice of two: %s" % give_up.vote)
 	give_up._ballots[hero.team]["left"] = 0.0
 	await get_tree().physics_frame
@@ -382,6 +383,14 @@ func _vote() -> void:
 	_check(give_up.vote.is_empty() and game.phase == Game.Phase.PLAYING, "nobody answers: %s" % give_up.vote)
 	give_up.say(true)
 	_check(give_up.vote.is_empty(), "the next vote follows at once")
+	# The other one wants to give up and leaves: the vote goes too.
+	give_up._ballots[hero.team] = {"yes": [friend.net_id], "no": [], "left": GiveUp.LASTS, "people": 2}
+	give_up._count(hero.team)
+	_check(int(give_up.vote.get("yes", 0)) == 1 and not give_up.has_voted, "the vote of a friend: %s" % give_up.vote)
+	friend.is_bot = true
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_check(give_up.vote.is_empty() and game.phase == Game.Phase.PLAYING, "somebody who has left decides: %s" % give_up.vote)
 	friend.is_bot = before[0]
 	friend.owner_peer_id = before[1]
 	game.game_time = before[2]

@@ -937,7 +937,7 @@ func _on_nexus_destroyed(nexus: Nexus) -> void:
 	end_match(GameConst.enemy_team(nexus.team))
 
 
-func end_match(winner: int) -> void:
+func end_match(winner: int, gave_up: bool = false) -> void:
 	if phase == Phase.ENDED or not multiplayer.is_server():
 		return
 	phase = Phase.ENDED
@@ -945,7 +945,7 @@ func end_match(winner: int) -> void:
 	_end_elapsed = 0.0
 	_spawn_queue.clear()
 	var best: Champion = _pick_mvp(winner)
-	_rpc_match_over.rpc(winner, game_time, best.net_id if best else 0, _make_report())
+	_rpc_match_over.rpc(winner, game_time, best.net_id if best else 0, _make_report().merged({"gave_up": gave_up}))
 
 
 ## How much more gold blue has earned than red.

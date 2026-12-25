@@ -91,7 +91,7 @@ func _init() -> void:
 	_main = ForgedButton.make("ONE MORE MATCH", _on_main, Vector2(236.0, 48.0), 17, true)
 	foot.add_child(_main)
 	_length.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_length.offset_left = -230.0
+	_length.offset_left = -330.0
 	_length.offset_right = -34.0
 	_length.offset_top = 144.0
 	_length.offset_bottom = 168.0
@@ -197,6 +197,8 @@ func open(won: bool, champion: Champion, game: Game) -> void:
 		_splash.texture = champion.data.get_splash_art()
 	var seconds: int = int(game.game_time) if game else 0
 	_length.text = "Match time  %02d:%02d" % [seconds / 60, seconds % 60]
+	if game != null and bool(game.report.get("gave_up", false)):
+		_length.text = ("The other team gave up  -  %02d:%02d" if won else "Your team gave up  -  %02d:%02d") % [seconds / 60, seconds % 60]
 	_table.refresh(game)
 	_graphs.refresh(game)
 	_progress.refresh()

@@ -80,8 +80,10 @@ func _build() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(title)
-	while title.get_minimum_size().x > size.x - 20.0:
-		title.add_theme_font_size_override("font_size", title.get_theme_font_size("font_size") - 1)
+	var px: int = 19  # Measured with the font itself: a label that is not on the screen yet does not know its width.
+	while px > 11 and UITheme.title_font().get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > size.x - 30.0:
+		px -= 1
+	title.add_theme_font_size_override("font_size", px)
 	var line := ColorRect.new()
 	line.color = Color(_tint, 0.45)
 	line.position = Vector2(size.x * 0.5 - 60.0, 201.0)

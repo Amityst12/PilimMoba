@@ -64,37 +64,41 @@ func cmd_vote(agrees: bool) -> void:
 func _count(team: int) -> void:
 	var ballot: Dictionary = _ballots[team]
 	var people: Array[Champion] = people_of(team)
+	# Whoever has left takes the vote along: nobody decides for those who stay.
+	var here: Array = people.map(func(one: Champion) -> int: return one.net_id)
+	for side: String in ["yes", "no"]:
+		ballot[side] = ballot[side].filter(func(id: int) -> bool: return here.has(id))
 	ballot["people"] = people.size()
 	var result: int = outcome(ballot["yes"].size(), ballot["no"].size(), people.size())
-	if result == 0 and float(ballot["left"]) <= 0.0:
+	if result == 0 and (float(ballot["left"]) <= 0.0 or ballot["yes"].is_empty()):
 		result = -1
 	for one: Champion in people:
-		_tell(one.owner_peer_id, ballot["yes"].size(), ballot["no"].size(), people.size() if result == 0 else 0, float(ballot["left"]))
+		_tell(one.owner_peer_id, ballot["yes"].size(), ballot["no"].size(), people.size() if result == 0 else 0, float(ballot["left"]),
+				ballot["yes"].has(one.net_id) or ballot["no"].has(one.net_id))
 	if result == 0:
 		return
 	_ballots.erase(team)
 	_again_at[team] = _game.game_time + PAUSE
 	if result > 0:
 		_game.announce("%s gives up" % ("Blue" if team == GameConst.TEAM_BLUE else "Red"), GameConst.team_flag(team), true)
-		_game.end_match(GameConst.enemy_team(team))
+		_game.end_match(GameConst.enemy_team(team), true)
 		return
 	for one: Champion in people:
 		if one.owner_peer_id == multiplayer.get_unique_id() or multiplayer.get_peers().has(one.owner_peer_id):
 			_game._notify_command_failed(one.owner_peer_id, -1, "The vote did not pass. Fight on!")
 
 
-func _tell(peer: int, yes: int, no: int, people: int, left: float) -> void:
+func _tell(peer: int, yes: int, no: int, people: int, left: float, voted: bool) -> void:
 	if peer == multiplayer.get_unique_id():
-		_rpc_vote(yes, no, people, left)
+		_rpc_vote(yes, no, people, left, voted)
 	elif multiplayer.get_peers().has(peer):
-		_rpc_vote.rpc_id(peer, yes, no, people, left)
+		_rpc_vote.rpc_id(peer, yes, no, people, left, voted)
 
 
-## Without any people the vote is over.
+## Without any people the vote is over. `voted`: the server has counted my own voice.
 @rpc("authority", "call_remote", "reliable")
-func _rpc_vote(yes: int, no: int, people: int, left: float) -> void:
-	if vote.is_empty():
-		has_voted = false
+func _rpc_vote(yes: int, no: int, people: int, left: float, voted: bool) -> void:
+	has_voted = voted
 	vote = {"yes": yes, "no": no, "people": people, "left": left} if people > 0 else {}
 	changed.emit()
 

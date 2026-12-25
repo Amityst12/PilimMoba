@@ -54,7 +54,7 @@ static func offers_setup(answer: String) -> bool:
 ## What installed this game and can bring it up to date, "" if it was unpacked by hand. See tools/installer.
 static func launcher() -> String:
 	var path: String = OS.get_executable_path().get_base_dir().get_base_dir().path_join("Pilim MOBA.exe")
-	return path if not OS.has_feature("editor") and FileAccess.file_exists(path) else ""
+	return path if FileAccess.file_exists(path) else ""
 
 
 static func is_newer(version: String, than: String) -> bool:

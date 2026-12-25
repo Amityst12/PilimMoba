@@ -116,10 +116,12 @@ func _scouts_of(team: int) -> PackedVector3Array:
 	var eyes := PackedVector3Array()
 	for one: Dictionary in _scouts.duplicate():
 		var gone: float = _game.game_time - float(one["start"])
-		if gone > float(one["seconds"]) + SCOUT_STAYS:
+		var left: float = float(one["seconds"]) + SCOUT_STAYS - gone
+		if left <= 0.0:
 			_scouts.erase(one)
 		elif int(one["team"]) == team:
-			eyes.append(_eye((one["from"] as Vector3).lerp(one["to"], clampf(gone / float(one["seconds"]), 0.0, 1.0)), float(one["reach"])))
+			var at: Vector3 = (one["from"] as Vector3).lerp(one["to"], clampf(gone / float(one["seconds"]), 0.0, 1.0))
+			eyes.append(_eye(at, float(one["reach"]) * smoothstep(0.0, 0.4, minf(gone + 0.1, left))))
 	return eyes
 
 
@@ -209,6 +211,7 @@ func _process(delta: float) -> void:
 		return
 	var team: int = _game.local_team()
 	var eyes := PackedVector3Array([_eye(Arena.fountain_position(team), BASE)])
+	eyes.append_array(_scouts_of(team))
 	var open: Dictionary = {}
 	for group: Array in [_game.champions, _game.structures, _game.minions]:
 		for entity: Entity in group:
