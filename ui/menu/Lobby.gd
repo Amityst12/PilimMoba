@@ -342,8 +342,8 @@ func _refresh_choices() -> void:
 	for id: String in _mode_chips:
 		var chip := _mode_chips[id] as ForgedButton
 		chip.set_strong(id == NetworkManager.match_mode)
-		chip.visible = NetworkManager.is_host() or id == NetworkManager.match_mode
-		chip.disabled = not NetworkManager.is_host() and id != NetworkManager.match_mode
+		chip.visible = NetworkManager.leads() or id == NetworkManager.match_mode
+		chip.disabled = not NetworkManager.leads() and id != NetworkManager.match_mode
 
 
 func _build_champ_card(data: ChampionData) -> Button:
@@ -481,21 +481,26 @@ func _refresh() -> void:
 		_select_preview(StringName(mine))
 
 	_refresh_choices()
-	if NetworkManager.is_host():
+	if NetworkManager.leads():
 		_lock_in_button.text = "START THE MATCH"
 		_lock_in_button.disabled = NetworkManager.players.is_empty()
 	else:
-		_lock_in_button.text = "WAITING FOR THE HOST" if _is_locked_in else "LOCK IN"
+		_lock_in_button.text = _waiting() if _is_locked_in else "LOCK IN"
 		_lock_in_button.disabled = _is_locked_in
 
 
-## A slot that nobody took yet. The host fills it with a bot.
+func _waiting() -> String:
+	var who: String = NetworkManager.leader_name().to_upper()
+	return "WAITING FOR " + (who if who.length() in range(1, 11) else "THE START")
+
+
+## A slot that nobody took yet. The one who leads the lobby fills it with a bot.
 func _build_empty_row(team: int) -> Control:
 	var row := Button.new()
 	row.custom_minimum_size = SLOT
 	row.focus_mode = Control.FOCUS_NONE
-	row.disabled = not NetworkManager.is_host()
-	row.text = "+  ADD A BOT" if NetworkManager.is_host() else "Waiting for a player"
+	row.disabled = not NetworkManager.leads()
+	row.text = "+  ADD A BOT" if NetworkManager.leads() else "Waiting for a player"
 	row.add_theme_font_size_override("font_size", 13)
 	row.add_theme_color_override("font_color", Color(0.75, 0.83, 0.95, 0.75))
 	row.add_theme_color_override("font_disabled_color", Color(0.75, 0.83, 0.95, 0.45))
@@ -531,7 +536,7 @@ func _build_player_row(info: Dictionary, team: int) -> Control:
 		inside.add_child(art)
 	var align: int = HORIZONTAL_ALIGNMENT_LEFT if is_blue else HORIZONTAL_ALIGNMENT_RIGHT
 	var who := UI.outlined(UI.label(String(info["name"]), 16, UITheme.ACCENT if is_local else Color.WHITE, true), 6)
-	var what := UI.outlined(UI.label((data.display_name if data else String(id)) + ("   bot" if is_bot else ("   you" if is_local else "")), 13, (data.color if data else UITheme.TEXT).lightened(0.45), true), 5)
+	var what := UI.outlined(UI.label((data.display_name if data else String(id)) + ("   bot" if is_bot else ("   you" if is_local else "") + ("   leads" if int(info["id"]) == NetworkManager.leader and not NetworkManager.is_offline() else "")), 13, (data.color if data else UITheme.TEXT).lightened(0.45), true), 5)
 	for spec: Array in [[who, 9.0, 24.0], [what, 34.0, 20.0]]:
 		var text := spec[0] as Label
 		text.horizontal_alignment = align
@@ -544,7 +549,7 @@ func _build_player_row(info: Dictionary, team: int) -> Control:
 		crest.position = Vector2(SLOT.x - 36.0 if is_blue else 7.0, 4.0)
 		crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inside.add_child(crest)
-	if NetworkManager.is_host() and not is_local:
+	if NetworkManager.leads() and not is_local:
 		# Small tools on the far side: another champion for a bot, and out.
 		var tools := UI.hbox(3)
 		tools.position = Vector2(SLOT.x - 58.0 if is_blue else 6.0, SLOT.y - 29.0)
@@ -579,10 +584,10 @@ func _tool(glyph: String, hint: String, action: Callable) -> Button:
 func _on_lock_in_pressed() -> void:
 	Sfx.play("announce", -2.0)
 	_is_locked_in = true
-	if NetworkManager.is_host():
-		NetworkManager.start_match()
+	if NetworkManager.leads():
+		NetworkManager.request_start()
 	else:
-		_lock_in_button.text = "WAITING FOR THE HOST"
+		_lock_in_button.text = _waiting()
 		_lock_in_button.disabled = true
 		if _stage:
 			_stage.gesture(_selected_preview_id)

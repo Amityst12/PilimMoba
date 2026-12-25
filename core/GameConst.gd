@@ -4,6 +4,7 @@ extends RefCounted
 ## Balance the game from here: most numbers that affect pacing live in this file.
 
 const GAME_VERSION: String = "2.0.0"
+const SERVER_FPS: int = 60  ## A server of its own draws nothing. More would only heat the computer.
 const DEFAULT_PORT: int = 7777
 const MAX_PLAYERS: int = 10
 const MAX_TEAM_SIZE: int = 5

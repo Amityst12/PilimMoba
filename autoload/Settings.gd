@@ -117,6 +117,8 @@ func load_settings() -> void:
 ## Asks the command line itself: at the start nobody else knows it yet.
 static func _in_a_test() -> bool:
 	for argument: String in OS.get_cmdline_user_args():
+		if argument == "--dedicated":
+			return true  # A server runs beside the game of the player and must not write over what is changed there.
 		if argument.trim_prefix("--").get_slice("=", 0) in NetworkManager.TOOLS:
 			return true
 	return false

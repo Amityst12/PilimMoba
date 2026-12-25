@@ -104,14 +104,14 @@ func _turn_to(page: Control) -> void:
 		_progress.play()
 
 
-## The host takes everybody back to the lobby. The others say that they want to.
+## The one who leads takes everybody back to the lobby. The others say that they want to.
 func _on_main() -> void:
-	if NetworkManager.is_host():
-		NetworkManager.return_to_lobby()
+	if NetworkManager.leads():
+		NetworkManager.request_return()
 	elif _game != null:
 		_game.cmd_again.rpc_id(1)
 		_main.disabled = true
-		_main.text = "WAITING FOR THE HOST"
+		_main.text = "WAITING..."
 
 
 func _show_again() -> void:
@@ -196,7 +196,7 @@ func open(won: bool, champion: Champion, game: Game) -> void:
 	_graphs.refresh(game)
 	_progress.refresh()
 	_game = game
-	_main.text = "ONE MORE MATCH" if NetworkManager.is_host() else "ONE MORE!"
+	_main.text = "ONE MORE MATCH" if NetworkManager.leads() else "ONE MORE!"
 	if game != null and not game.peanuts_changed.is_connected(_on_peanuts):
 		game.peanuts_changed.connect(_on_peanuts)
 		game.again_changed.connect(_show_again)

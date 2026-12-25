@@ -30,9 +30,18 @@ var in_match: bool = false
 ## Peers whose match scene is ready. It lives here because a fast client can finish before the host does.
 var loaded_peers: Dictionary = {}
 ## Words on the command line that start a test instead of a game.
-const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "guest-probe", "ui-audit", "perk-test"]
+const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "guest-probe", "server-probe", "ui-audit", "perk-test"]
 
+## A server of its own: nobody plays on this copy, it only keeps the lobby and the matches going.
 var dedicated: bool = false
+## Who starts the matches, chooses the mode and places the bots: the host. On a server of its own it is the player who
+## has been there longest.
+var leader: int = 1
+var _empty_for: float = 0.0   # Server: seconds without a player.
+var _over_for: float = 0.0    # Server: seconds since the match ended.
+const EMPTY_MATCH: float = 60.0    ## So long a match waits for somebody to come back.
+const EMPTY_SERVER: float = 7200.0 ## So long a server waits for players before it closes itself, unless it was started with --stay.
+const OVER_TIME: float = 120.0     ## So long a server shows the scores.
 var host_port: int = GameConst.DEFAULT_PORT
 ## Message the main menu shows after returning (e.g. why the connection closed).
 var pending_message: String = ""
@@ -72,6 +81,8 @@ func host(port: int, player_name: String, as_dedicated: bool = false) -> Error:
 	_comeback = 0
 	close_connection()
 	var peer := ENetMultiplayerPeer.new()
+	if launch_options.has("bind") or is_test():  # A test is nobody else's business.
+		peer.set_bind_ip(String(launch_options.get("bind", "127.0.0.1")))
 	var error: Error = peer.create_server(port, GameConst.MAX_PLAYERS)
 	if error != OK:
 		status_changed.emit("Could not host on port %d (%s). Is a server already running on this port?" % [port, error_string(error)], true)
@@ -79,6 +90,11 @@ func host(port: int, player_name: String, as_dedicated: bool = false) -> Error:
 	multiplayer.multiplayer_peer = peer
 	mode = Mode.HOST
 	dedicated = as_dedicated
+	leader = 0 if dedicated else 1
+	_empty_for = 0.0
+	if dedicated:
+		Engine.max_fps = GameConst.SERVER_FPS
+		print("The server is open on port %d. Addresses in this network: %s" % [port, ", ".join(local_ipv4_addresses())])
 	host_port = port
 	match_mode = Settings.last_mode
 	players.clear()
@@ -151,6 +167,7 @@ func close_connection() -> void:
 	players.clear()
 	in_match = false
 	dedicated = false
+	leader = 1
 	_connect_elapsed = -1.0
 
 
@@ -164,6 +181,19 @@ func is_test() -> bool:
 
 func is_host() -> bool:
 	return mode == Mode.HOST or mode == Mode.OFFLINE
+
+
+## Whether the player of this copy is the one who decides in the lobby.
+func leads() -> bool:
+	return mode != Mode.NONE and local_id() == leader
+
+
+func leader_name() -> String:
+	return String(players.get(leader, {}).get("name", ""))
+
+
+func has_people() -> bool:
+	return players.values().any(func(info: Dictionary) -> bool: return not bool(info["bot"]))
 
 
 func is_online_host() -> bool:
@@ -252,6 +282,11 @@ func request_remove(player_id: int) -> void:
 
 func request_bot_champion(bot_id: int, champion_id: String) -> void:
 	_rpc_request_bot_champion.rpc_id(1, bot_id, champion_id)
+
+
+## One more match: everybody goes back to the lobby.
+func request_return() -> void:
+	_rpc_request_return.rpc_id(1)
 
 
 func request_start() -> void:
@@ -354,7 +389,39 @@ func _process(delta: float) -> void:
 			_give_up("Connection timed out. Make sure the host is running and the port is open.")
 	elif _comeback > 0 and mode == Mode.NONE:
 		_come_back(delta)
+	if dedicated:
+		_mind_the_server(delta)
 	_process_dev_options()
+
+
+## Nobody sits at a server of its own, so it cleans up by itself.
+func _mind_the_server(delta: float) -> void:
+	_empty_for = 0.0 if has_people() else _empty_for + delta
+	var over: bool = in_match and Game.current != null and Game.current.phase == Game.Phase.ENDED
+	_over_for = _over_for + delta if over else 0.0
+	if in_match and (_empty_for > EMPTY_MATCH or _over_for > OVER_TIME):
+		_empty_for = 0.0
+		_over_for = 0.0
+		return_to_lobby()
+	elif not in_match and _empty_for > 0.0 and not players.is_empty():
+		players.clear()  # Only bots are left.
+		lobby_changed.emit()
+	elif _empty_for > EMPTY_SERVER and not launch_options.has("stay"):
+		print("Nobody has been here for two hours. The server closes.")
+		get_tree().quit()
+
+
+## The one who has been there longest. The players are kept in the order in which they came.
+func _choose_leader() -> void:
+	if not dedicated:
+		leader = 1
+	elif not players.has(leader) or bool(players[leader]["bot"]):
+		leader = 0
+		for id: int in players:
+			if not bool(players[id]["bot"]):
+				leader = id
+				print("%s leads the lobby." % players[id]["name"])
+				break
 
 
 # --- RPC handlers ---------------------------------------------------------------------------------------------
@@ -450,8 +517,9 @@ func _rpc_rejected(reason: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_lobby_state(state: Dictionary, match_running: bool, new_mode: String) -> void:
+func _rpc_lobby_state(state: Dictionary, match_running: bool, new_mode: String, new_leader: int) -> void:
 	match_mode = new_mode
+	leader = new_leader
 	_comeback = 0
 	var was_empty: bool = players.is_empty()
 	players = state
@@ -498,7 +566,7 @@ func _rpc_request_spells(spells: PackedStringArray) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _rpc_request_mode(new_mode: String) -> void:
-	if multiplayer.is_server() and _sender() == 1 and not in_match and GameConst.MODES.has(new_mode):
+	if multiplayer.is_server() and _sender() == leader and not in_match and GameConst.MODES.has(new_mode):
 		match_mode = new_mode
 		Settings.last_mode = new_mode
 		Settings.save_settings()
@@ -507,7 +575,7 @@ func _rpc_request_mode(new_mode: String) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _rpc_request_add_bot(team: int) -> void:
-	if not multiplayer.is_server() or _sender() != 1 or in_match:
+	if not multiplayer.is_server() or _sender() != leader or in_match:
 		return
 	_add_bot(team)
 	_broadcast_lobby()
@@ -515,7 +583,7 @@ func _rpc_request_add_bot(team: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _rpc_request_remove(player_id: int) -> void:
-	if not multiplayer.is_server() or _sender() != 1 or in_match or player_id == 1 or not players.has(player_id):
+	if not multiplayer.is_server() or _sender() != leader or in_match or player_id == leader or not players.has(player_id):
 		return
 	var info: Dictionary = players[player_id]
 	players.erase(player_id)
@@ -527,7 +595,7 @@ func _rpc_request_remove(player_id: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _rpc_request_bot_champion(bot_id: int, champion_id: String) -> void:
-	if not multiplayer.is_server() or _sender() != 1 or in_match or not players.has(bot_id):
+	if not multiplayer.is_server() or _sender() != leader or in_match or not players.has(bot_id):
 		return
 	if bool(players[bot_id]["bot"]) and ChampionDB.has_champion(StringName(champion_id)):
 		players[bot_id]["champion"] = champion_id
@@ -536,8 +604,14 @@ func _rpc_request_bot_champion(bot_id: int, champion_id: String) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _rpc_request_start() -> void:
-	if multiplayer.is_server() and _sender() == 1:
+	if multiplayer.is_server() and _sender() == leader:
 		start_match()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_request_return() -> void:
+	if multiplayer.is_server() and _sender() == leader and in_match and Game.current != null and Game.current.phase == Game.Phase.ENDED:
+		return_to_lobby()
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -595,9 +669,10 @@ func _rpc_return_to_lobby() -> void:
 # --- Internals -----------------------------------------------------------------------------------------------
 
 func _broadcast_lobby() -> void:
+	_choose_leader()
 	lobby_changed.emit()
 	if mode == Mode.HOST:
-		_rpc_lobby_state.rpc(players, in_match, match_mode)
+		_rpc_lobby_state.rpc(players, in_match, match_mode, leader)
 
 
 func _system_chat(text: String) -> void:
@@ -694,6 +769,8 @@ func _parse_launch_options() -> void:
 			var probe: Node = probe_script.new()
 			probe.name = "PairProbe"
 			add_child.call_deferred(probe)
+	if launch_options.has("server-probe"):
+		add_child.call_deferred((load("res://tests/ServerProbe.gd") as GDScript).new())
 	if launch_options.has("guest-probe"):
 		add_child.call_deferred((load("res://tests/GuestProbe.gd") as GDScript).new())
 	if launch_options.has("return-probe"):
