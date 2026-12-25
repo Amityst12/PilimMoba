@@ -11,6 +11,7 @@ const BASE: float = 14.0
 const MINION: float = 12.0
 const EDGE: float = 3.5        ## The light fades over the last metres.
 const LINGER: float = 1.5      ## Whoever falls still shows the place for a moment.
+const SCOUT_STAYS: float = 2.5
 const STEP: float = 0.07
 const MOST_EYES: int = 40
 const AREA := Rect2(-66.0, -26.0, 132.0, 52.0)  ## x and z of the ground the picture shows.
@@ -25,6 +26,7 @@ var _game: Game
 var _wait: float = 0.0
 var _eyes: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]  # x, z, reach
 var _open: Dictionary = {}  # net_id -> how far the light around it has spread, 0 to 1
+var _scouts: Array[Dictionary] = []  # Eyes in the air.
 var _view: SubViewport
 var _mask: ShaderMaterial
 var _sheet: MeshInstance3D
@@ -105,6 +107,22 @@ func _physics_process(delta: float) -> void:
 		look()
 
 
+## A pair of eyes that flies from one place to another and stays there for a moment.
+func scout(team: int, from: Vector3, to: Vector3, seconds: float, reach: float) -> void:
+	_scouts.append({"team": team, "from": from, "to": to, "start": _game.game_time, "seconds": maxf(seconds, 0.05), "reach": reach})
+
+
+func _scouts_of(team: int) -> PackedVector3Array:
+	var eyes := PackedVector3Array()
+	for one: Dictionary in _scouts.duplicate():
+		var gone: float = _game.game_time - float(one["start"])
+		if gone > float(one["seconds"]) + SCOUT_STAYS:
+			_scouts.erase(one)
+		elif int(one["team"]) == team:
+			eyes.append(_eye((one["from"] as Vector3).lerp(one["to"], clampf(gone / float(one["seconds"]), 0.0, 1.0)), float(one["reach"])))
+	return eyes
+
+
 ## Who sees whom.
 func look() -> void:
 	if not on or _game.phase != Game.Phase.PLAYING:
@@ -117,6 +135,7 @@ func look() -> void:
 		for entity: Entity in _game.entities.values():
 			if entity.team == team and _is_awake(entity):
 				eyes.append(_eye(entity.global_position, _reach(entity)))
+		eyes.append_array(_scouts_of(team))
 		_eyes[team] = eyes
 	for entity: Entity in _game.entities.values():
 		if entity.is_structure():

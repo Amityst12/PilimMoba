@@ -59,6 +59,10 @@ func _shoot(caster: Champion, rank: int, from: Vector3, dir: Vector3, reach: flo
 	if projectile == null:
 		return null
 	projectile.hit_ids = registry
+	if friend_reach > 0.0:
+		projectile.on_friend = func(friend: Champion) -> void:
+			if friend != caster and is_instance_valid(caster):
+				aid(caster, friend, rank)
 	var hits: Array[int] = [0]
 	projectile.on_hit = func(_p: Projectile, hit: Entity) -> bool:
 		var multiplier: float = maxf(min_pierce_multiplier, 1.0 - pierce_falloff * float(hits[0]))

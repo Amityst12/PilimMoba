@@ -15,9 +15,9 @@ func _ready() -> void:
 func _run_suite() -> void:
 	await get_tree().create_timer(0.3).timeout
 
-	# 1. Check Champion Registry (8 Champions: Erez, Stephen, Amit, Nissim, Rogo, Yakir, Edgy, DuckDuck)
+	# 1. Check Champion Registry
 	print("[1/7] Verifying Champion Database...")
-	assert(ChampionDB.IDS.size() == 8, "Database must have 8 champions")
+	assert(ChampionDB.IDS.size() >= 9, "Somebody has left the database of champions")
 	for cid: StringName in ChampionDB.IDS:
 		var cdata: ChampionData = ChampionDB.get_champion(cid)
 		assert(cdata != null, "Champion data must load for %s" % cid)

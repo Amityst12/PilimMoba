@@ -274,7 +274,21 @@ func _help_friends(now: float) -> bool:
 			at += (Arena.fountain_position(champion.team) - at).normalized() * 2.0
 		if champion.try_cast(slot, at, -1) == "":
 			return true
-	return false
+	return _promote(now)
+
+
+## An order that no friend needs goes to an elephant of the lane, the big ones first.
+func _promote(now: float) -> bool:
+	var order := champion.get_ability(1) as OrderAbility
+	if order == null or order.promotion.is_empty() or champion.ability_ranks[1] <= 0 or champion.cooldown_ends[1] > now or champion.mana_fraction() < 0.55:
+		return false
+	var chosen: Minion = null
+	for minion: Minion in Game.current.minions:
+		if minion.team == champion.team and not minion.dead and not minion.promoted and minion.health_fraction() > 0.6 \
+				and champion.planar_distance_to_point(minion.global_position) <= order.cast_range \
+				and (chosen == null or minion.minion_type == Minion.MinionType.SIEGE):
+			chosen = minion
+	return chosen != null and champion.try_cast(1, chosen.global_position, -1) == ""
 
 
 func _use_poke_abilities(target: Champion, now: float) -> void:

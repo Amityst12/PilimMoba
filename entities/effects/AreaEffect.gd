@@ -25,6 +25,9 @@ var _field: MeshInstance3D
 
 ## Part of a replay: only to look at.
 var ghost: bool = false
+var from: Vector3 = Vector3.INF  ## Where something set off that arrives here at the end of the delay.
+var sees: float = 0.0            ## How far around it the own team sees on its way.
+var rider: int = -1              ## The hero who lands here.
 
 
 func setup(data: Dictionary) -> void:
@@ -38,9 +41,14 @@ func setup(data: Dictionary) -> void:
 	interval = float(data.get("interval", 0.5))
 	team = int(data.get("team", 0))
 	tint = data.get("color", Color(1.0, 0.5, 0.2))
+	from = data.get("from", Vector3.INF)
+	sees = float(data.get("sees", 0.0))
+	rider = int(data.get("rider", -1))
 
 
 func _ready() -> void:
+	if sees > 0.0 and not ghost and Game.current:
+		Game.current.sight.scout(team, from, position, delay, sees)
 	if DisplayServer.get_name() == "headless":
 		return
 	var enemy_view: bool = Game.current != null and Game.current.local_team() != team

@@ -8,6 +8,7 @@ enum MinionType { MELEE, CASTER, SIEGE }
 const ACQUIRE_RANGE: float = 7.0
 const LEASH_RANGE: float = 11.0
 const HELP_DURATION: float = 3.0
+const GROWN: float = 1.45    ## So much bigger is a promoted elephant.
 const RAM_BONUS: float = 2.6   ## The war elephant breaks towers.
 
 # Replicated (spawn)
@@ -31,6 +32,7 @@ var _help_until: float = 0.0
 var _reevaluate_timer: float = 0.0
 var _repath_timer: float = 0.0
 var _desired_velocity: Vector3 = Vector3.ZERO
+var promoted: bool = false  ## Known to the server; everybody else reads the flag.
 var _model: MinionModel
 
 @onready var nav_agent: NavigationAgent3D = $NavigationAgent3D
@@ -100,6 +102,26 @@ func _configure_stats() -> void:
 		bar_height = 1.8
 	base_move_speed = 4.0
 	health = max_health
+
+
+## An order from above: this elephant is bigger and stronger for the rest of its life.
+func promote(part: float) -> void:
+	if promoted or dead or not multiplayer.is_server():
+		return
+	promoted = true
+	health += max_health * part
+	max_health *= 1.0 + part
+	attack_damage *= 1.0 + part
+
+
+func _extra_status_flags() -> int:
+	return super._extra_status_flags() | (GameConst.FLAG_PROMOTED if promoted else 0)
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if _model and status_flags & GameConst.FLAG_PROMOTED:
+		_model.scale = _model.scale.move_toward(Vector3.ONE * GROWN, delta * 1.1)
 
 
 func _build_model() -> void:

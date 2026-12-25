@@ -15,6 +15,8 @@ enum Center { POINT, SELF }
 @export var later_part: float = 1.0
 ## Only the first blow slows or stuns.
 @export var effects_once: bool = false
+## Something flies from the caster to the place during the delay and shows the own team everything this far around it.
+@export var scouts: float = 0.0
 ## Seconds in which enemy heroes are pulled into the middle. 0 = they stay where they are.
 @export var pull: float = 0.0
 
@@ -30,7 +32,7 @@ func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) 
 	var position: Vector3 = caster.flat_position() if center == Center.SELF else clamp_point(caster, target_pos)
 	var damage: float = compute_damage(caster, rank)
 	var team: int = caster.team
-	var area: AreaEffect = game.spawn_area_effect({
+	var data: Dictionary = {
 		"style": style_id(),
 		"pos": position,
 		"radius": radius,
@@ -39,7 +41,11 @@ func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) 
 		"interval": tick_interval,
 		"team": team,
 		"color": light(),
-	})
+	}
+	if scouts > 0.0:
+		data["from"] = caster.flat_position()
+		data["sees"] = scouts
+	var area: AreaEffect = game.spawn_area_effect(data)
 	if area:
 		area.on_tick = func(effect: AreaEffect, index: int) -> void:
 			for enemy: Entity in Game.current.find_enemies_in_radius(team, effect.global_position, radius):

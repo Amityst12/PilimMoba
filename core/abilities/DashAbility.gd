@@ -101,6 +101,7 @@ func _leap(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> void
 		"pos": destination,
 		"radius": impact_radius,
 		"delay": leap_duration,
+		"rider": caster.net_id,
 		"ticks": 1,
 		"interval": 0.0,
 		"team": team,

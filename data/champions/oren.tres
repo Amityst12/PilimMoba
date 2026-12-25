@@ -1,0 +1,184 @@
+[gd_resource type="Resource" script_class="ChampionData" format=3]
+
+[ext_resource type="Script" path="res://core/abilities/AbilityData.gd" id="1_base"]
+[ext_resource type="Script" path="res://core/combat/StatusEffectData.gd" id="2_status"]
+[ext_resource type="Script" path="res://core/abilities/ProjectileAbility.gd" id="3_shot"]
+[ext_resource type="Script" path="res://core/abilities/OrderAbility.gd" id="4_order"]
+[ext_resource type="Script" path="res://core/abilities/DashAbility.gd" id="5_dash"]
+[ext_resource type="Script" path="res://core/abilities/AreaAbility.gd" id="6_area"]
+[ext_resource type="Script" path="res://core/abilities/RepairPassive.gd" id="7_repair"]
+[ext_resource type="Script" path="res://core/champions/ChampionData.gd" id="8_hero"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/oren_p.png" id="10_p"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/oren_q.png" id="11_q"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/oren_w.png" id="12_w"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/oren_e.png" id="13_e"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/oren_r.png" id="14_r"]
+[ext_resource type="Texture2D" path="res://assets/icons/champions/oren.png" id="15_face"]
+[ext_resource type="PackedScene" path="res://entities/champion/models/NissimModel.tscn" id="16_model"]
+
+[sub_resource type="Resource" id="slow_q"]
+script = ExtResource("2_status")
+kind = 0
+value = 0.32
+value_per_rank = PackedFloat32Array()
+duration = 1.5
+
+[sub_resource type="Resource" id="ability_q"]
+script = ExtResource("3_shot")
+projectile_speed = 17.0
+projectile_width = 1.7
+pierce = true
+pierce_falloff = 0.15
+id = &"flying_wrench"
+display_name = "Flying Wrench"
+description = "Throws his biggest wrench. It hurts and slows everybody in its way, and every friend it flies through is repaired."
+icon = ExtResource("11_q")
+color = Color(1, 0.62, 0.2, 1)
+cast_range = 11.0
+cast_time = 0.22
+cooldown = PackedFloat32Array(8, 7.5, 7, 6.5, 6)
+mana_cost = PackedFloat32Array(50, 55, 60, 65, 70)
+indicator_size = 1.7
+base_damage = PackedFloat32Array(90, 122, 154, 186, 218)
+ap_ratio = 0.6
+damage_type = 0
+target_effects = Array[ExtResource("2_status")]([SubResource("slow_q")])
+friend_reach = 1.0
+friend_heal = PackedFloat32Array(55, 77, 99, 121, 143)
+friend_ap_ratio = 0.3
+
+[sub_resource type="Resource" id="haste_w"]
+script = ExtResource("2_status")
+kind = 1
+value = 0.2
+value_per_rank = PackedFloat32Array(0.2, 0.23, 0.26, 0.29, 0.32)
+duration = 3.5
+
+[sub_resource type="Resource" id="speed_w"]
+script = ExtResource("2_status")
+kind = 5
+value = 0.25
+value_per_rank = PackedFloat32Array(0.25, 0.3, 0.35, 0.4, 0.45)
+duration = 3.5
+
+[sub_resource type="Resource" id="ability_w"]
+script = ExtResource("4_order")
+friend_effects = Array[ExtResource("2_status")]([SubResource("haste_w"), SubResource("speed_w")])
+promotion = PackedFloat32Array(0.6, 0.75, 0.9, 1.05, 1.2)
+id = &"cleared_for_takeoff"
+display_name = "Cleared for Take-Off"
+description = "The chief decides who flies. The friend at the pointer gets a shield, runs and hits faster. With no friend there, an elephant of the lane is promoted: it grows giant for the rest of its life. With nobody there, he clears himself."
+icon = ExtResource("12_w")
+color = Color(0.45, 0.85, 1, 1)
+cast_range = 9.5
+cooldown = PackedFloat32Array(11, 10.25, 9.5, 8.75, 8)
+mana_cost = PackedFloat32Array(50, 55, 60, 65, 70)
+indicator_size = 2.6
+base_damage = PackedFloat32Array()
+friend_reach = 2.6
+friend_shield = PackedFloat32Array(80, 115, 150, 185, 220)
+friend_shield_time = 3.5
+friend_ap_ratio = 0.4
+
+[sub_resource type="Resource" id="stun_e"]
+script = ExtResource("2_status")
+kind = 2
+value = 1.0
+value_per_rank = PackedFloat32Array()
+duration = 1.0
+
+[sub_resource type="Resource" id="ability_e"]
+script = ExtResource("5_dash")
+mode = 2
+leap_duration = 0.8
+arc_height = 3.4
+impact_radius = 2.7
+id = &"jumbo_jet"
+display_name = "Jumbo Jet"
+description = "Whistles for his elephant with wings, flies over everything and lands with its full weight. Whoever stands there is suspended: hurt and stunned."
+icon = ExtResource("13_e")
+color = Color(0.5, 0.78, 1, 1)
+targeting = 2
+cast_range = 9.0
+cooldown = PackedFloat32Array(18, 17, 16, 15, 14)
+mana_cost = PackedFloat32Array(80, 80, 80, 80, 80)
+blocked_by_root = true
+indicator_size = 2.7
+base_damage = PackedFloat32Array(80, 113, 146, 179, 212)
+ap_ratio = 0.5
+damage_type = 1
+target_effects = Array[ExtResource("2_status")]([SubResource("stun_e")])
+
+[sub_resource type="Resource" id="stun_r"]
+script = ExtResource("2_status")
+kind = 2
+value = 1.0
+value_per_rank = PackedFloat32Array()
+duration = 1.75
+
+[sub_resource type="Resource" id="ability_r"]
+script = ExtResource("6_area")
+radius = 3.7
+delay = 1.25
+scouts = 9.0
+id = &"eye_in_the_sky"
+display_name = "Eye in the Sky"
+description = "Sends a UAV far over the bridge. It shows everything on its way, then it dives, and everybody under it is suspended: hurt and stunned."
+icon = ExtResource("14_r")
+color = Color(1, 0.42, 0.2, 1)
+targeting = 2
+cast_range = 26.0
+cast_time = 0.2
+max_rank = 3
+is_ultimate = true
+cooldown = PackedFloat32Array(95, 80, 65)
+mana_cost = PackedFloat32Array(100, 100, 100)
+indicator_size = 3.7
+base_damage = PackedFloat32Array(210, 310, 410)
+ap_ratio = 0.7
+damage_type = 1
+target_effects = Array[ExtResource("2_status")]([SubResource("stun_r")])
+
+[sub_resource type="Resource" id="passive"]
+script = ExtResource("7_repair")
+id = &"scheduled_maintenance"
+display_name = "Scheduled Maintenance"
+description = "Every 8 seconds he repairs the most damaged friend nearby, or himself. Every basic attack tightens a bolt: the next repair comes a second sooner."
+icon = ExtResource("10_p")
+color = Color(0.45, 0.95, 0.6, 1)
+max_stacks = 8
+
+[resource]
+script = ExtResource("8_hero")
+id = &"oren"
+display_name = "Oren"
+title = "The Elephant in Charge"
+role = "Support"
+lore = "He decides which elephant marches, which one flies and which one is suspended. Between two decisions he repairs airplanes. If something on this bridge has wings or a trunk, he has signed for it."
+color = Color(1, 0.6, 0.2, 1)
+model_scene = ExtResource("16_model")
+portrait = ExtResource("15_face")
+difficulty = 2
+max_health = 810.0
+health_per_level = 124.0
+health_regen = 2.7
+max_mana = 440.0
+mana_per_level = 44.0
+mana_regen = 2.5
+attack_damage = 48.0
+attack_damage_per_level = 2.3
+attack_speed = 0.76
+attack_range = 6.0
+attack_projectile_style = &"oren_attack"
+attack_projectile_speed = 19.0
+attack_windup = 0.2
+armor = 26.0
+armor_per_level = 2.9
+magic_resist = 28.0
+magic_resist_per_level = 1.15
+move_speed = 4.95
+passive = SubResource("passive")
+abilities = Array[ExtResource("1_base")]([SubResource("ability_q"), SubResource("ability_w"), SubResource("ability_e"), SubResource("ability_r")])
+bot_skill_priority = PackedInt32Array(0, 1, 2)
+bot_item_build = PackedStringArray("guardian_orb", "mage_boots", "mercy_lantern", "thunder_echo", "frozen_hourglass", "archmage_staff", "spirit_cloak")
+bot_preferred_range = 5.0

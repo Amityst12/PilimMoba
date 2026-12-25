@@ -36,6 +36,8 @@ var _body: Node3D
 
 ## Part of a replay: only to look at.
 var ghost: bool = false
+var on_friend: Callable  ## Called for every hero of the own team it flies through.
+var _friends: Dictionary = {}
 
 
 func setup(data: Dictionary) -> void:
@@ -111,6 +113,8 @@ func _step_linear(delta: float, is_server: bool, game: Game) -> void:
 	global_position = from + direction * step
 	_traveled += step
 	if is_server:
+		if on_friend.is_valid():
+			_check_friends(from, global_position, game)
 		_check_hits(from, global_position, game)
 	if not _finished and _traveled >= max_range:
 		if is_server and on_end.is_valid():
@@ -135,6 +139,19 @@ func _step_homing(delta: float, is_server: bool, game: Game) -> void:
 	global_position += to_target / distance * step
 	if Vector2(to_target.x, to_target.z).length_squared() > 0.01:
 		look_at(global_position + to_target, Vector3.UP)
+
+
+## Every hero of the own team the shot flies through, once.
+func _check_friends(from: Vector3, to: Vector3, game: Game) -> void:
+	var a := Vector2(from.x, from.z)
+	var b := Vector2(to.x, to.z)
+	for friend: Champion in game.champions:
+		if friend.team != team or friend.dead or _friends.has(friend.net_id):
+			continue
+		var at := Vector2(friend.global_position.x, friend.global_position.z)
+		if Geometry2D.get_closest_point_to_segment(at, a, b).distance_to(at) <= hit_radius + friend.radius:
+			_friends[friend.net_id] = true
+			on_friend.call(friend)
 
 
 func _check_hits(from: Vector3, to: Vector3, game: Game) -> void:

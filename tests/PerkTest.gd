@@ -76,6 +76,8 @@ func _ready() -> void:
 		await _rain()
 	if only.is_empty() or only.has("pilons"):
 		await _pilons()
+	if only.is_empty() or only.has("oren"):
+		await _oren()
 	if only.is_empty() or only.has("vote"):
 		await _vote()
 	if only.is_empty() or only.has("effects"):
@@ -285,6 +287,76 @@ func _rain() -> void:
 
 ## Feeding the little mammoths: who may, how often, and what one peanut too many does.
 ## Giving up: more than half of the people, not in the first minutes, and not again and again.
+## Oren: his wrench repairs friends on its way, he chooses who gets stronger, the jet and the UAV suspend, and the UAV sees.
+func _oren() -> void:
+	await _reset("oren")
+	_play_as("oren")
+	var kit: ChampionData = ChampionDB.get_champion(&"oren")
+	var friend: Champion = game.champions.filter(func(one: Champion) -> bool: return one.team == hero.team and one != hero)[0]
+	for other: Champion in game.champions:
+		_put(other, Vector3(0.0, 0.0, -14.0) if other != hero else Vector3.ZERO)
+	_put(friend, Vector3(5.0, 0.0, 0.0))
+	_put(rival, Vector3(8.0, 0.0, 0.2))
+	friend.health = 200.0
+	kit.abilities[0].execute(hero, 5, Vector3(9.0, 0.0, 0.0), null)
+	await _until(func() -> bool: return rival.health < rival.max_health, 1.5)
+	_check(rival.health < rival.max_health - 80.0 and rival.statuses.slow_amount > 0.2, "the wrench does not hurt and slow")
+	_is(friend.health - 200.0, kit.abilities[0].friend_value(kit.abilities[0].friend_heal, hero, 5), "the wrench repairs a friend", 0.12)
+	# The chief decides: the friend at the pointer, then an elephant, then himself.
+	var order := kit.abilities[1] as OrderAbility
+	order.execute(hero, 5, Vector3(6.0, 0.0, 1.0), null)
+	_is(friend.statuses.shield, order.friend_value(order.friend_shield, hero, 5), "the shield of the chosen friend")
+	_check(friend.statuses.haste_amount > 0.3 and hero.statuses.shield <= 0.0, "the wrong one is cleared for take-off")
+	var elephant: Minion = game.spawn_minion(Minion.MinionType.SIEGE, hero.team)
+	elephant.global_position = Vector3(0.0, 0.0, 7.0)
+	elephant.set_physics_process(false)
+	var strength: Array[float] = [elephant.max_health, elephant.attack_damage]
+	order.execute(hero, 5, Vector3(0.0, 0.0, 6.5), null)
+	_is(elephant.max_health, strength[0] * 2.2, "health of the promoted elephant")
+	_is(elephant.attack_damage, strength[1] * 2.2, "damage of the promoted elephant")
+	_check(elephant.health == elephant.max_health and (elephant._extra_status_flags() & GameConst.FLAG_PROMOTED) != 0, "nobody hears of the promotion")
+	order.execute(hero, 5, Vector3(0.0, 0.0, 6.5), null)
+	_check(hero.statuses.shield > 0.0 and is_equal_approx(elephant.max_health, strength[0] * 2.2), "one elephant is promoted twice")
+	elephant.free()
+	# Repairs come by themselves, sooner with every bolt.
+	var care := kit.passive as RepairPassive
+	friend.health = 300.0
+	hero.passive_stacks = care.max_stacks - 1
+	hero.passive_timer = 0.0
+	care.on_tick(hero, 0.5)
+	_check(friend.health < 310.0, "the repair comes too soon")
+	care.on_basic_attack(hero, rival)
+	care.on_tick(hero, 0.016)
+	_check(friend.health > 380.0 and hero.passive_stacks == 0, "nothing is repaired: %d, %d" % [int(friend.health), hero.passive_stacks])
+	# The jet lands on somebody.
+	rival.statuses.clear()
+	rival.health = rival.max_health
+	_put(rival, Vector3(-7.0, 0.0, 1.0))
+	kit.abilities[2].execute(hero, 5, Vector3(-7.0, 0.0, 0.0), null)
+	await _until(func() -> bool: return rival.statuses.stunned, 1.5)
+	_check(rival.statuses.stunned and rival.health < rival.max_health and hero.planar_distance_to_point(Vector3(-7.0, 0.0, 0.0)) < 1.6, "the jet misses")
+	# The UAV finds somebody in the dark.
+	var dark: bool = game.sight.on
+	game.sight.on = true
+	rival.statuses.clear()
+	for other: Champion in game.champions:
+		_put(other, Vector3(-24.0, 0.0, 2.0) if other.team == hero.team else Vector3(30.0, 0.0, 0.0))
+	_put(rival, Vector3(0.0, 0.0, 1.0))
+	var standing: Array = game.structures.filter(func(one: Entity) -> bool: return one.team == hero.team and not one.dead)
+	for tower: Entity in standing:
+		tower.dead = true
+	await get_tree().create_timer(0.3).timeout
+	_check(not rival.is_seen_by(hero.team), "the rival is seen before the UAV comes")
+	kit.abilities[3].execute(hero, 3, Vector3(0.0, 0.0, 0.0), null)
+	await _until(func() -> bool: return rival.is_seen_by(hero.team), 1.2)
+	_check(rival.is_seen_by(hero.team) and not rival.statuses.stunned, "the UAV sees nobody")
+	await _until(func() -> bool: return rival.statuses.stunned, 1.5)
+	_check(rival.statuses.stunned, "the UAV suspends nobody")
+	for tower: Entity in standing:
+		tower.dead = false
+	game.sight.on = dark
+
+
 func _vote() -> void:
 	await _reset("vote")
 	for case: Array in [[1, 0, 1, 1], [0, 1, 1, -1], [1, 0, 2, 0], [1, 1, 2, -1], [2, 0, 2, 1], [1, 1, 3, 0], [2, 1, 3, 1], [1, 2, 3, -1], [2, 1, 4, 0], [2, 2, 4, -1], [3, 1, 4, 1]]:
