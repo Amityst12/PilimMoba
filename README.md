@@ -104,7 +104,7 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 - **Minions** meet in the middle every half minute. Every third wave, and later every wave, is led by a **war elephant** that draws the fire of the towers and breaks them.
 - **Health relics** lie beside the way and come back after a while. **Tall grass** hides whoever stands in it.
 - **The team that is behind** gets a little more gold, and ending a long streak pays well.
-- **Three falls in a row** to the same hero make that hero your **nemesis**. Getting even is announced to everybody and brings 150 gold.
+- **Four falls in a row** to the same hero make that hero your **nemesis**. Getting even is announced to everybody and brings 150 gold.
 - **Whoever loses the connection** can come back into the running match and gets the own hero back. Friends who are late can take over a bot.
 
 ## 🏆 Your Record

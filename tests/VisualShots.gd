@@ -408,6 +408,14 @@ func _run() -> void:
 			"edge":
 				await _look(rig, Vector3(6.0, 0.0, 8.0), 27.0)
 				await _save("edge")
+			"guide":
+				hud.visible = true
+				(hud as HUD)._show_first_steps()
+				await _wait(3.2)
+				await _save("guide_1")
+				(game.local_champion as Champion).order_move(game.local_champion.global_position + Vector3(9.0, 0.0, 0.0))
+				await _wait(9.0)
+				await _save("guide_2")
 			"own":
 				await _own_cards(game, rig, hud)
 			"augments":

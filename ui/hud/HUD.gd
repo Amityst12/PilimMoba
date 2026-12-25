@@ -170,6 +170,15 @@ func _update_damage_vignette(delta: float) -> void:
 	_vignette.set_shader_parameter("amount", clampf(maxf(_hurt * 0.8, level), 0.0, 0.9))
 
 
+## Hints for the first match.
+func _show_first_steps() -> void:
+	var hints := FirstSteps.new()
+	hints.setup(_game)
+	_chat.get_parent().add_child(hints)
+	_chat.get_parent().move_child(hints, _chat.get_index())
+	_chrome.append(hints)
+
+
 ## The world loses its colour while the player is dead.
 func _update_death(delta: float) -> void:
 	var dead: bool = _champion.dead and _game != null and _game.phase == Game.Phase.PLAYING
@@ -276,6 +285,8 @@ func _build_ui() -> void:
 	_chat = ChatBox.new()
 	root.add_child(_chat)
 	_chrome.append(_chat)
+	if Settings.first_steps and not NetworkManager.is_test():
+		_show_first_steps()
 	_radial = RadialMenu.new()
 	root.add_child(_radial)
 	_augments = AugmentPanel.new()

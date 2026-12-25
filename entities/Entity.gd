@@ -326,6 +326,7 @@ func take_damage(amount: float, damage_type: int, source: Entity, is_ability: bo
 		GameConst.DamageType.MAGIC:
 			dealt = GameConst.mitigate(dealt, hero.pierce_magic_resist(magic_resist) if hero else magic_resist)
 	hit_by_ability = is_ability
+	hit_by_proc = proc
 	dealt = _modify_incoming_damage(dealt, source, damage_type)
 	if dealt <= 0.0:
 		return 0.0
@@ -394,6 +395,7 @@ func heal(amount: float, healer: Champion = null) -> float:
 ## The cause of the last damage it took (see take_damage), and whether it came from an ability.
 var last_cause: StringName = &""
 var hit_by_ability: bool = false
+var hit_by_proc: bool = false  ## The blow comes from an item or augment, not from the hand of a hero.
 ## The part of it that was more than the health left.
 var overkill: float = 0.0
 

@@ -56,6 +56,8 @@ var graphics_quality: int = Quality.AUTO
 var show_fps: bool = false
 var camera_locked: bool = true
 var screen_shake: bool = true
+## The hints of the first match. They go away for good when they are through or closed.
+var first_steps: bool = true
 var quick_cast: bool = false  ## Abilities go off when the key goes down, without aiming first.
 var keys: Dictionary = {}     ## action -> physical key, only what differs from the usual keys (Keys)
 var _quality_override: int = -1
@@ -108,11 +110,20 @@ func load_settings() -> void:
 	camera_locked = config.get_value("game", "camera_locked", camera_locked)
 	screen_shake = config.get_value("game", "screen_shake", screen_shake)
 	quick_cast = config.get_value("game", "quick_cast", quick_cast)
+	first_steps = config.get_value("game", "first_steps", first_steps)
 	keys = config.get_value("game", "keys", keys)
 
 
+## Asks the command line itself: at the start nobody else knows it yet.
+static func _in_a_test() -> bool:
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.trim_prefix("--").get_slice("=", 0) in NetworkManager.TOOLS:
+			return true
+	return false
+
+
 func save_settings() -> void:
-	if NetworkManager.is_test():
+	if _in_a_test():
 		return  # The settings belong to the player.
 	var config := ConfigFile.new()
 	config.set_value("player", "name", player_name)
@@ -138,6 +149,7 @@ func save_settings() -> void:
 	config.set_value("game", "camera_locked", camera_locked)
 	config.set_value("game", "screen_shake", screen_shake)
 	config.set_value("game", "quick_cast", quick_cast)
+	config.set_value("game", "first_steps", first_steps)
 	config.set_value("game", "keys", keys)
 	config.save(SETTINGS_PATH)
 

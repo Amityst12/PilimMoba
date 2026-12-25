@@ -49,7 +49,7 @@ duration = 3.5
 
 [sub_resource type="Resource" id="Resource_bq4ht"]
 script = ExtResource("6_3xj6c")
-shield_amount = PackedFloat32Array(115, 175, 235, 295, 355)
+shield_amount = PackedFloat32Array(105, 160, 215, 270, 325)
 shield_duration = 3.5
 heal_amount = PackedFloat32Array()
 id = &"mirror_sheen"

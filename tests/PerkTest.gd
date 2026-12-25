@@ -438,7 +438,7 @@ func _for_friends(c: Champion, slot: int, ability: AbilityData) -> void:
 func _profile() -> void:
 	await _reset("profile")
 	Profile._data = {}
-	var win: Dictionary = {"hero": "rogo", "won": true, "k": 10, "d": 0, "a": 8, "best": true, "multi": 3, "mode": "mayhem", "cards": ["echo", "jackpot"], "behind": 5000, "friends": 1, "damage": 31000}
+	var win: Dictionary = {"hero": "rogo", "won": true, "k": 10, "d": 0, "a": 8, "best": true, "multi": 3, "mode": "mayhem", "cards": ["echo", "jackpot"], "behind": 5000, "friends": 1, "damage": 61000}
 	var news: Dictionary = Profile.note(win)
 	_check(Profile.points("rogo") == 196 and Profile.level("rogo") == 1, "a won match brings mastery 1, got %d points" % Profile.points("rogo"))
 	for id: String in ["first_match", "first_win", "triple", "clean", "comeback", "hitter"]:
@@ -459,11 +459,11 @@ func _profile() -> void:
 	_check(titles[1][0] == "damage" and titles[2][0] == "taken" and titles[3][0] == "life" and titles[4][0] == "gold", "everybody gets a title: %s" % titles)
 	_check(AwardDB.words(["life", 200]) == "3:20 without falling" and AwardDB.words(["damage", 30000]) == "30.0k damage to heroes", "the words of the titles")
 	game._grudges.clear()
-	for i: int in range(3):
+	for i: int in range(GameConst.NEMESIS_FROM):
 		_check(not game.is_nemesis(rival), "no nemesis after %d falls" % i)
 		await _reset("profile")
 		_kill(rival, hero)
-	_check(game.is_nemesis(rival), "a nemesis after three falls")
+	_check(game.is_nemesis(rival), "a nemesis after so many falls")
 	await _reset("profile")
 	var gold: int = hero.gold
 	_kill(hero, rival)
@@ -1380,6 +1380,17 @@ func _augment_mirror_mirror() -> void:
 	await _seconds(0.1)
 	var taken: float = _hit(rival, hero, 200.0)
 	_is(_all(rival), GameConst.mitigate(taken * 0.3, rival.magic_resist), "what comes back", 0.03)
+	_give(rival, "thorn_mail")
+	_give(hero, "thorn_mail")
+	rival.gain_augment("mirror_mirror")
+	(rival.get_perk(&"mirror_mirror") as AugmentPerks.MirrorMirror).until = INF
+	_causes.clear()
+	_hit(rival, hero, 100.0, false)
+	_check(_causes[rival].size() == 2 and _all(rival) < 120.0, "mirrors and thorns stop at some point: %s" % [_causes[rival]])
+	rival.items = PackedStringArray()
+	hero.items = PackedStringArray()
+	hero.rebuild_perks()
+	rival.rebuild_perks()
 	await _seconds(3.6)
 	_causes.clear()
 	_hit(rival, hero, 200.0)
@@ -1432,9 +1443,9 @@ func _augment_long_migration() -> void:
 func _augment_hunting_season() -> void:
 	var perk: AugmentPerks.Quest = _gain(hero, "hunting_season")
 	_kill(hero, rival)
-	_check(perk.way == 1.0 and perk.badge() == 9, "a takedown counts, %d left" % perk.badge())
+	_check(perk.way == 1.0 and perk.badge() == 13, "a takedown counts, %d left" % perk.badge())
 	var sheet: Dictionary = _sheet(hero)
-	perk.go_on(hero, 9.0)
+	perk.go_on(hero, 13.0)
 	_check(perk.done and _sheet(hero)["omnivamp"] > sheet["omnivamp"] + 0.09 and _sheet(hero)["ad"] + _sheet(hero)["ap"] > sheet["ad"] + sheet["ap"] + 30.0, "the prize")
 
 
@@ -1443,7 +1454,7 @@ func _augment_shield_of_the_herd() -> void:
 	var taken: float = _hit(rival, hero, 150.0)
 	_is(perk.way, taken, "damage counted")
 	var sheet: Dictionary = _sheet(hero)
-	perk.go_on(hero, 8000.0)
+	perk.go_on(hero, 15000.0)
 	_is(_sheet(hero)["hp"] - sheet["hp"], 520.0, "health of the prize")
 	_is(_sheet(hero)["armor"] - sheet["armor"], 35.0, "armor of the prize")
 

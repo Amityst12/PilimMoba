@@ -497,8 +497,9 @@ class MirrorMirror extends Perk:
 			until = now() + n("time")
 
 	func on_hurt(c: Champion, source: Entity, amount: float, _is_ability: bool) -> void:
-		if now() < until and is_instance_valid(source) and source is Champion and not source.dead:
-			source.take_damage(amount * n("back"), MAGIC, c, false, id, true)
+		# Only what a hero does by hand comes back: two mirrors, or a mirror and thorns, would go on for ever.
+		if now() < until and not c.hit_by_proc and is_instance_valid(source) and source is Champion and not source.dead:
+			hurt(c, source, amount * n("back"))
 			Game.current.play_fx("mirror", source.global_position, {"color": Color(1.0, 0.62, 0.86)})
 
 

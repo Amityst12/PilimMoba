@@ -320,10 +320,17 @@ func _take_spell(id: String) -> void:
 
 func _build_modes() -> void:
 	var row := UI.hbox(6)
-	_place(row, Rect2(118.0, 12.0, 306.0, 32.0))
+	_place(row, Rect2(118.0, 12.0, 342.0, 32.0))
 	for id: String in GameConst.MODES:
-		var chip := ForgedButton.make(String(GameConst.MODES[id]["name"]).to_upper(), func() -> void: NetworkManager.request_mode(id), Vector2(110.0, 32.0), 10)
+		var chip := ForgedButton.make("    " + id.to_upper(), func() -> void: NetworkManager.request_mode(id), Vector2(110.0, 32.0), 10)
 		chip.tooltip_text = GameConst.MODES[id]["text"]
+		var picture := TextureRect.new()
+		picture.texture = load("res://assets/icons/ui/%s.png" % id) as Texture2D
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.position = Vector2(6.0, 5.0)
+		picture.size = Vector2(22.0, 22.0)
+		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(picture)
 		row.add_child(chip)
 		_mode_chips[id] = chip
 

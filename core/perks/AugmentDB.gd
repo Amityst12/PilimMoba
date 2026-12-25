@@ -168,9 +168,9 @@ const AUGMENTS: Dictionary = {
 	# --- Quests ---------------------------------------------------------------------------------
 	"long_migration": {"name": "The Long Migration", "tier": Tier.SILVER, "goal": 600.0, "stats": {"hp": 60}, "prize": {"ms_pct": 0.15, "hp": 340},
 		"text": "+60 health. Quest: walk {goal} metres. Then you are 15% faster and have 340 more health, for good."},
-	"hunting_season": {"name": "Hunting Season", "tier": Tier.GOLD, "goal": 10.0, "stats": {"force": 15}, "prize": {"force": 65, "omnivamp": 0.10},
+	"hunting_season": {"name": "Hunting Season", "tier": Tier.GOLD, "goal": 14.0, "stats": {"force": 15}, "prize": {"force": 65, "omnivamp": 0.10},
 		"text": "+15 power. Quest: take part in {goal} takedowns. Then +65 power, and your damage heals you for 10% of it."},
-	"shield_of_the_herd": {"name": "Shield of the Herd", "tier": Tier.GOLD, "goal": 8000.0, "stats": {"hp": 120}, "prize": {"hp": 520, "armor": 35, "mr": 35},
+	"shield_of_the_herd": {"name": "Shield of the Herd", "tier": Tier.GOLD, "goal": 15000.0, "stats": {"hp": 120}, "prize": {"hp": 520, "armor": 35, "mr": 35},
 		"text": "+120 health. Quest: take {goal} damage. Then +520 health, +35 armor and +35 magic resist."},
 	"the_big_five": {"name": "The Big Five", "tier": Tier.PRISMATIC, "needs": "crowd", "goal": 5.0, "more": 0.18, "stats": {"force": 25},
 		"prize": {"hp": 450, "haste": 20, "size": 0.12},

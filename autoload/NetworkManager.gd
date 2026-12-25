@@ -29,6 +29,9 @@ var players: Dictionary = {}
 var in_match: bool = false
 ## Peers whose match scene is ready. It lives here because a fast client can finish before the host does.
 var loaded_peers: Dictionary = {}
+## Words on the command line that start a test instead of a game.
+const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "ui-audit", "perk-test"]
+
 var dedicated: bool = false
 var host_port: int = GameConst.DEFAULT_PORT
 ## Message the main menu shows after returning (e.g. why the connection closed).
@@ -153,7 +156,7 @@ func close_connection() -> void:
 
 ## A run of one of the test tools, started from the command line.
 func is_test() -> bool:
-	for tool: String in ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "ui-audit", "perk-test"]:
+	for tool: String in TOOLS:
 		if launch_options.has(tool):
 			return true
 	return false
