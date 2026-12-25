@@ -264,6 +264,12 @@ M |= {
     "sticker_sleepy": lambda: mix("buff", [(band(rec("creature_misc_05", .62, 1.2), 60, 1800), 1.0, 0), (band(air(.7, 200, 1400, .5), 200, 1400), .4, .5)], 1.4, .1),
     "sticker_cool": lambda: mix("buff", [(guitar(power(A2), .5, 7.0, slide=0.4), .8, 0), (tek(.6), .4, 0), (dum(), .6, .02), (bells([1760, 2637], .7, .1), .14, .2)], .9, .2, .8),
 }
+# The rain of golden peanuts: a glittering sky, wooden knocks on the stones, a crunch with coins in it.
+M |= {
+    "peanut_rain": lambda: mix("horn", [(bells([1047, 1319, 1568, 2093, 2637, 3136], 1.6, .13), .6, 0), (bells([2637, 2093, 3136, 2349, 2637], 1.4, .09), .3, .7), (air(1.6, 1800, 9000, .5), .30, .1), (rec("handleCoins2", .9, .6), .25, 1.0), (rec("elephant_trumpeting", 1.12, 1.3), .5, .25)], 2.6, .4, 1.6, -1),
+    "peanut_land": lambda: mix("hit", [(bells([520, 780], .16, .02, wood=True), .8, 0), (rec("dropLeather", 1.5, .2), .6, 0), (thump(190, 80, .10), .5, 0)], .28, .06),
+    "peanut_take": lambda: mix("gold", [(rec("rock_hit_01", 1.9, .16), .8, 0), (rec("knifeSlice2", 1.7, .12), .35, .02), (rec("handleCoins", 1.35, .3), .8, .05), (bells([1568, 2093], .4, .05), .30, .06)], .5, .08),
+}
 if __name__ == "__main__":
     for name in [a for a in sys.argv[1:]] or list(M):
         x = M[name]()

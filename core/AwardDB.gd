@@ -14,6 +14,7 @@ const AWARDS: Dictionary = {
 	"creeps": ["Herd Hunter", "%s minions", 12.0],
 	"revenges": ["Sweet Revenge", "got even %s times", 1.0],
 	"relics": ["Berry Thief", "%s health relics", 3.0],
+	"peanuts": ["First at the Feast", "%s golden peanuts", 6.0],
 	"gold": ["Golden Nose", "%s gold", 1.0],
 }
 

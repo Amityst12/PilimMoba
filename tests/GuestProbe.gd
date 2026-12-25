@@ -69,6 +69,11 @@ func _host() -> void:
 	guest.apply_status(GameConst.Status.HASTE, 0.3, 8.0, guest, &"probe")
 	await _wait(1.0)
 	(guest.get_perk(&"hunting_season") as AugmentPerks.Quest).go_on(guest, 99.0)
+	game.rain.next_at = INF
+	game.rain.begin(0.0)
+	await _until(func() -> bool: return game.rain.lies(0) or game.rain.taken[0] == 1, 12.0)
+	guest.blink_to(game.rain.points[1])
+	await _wait(1.0)
 	var foe: Champion = game.champions.filter(func(c: Champion) -> bool: return c.team != guest.team)[0]
 	for i: int in range(GameConst.NEMESIS_FROM):
 		if guest.dead:
@@ -139,12 +144,20 @@ func _guest() -> void:
 	_check(await _until(func() -> bool: return _words.has("in the match"), 3.0), "the chat of the match")
 	# What the host does.
 	_check(await _until(func() -> bool: return hero.augments.has("rolls_back") and hero.augments.has("hunting_season"), 20.0), "the card of the own hero")
-	_check(await _until(func() -> bool: return hero.effects.size() >= 4, 3.0), "no effect is told")
-	var lasts: float = hero.effects[2] - game.game_time if hero.effects.size() >= 4 else 0.0
+	var haste: Array = [0.0]  # When it ends. Cards and spells may have effects of their own.
+	_check(await _until(func() -> bool:
+		for i: int in range(0, hero.effects.size(), 4):
+			haste[0] = hero.effects[i + 2] if int(hero.effects[i]) == GameConst.Status.HASTE else haste[0]
+		return haste[0] > game.game_time + 3.0, 3.0), "no haste is told: %s" % hero.effects)
+	var lasts: float = haste[0] - game.game_time
 	_check(lasts > 3.0 and lasts < 8.6, "the effect lasts %.1f" % lasts)
 	await _wait(0.3)
 	_check((hero.get_ability(0) as ProjectileAbility).way_back > 0.0 and hero.get_ability(0).description.contains("It Rolls Back"), "the changed ability is not known here")
 	_check(await _until(func() -> bool: return _heard.any(func(text: String) -> bool: return text.contains("Quest complete")), 6.0), "the quest: %s" % [_heard])
+	_check(await _until(func() -> bool: return game.rain.points.size() >= PeanutRain.FEWEST, 4.0) and game.rain.is_coming(), "no rain")
+	var purse: int = hero.gold
+	_check(await _until(func() -> bool: return game.rain.taken.has(1), 14.0), "nobody gets a peanut")
+	_check(await _until(func() -> bool: return hero.gold >= purse + PeanutRain.GOLD, 2.0), "no gold from the peanut: %d, now %d" % [purse, hero.gold])
 	_check(await _until(func() -> bool: return game.champions.any(func(c: Champion) -> bool: return game.is_nemesis(c)), 9.0), "no nemesis")
 	_check(_falls.size() >= GameConst.NEMESIS_FROM, "%d reports of a fall" % _falls.size())
 	# The end.

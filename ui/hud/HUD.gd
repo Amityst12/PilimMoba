@@ -654,6 +654,12 @@ func _draw_minimap() -> void:
 			var tint: Color = Color(0.35, 1.0, 0.55) if relic.is_active else Color(0.35, 0.42, 0.48, 0.5)
 			view.draw_rect(Rect2(at - Vector2(3.0, 1.0), Vector2(6.0, 2.0)), tint)
 			view.draw_rect(Rect2(at - Vector2(1.0, 3.0), Vector2(2.0, 6.0)), tint)
+	if _game.rain.is_coming():
+		var beat: float = fmod(_game.game_time * 1.2, 1.0)
+		view.draw_arc(_to_map(_game.rain.center), 5.0 + 17.0 * beat, 0.0, TAU, 28, Color(PeanutRain.COLOR, 1.0 - beat), 2.0, true)
+	for i: int in range(_game.rain.points.size()):
+		if _game.rain.lies(i):
+			view.draw_circle(_to_map(_game.rain.points[i]), 1.9, PeanutRain.COLOR)
 	for building: Entity in _game.structures:
 		var at: Vector2 = _to_map(building.global_position)
 		var tint: Color = Color(0.30, 0.32, 0.36) if building.dead else GameConst.team_color(building.team).lightened(0.25)

@@ -15,6 +15,9 @@ const TIPS: Array[String] = [
 	"Towers hit hard. Let your minions go in first.",
 	"Hold an ability key to aim, let go to cast.",
 	"Press Tab to see what everyone has bought.",
+	"Golden peanuts rain on the bridge every few minutes. Walk over them for gold, health and mana.",
+	"The icons over your portrait show what works on you right now, and for how long.",
+	"Missed the best moment? The end screen has a button to see it again.",
 ]
 
 static var current: LoadingScreen

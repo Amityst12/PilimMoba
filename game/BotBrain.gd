@@ -76,6 +76,14 @@ func think(delta: float, now: float) -> void:
 				champion.order_move(relic.global_position)
 			return
 
+	# --- Golden peanuts that nobody guards ---------------------------------------------------
+	if hp > 0.4:
+		var nut: Vector3 = game.rain.nearest(champion.global_position, 13.0)
+		if nut != Vector3.INF and not _is_under_enemy_tower(nut) and _enemy_champions_near(6.0).is_empty():
+			if champion.order != Champion.Order.MOVE or champion.order_point.distance_to(nut) > 0.6:
+				champion.order_move(nut)
+			return
+
 	# --- A won fight becomes a tower -----------------------------------------------------------
 	if open and _enemy_champions_near(5.5).is_empty():
 		var prize: Entity = _choose_structure_target(true)

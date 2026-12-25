@@ -120,6 +120,7 @@ func _run() -> void:
 		push_error("VisualShots: match did not start")
 		get_tree().quit(1)
 		return
+	game.rain.next_at = INF
 	while LoadingScreen.current != null:
 		await _wait(0.1)
 	if "start" in shot_list:
@@ -416,6 +417,9 @@ func _run() -> void:
 				(game.local_champion as Champion).order_move(game.local_champion.global_position + Vector3(9.0, 0.0, 0.0))
 				await _wait(9.0)
 				await _save("guide_2")
+			"rain":
+				hud.visible = true
+				await _rain(game, rig)
 			"effects":
 				hud.visible = true
 				var bearer: Champion = game.local_champion
@@ -1019,6 +1023,38 @@ func _smoothness(game: Game, label: String) -> void:
 	var middle: float = speeds[speeds.size() / 2]
 	print("FPS smooth_%s: frames=%d speed=%.2f slowest1%%=%.2f fastest1%%=%.2f largest_screen_step=%.2fpx p99_screen_step=%.2fpx" % [label, speeds.size(), middle,
 			speeds[int(speeds.size() * 0.01)], speeds[int(speeds.size() * 0.99)], jumps[-1], jumps[int(jumps.size() * 0.99)]])
+
+
+## Golden peanuts: the announcement, in the air, on the ground, and one that somebody takes.
+func _rain(game: Game, rig: CameraRig) -> void:
+	while game.champions.any(func(c: Champion) -> bool: return c.carried):
+		await _wait(0.2)
+	var place: int = 0
+	for champion: Champion in game.champions:
+		champion.brain = null
+		champion.order_stop()
+		var side: float = -1.0 if champion.team == GameConst.TEAM_BLUE else 1.0
+		champion.blink_to(Vector3(side * (15.0 + 1.5 * (place % 3)), 0.0, -6.0 + 3.0 * (place / 2)))
+		place += 1
+	var me: Champion = game.local_champion
+	me.augment_offer = PackedStringArray()
+	me.blink_to(Vector3(-3.0, 0.0, 5.0))
+	game.rain.begin(0.0)
+	await _look(rig, Vector3(0.0, 0.0, 0.0), float(NetworkManager.launch_options.get("dist", 27.0)))
+	await _wait(1.4)
+	await _save("rain_0")
+	while game.game_time < game.rain.starts_at + 0.9:
+		await _wait(0.02)
+	await _save("rain_1")
+	while game.game_time < game.rain.starts_at + PeanutRain.SHOWER + 1.2:
+		await _wait(0.02)
+	await _save("rain_2")
+	var goal: Vector3 = game.rain.nearest(me.global_position, 99.0)
+	me.order_move(goal)
+	while game.rain.nearest(goal, 0.1) != Vector3.INF:
+		await _wait(0.01)
+	await _wait(0.07)
+	await _save("rain_3")
 
 
 func _look(rig: CameraRig, point: Vector3, dist: float) -> void:

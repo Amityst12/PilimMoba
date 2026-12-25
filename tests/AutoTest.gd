@@ -41,6 +41,7 @@ func _run_suite() -> void:
 
 	var game: Game = Game.current
 	assert(game != null, "Game instance should be loaded")
+	game.rain.next_at = INF
 	print("  Game match scene active: %s" % game.name)
 
 	# 4. Wait for Phase.PLAYING

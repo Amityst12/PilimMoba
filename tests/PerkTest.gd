@@ -49,6 +49,7 @@ func _ready() -> void:
 	while Game.current == null or Game.current.phase != Game.Phase.PLAYING:
 		await _seconds(0.1)
 	game = Game.current
+	game.rain.next_at = INF  # Nobody gets lucky in the middle of a test.
 	for champion: Champion in game.champions:
 		_by_name[champion.champion_id] = champion
 		champion.damaged.connect(_on_damaged.bind(champion))
@@ -65,6 +66,8 @@ func _ready() -> void:
 		await _cards()
 	if only.is_empty() or only.has("abilities"):
 		await _abilities()
+	if only.is_empty() or only.has("rain"):
+		await _rain()
 	if only.is_empty() or only.has("effects"):
 		await _effects_shown()
 	if only.is_empty() or only.has("shop"):
@@ -103,6 +106,59 @@ func _ready() -> void:
 func _on_damaged(amount: float, _source: Entity, target: Champion) -> void:
 	var log: Dictionary = _causes.get_or_add(target, {})
 	log[target.last_cause] = float(log.get(target.last_cause, 0.0)) + amount
+
+
+## Golden peanuts: fair places, a warning first, one taker each, and all gone in the end.
+func _rain() -> void:
+	await _reset("rain")
+	var rain: PeanutRain = game.rain
+	_check(rain.points.is_empty(), "it rains already")
+	hero.blink_to(Vector3(-40.0, 0.0, 0.0))
+	rival.blink_to(Vector3(40.0, 0.0, 0.0))
+	rain.begin(4.0)
+	var count: int = rain.points.size()
+	_check(count == clampi(game.champions.size() * PeanutRain.PER_HERO, PeanutRain.FEWEST, PeanutRain.MOST), "%d peanuts" % count)
+	_check(rain.is_coming() and is_equal_approx(rain.starts_at - game.game_time, PeanutRain.WARNING), "no warning")
+	var side: float = 0.0
+	for i: int in range(count):
+		side += rain.points[i].x - 4.0
+		_check(absf(rain.points[i].z) < Arena.LANE_HALF_WIDTH and game.clamp_to_navmesh(rain.points[i]).distance_to(rain.points[i]) < 0.2, "peanut %d lies off the bridge" % i)
+		for k: int in range(i):
+			_check(rain.points[i].distance_to(rain.points[k]) >= PeanutRain.GAP - 0.01, "peanuts %d and %d touch" % [i, k])
+	_check(absf(side) < 0.01, "one side has the shorter way: %.2f" % side)
+	hero.blink_to(rain.points[0])
+	await _seconds(1.0)
+	_check(rain.taken[0] == 0 and rain.nearest(hero.global_position, 99.0) == Vector3.INF, "taken before it fell")
+	hero.health = hero.max_health * 0.5
+	var purse: int = hero.gold
+	var had: float = float(hero.deeds.get("peanuts", 0.0))
+	await _seconds(PeanutRain.WARNING - 0.8)
+	_check(rain.taken[0] == 1 and not rain.lies(0), "nobody took it")
+	_check(hero.gold - purse >= roundi(PeanutRain.GOLD * game.rush()), "gold %d" % (hero.gold - purse))
+	_check(hero.health > hero.max_health * 0.53, "health %.2f" % hero.health_fraction())
+	_check(float(hero.deeds.get("peanuts", 0.0)) >= had + 1.0, "not counted")
+	await _seconds(PeanutRain.SHOWER)
+	var lying: int = 0
+	for i: int in range(count):
+		lying += int(rain.lies(i))
+	_check(lying >= count - 3, "%d of %d lie on the bridge" % [lying, count])
+	# Two at the same peanut: the closer one gets it. The dead get none.
+	var last: int = -1
+	for i: int in range(count):
+		last = i if rain.lies(i) else last
+	var place: Vector3 = rain.points[last]
+	_check(rain._who_stands_at(place) == null, "somebody stands there")
+	hero.blink_to(place + Vector3(1.5, 0.0, 0.0))
+	rival.blink_to(place + Vector3(0.0, 0.0, 0.4))
+	_check(rain._who_stands_at(place) == rival, "the farther one gets it")
+	rival.dead = true
+	_check(rain._who_stands_at(place) == hero, "the dead one gets it")
+	rival.dead = false
+	await _seconds(PeanutRain.LASTS + 0.5)
+	_check(rain.points.is_empty(), "still there after %.0f s" % PeanutRain.LASTS)
+	for minion: Minion in game.minions:
+		minion.dead = true
+	_check(rain._between_the_armies() == 0.0, "no armies, but the middle is at %.1f" % rain._between_the_armies())
 
 
 ## What the bar over the portrait is told: every kind once, how strong it is and when it ends.

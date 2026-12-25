@@ -88,6 +88,7 @@ var _command_budget: Dictionary = {}
 @onready var minion_spawner: MultiplayerSpawner = $MinionSpawner
 @onready var structure_spawner: MultiplayerSpawner = $StructureSpawner
 var replay: Replay
+var rain: PeanutRain
 var _best_worth: float = 0.0
 var _row_from: Dictionary = {}  # net_id -> when the current row of kills began
 
@@ -102,6 +103,8 @@ var _row_from: Dictionary = {}  # net_id -> when the current row of kills began
 func _enter_tree() -> void:
 	replay = Replay.new(self)  # Before the HUD is ready: it listens to it.
 	add_child(replay)
+	rain = PeanutRain.new(self)
+	add_child(rain)
 	current = self
 
 
@@ -1236,6 +1239,17 @@ func play_fx(kind: String, pos: Vector3, params: Dictionary = {}) -> void:
 		_rpc_fx.rpc(kind, pos, params)
 
 
+## Something everybody hears, wherever they look.
+func play_sound_for_all(sound: String) -> void:
+	if multiplayer.is_server():
+		_rpc_sound.rpc(sound, Vector3.INF)
+
+
+## Gold that did not come from a kill, over the head of whoever got it.
+func gold_text(champion: Champion, amount: int) -> void:
+	_send_float_text(champion.owner_peer_id, champion.global_position + Vector3(0.0, 2.5, 0.0), "+%dg" % amount, GameConst.COLOR_GOLD, 34)
+
+
 func announce(text: String, color: Color, big: bool, line: String = "") -> void:
 	if multiplayer.is_server():
 		_rpc_announce.rpc(text, color, big, line)
@@ -1628,6 +1642,7 @@ func _on_peer_arrived(peer: int) -> void:
 	for sync: MultiplayerSynchronizer in get_tree().get_nodes_in_group(&"guarded"):
 		sync.update_visibility(peer)
 	_rpc_phase.rpc_id(peer, phase, game_time)
+	rain.tell(peer)
 	var info: Dictionary = NetworkManager.players[peer]
 	var hero := get_entity(int(info.get("hero", 0))) as Champion
 	if hero == null or not hero.is_bot:

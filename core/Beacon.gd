@@ -27,7 +27,7 @@ var _number: String = str(randi())
 
 
 func _process(delta: float) -> void:
-	if NetworkManager.is_online_host():
+	if NetworkManager.is_online_host() and not NetworkManager.launch_options.has("hidden"):
 		_listen()
 	elif _ear != null:
 		_ear.close()

@@ -238,4 +238,20 @@ b = Builder("feather")
 b.add(limb([(0, -.30, 0), (0, -.08, .025), (0, .18, .03), (0, .44, 0)], [.03, .105, .085, .004], 8, 12, flat=.16, ref=(0, 0, 1)), None, lambda p, n: mix(hexc("#130d24"), hexc("#a55cff"), smooth(.12, .44, p.y)), "leather")
 b.add(tube([(0, -.50, -.01), (0, -.28, 0)], [.007, .013], 6), None, hexc("#cbb8ff"), "cloth")
 b.object()
+
+# --- The golden peanut of the peanut rain: two bulbs, eight ridges along it and the little pits between them -----------
+def shell(p):
+    """How far a point of the shell stands out: 1 on a ridge, 0 in a pit."""
+    a = math.atan2(p.z, p.x)
+    return (.5 + .5 * math.cos(8 * a)) * .6 + (.5 + .5 * math.cos(p.y * 52 + 2.0 * math.sin(4 * a))) * .4
+
+
+b = Builder("peanut")
+nut = limb([(0, -.44, 0), (0, -.40, 0), (.01, -.27, 0), (0, -.12, 0), (0, .02, 0), (-.01, .15, 0), (0, .28, 0), (0, .37, 0), (0, .41, 0)],
+           [.02, .11, .205, .195, .145, .185, .19, .10, .02], 48, 52)
+for v in nut.verts:
+    out = Vector((v.co.x, 0, v.co.z))
+    v.co += out * (.13 * shell(v.co) - .05)
+b.add(nut, T(0, 0, .2), lambda p, n: mix(hexc("#9c5f12"), hexc("#ffd978"), smooth(.12, .75, shell(Vector((p.x, p.y, p.z - .2))))), "armor", angle=60)
+b.object()
 export("fx.glb")
