@@ -53,7 +53,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _game == null:
 		_game = Game.current
-	if _game == null or not _game.is_playing() or _game.camera_rig == null:
+	if _game == null or not (_game.is_playing() or _game.replay.playing) or _game.camera_rig == null:
 		return
 
 	# Update popups
@@ -91,7 +91,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if _game == null or not _game.is_playing() or _game.camera_rig == null:
+	if _game == null or not (_game.is_playing() or _game.replay.playing) or _game.camera_rig == null:
 		return
 	var camera: Camera3D = _game.camera_rig.camera
 	if camera == null:

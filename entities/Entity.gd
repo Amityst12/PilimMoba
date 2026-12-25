@@ -43,11 +43,13 @@ var health: float = 100.0
 var max_health: float = 100.0
 var shield: float = 0.0
 var status_flags: int = 0
+## Moved by the replay of the best moment: neither the simulation nor the server has a say.
+var puppet: bool = false
 var attack_seq: int = 0:
 	set(value):
 		if value != attack_seq:
 			attack_seq = value
-			if is_inside_tree() and not multiplayer.is_server():
+			if is_inside_tree() and (puppet or not multiplayer.is_server()):
 				_play_attack_animation()
 var dead: bool = false:
 	set(value):
@@ -197,7 +199,7 @@ func is_solid() -> bool:
 
 
 func _process(delta: float) -> void:
-	if not multiplayer.is_server() and mobile and not carried:
+	if not multiplayer.is_server() and mobile and not carried and not puppet:
 		_since_sync += delta
 		var target: Vector3 = net_position + net_velocity * minf(_since_sync, 0.12)
 		if global_position.distance_squared_to(target) > 16.0:
@@ -611,7 +613,7 @@ func _update_presentation(delta: float) -> void:
 	if visual == null:
 		return
 	_smooth = Vector3.ZERO
-	if mobile and multiplayer.is_server():
+	if mobile and multiplayer.is_server() and not puppet:
 		_smooth = _step_from.lerp(_step_to, Engine.get_physics_interpolation_fraction()) - global_position
 	var offset: Vector3 = _smooth
 	_watch_health()
@@ -658,7 +660,7 @@ func _on_dead_changed() -> void:
 	_squash = 0.0
 	visual.scale = Vector3.ONE
 	if dead:
-		_death_anim = 0.0 if is_inside_tree() and Game.current and Game.current.is_playing() else 1.0
+		_death_anim = 0.0 if is_inside_tree() and Game.current and (puppet or Game.current.is_playing()) else 1.0
 		if _death_anim >= 1.0:
 			visual.visible = false
 	else:

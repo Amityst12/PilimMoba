@@ -87,6 +87,10 @@ var _command_budget: Dictionary = {}
 @onready var champion_spawner: MultiplayerSpawner = $ChampionSpawner
 @onready var minion_spawner: MultiplayerSpawner = $MinionSpawner
 @onready var structure_spawner: MultiplayerSpawner = $StructureSpawner
+var replay: Replay
+var _best_worth: float = 0.0
+var _row_from: Dictionary = {}  # net_id -> when the current row of kills began
+
 @onready var projectile_spawner: MultiplayerSpawner = $ProjectileSpawner
 @onready var effect_spawner: MultiplayerSpawner = $EffectSpawner
 @onready var monster_spawner: MultiplayerSpawner = $MonsterSpawner
@@ -96,6 +100,8 @@ var _command_budget: Dictionary = {}
 
 
 func _enter_tree() -> void:
+	replay = Replay.new(self)  # Before the HUD is ready: it listens to it.
+	add_child(replay)
 	current = self
 
 
@@ -238,6 +244,7 @@ func _spawn_structure(data: Dictionary) -> Node:
 
 
 func _spawn_projectile(data: Dictionary) -> Node:
+	replay.note(&"_spawn_projectile", [data])
 	var projectile := Projectile.new()
 	projectile.setup(data)
 	projectile.name = "P%d" % projectile.net_id
@@ -245,6 +252,7 @@ func _spawn_projectile(data: Dictionary) -> Node:
 
 
 func _spawn_effect(data: Dictionary) -> Node:
+	replay.note(&"_spawn_effect", [data])
 	var node: Node3D
 	if String(data.get("effect", "area")) == "beam":
 		var beam := BeamEffect.new()
@@ -714,6 +722,7 @@ func _on_champion_killed(victim: Champion, killer: Entity) -> void:
 				_rpc_moment.rpc("ace", killer_champion.net_id)
 			elif victim.fell_streak >= GameConst.BOUNTY_FROM_STREAK:
 				announce("%s ended the streak of %s:  +%d gold" % [killer_champion.player_name, victim.player_name, gold], GameConst.COLOR_GOLD, true, "shutdown")
+		_judge(killer_champion, victim, assisters.is_empty())
 		_settle_score(killer_champion, victim)
 	if not assisters.is_empty():
 		var assist_gold: int = int(float(GameConst.ASSIST_GOLD_POOL) / float(assisters.size()))
@@ -741,6 +750,35 @@ func _on_champion_killed(victim: Champion, killer: Entity) -> void:
 		"victim_id": victim.net_id,
 	}
 	_rpc_kill_feed.rpc(entry)
+
+
+## Server: was this kill the best moment of the match so far?
+func _judge(star: Champion, victim: Champion, alone: bool) -> void:
+	if star.multi_kill_count <= 1:
+		_row_from[star.net_id] = game_time
+	var row: int = clampi(star.multi_kill_count, 1, 5)
+	var narrow: bool = not star.dead and star.health < star.max_health * 0.2
+	var ended: bool = victim.fell_streak >= GameConst.BOUNTY_FROM_STREAK
+	var revenge: bool = int((_grudges.get(star.net_id, {}) as Dictionary).get(victim.net_id, 0)) >= GameConst.NEMESIS_FROM
+	var ace: bool = _is_wiped_out(victim.team)
+	var worth: float = Replay.worth(row, narrow, ended, revenge, ace, alone)
+	if worth < _best_worth:
+		return
+	_best_worth = worth
+	var words := PackedStringArray()
+	if row > 1:
+		words.append(["DOUBLE KILL", "TRIPLE KILL", "QUADRA KILL", "PENTA KILL"][row - 2])
+	if ace:
+		words.append("ACE")
+	if narrow:
+		words.append("%d%% HEALTH LEFT" % maxi(1, roundi(100.0 * star.health / star.max_health)))
+	if revenge:
+		words.append("REVENGE")
+	if ended:
+		words.append("STREAK ENDED")
+	if words.is_empty():
+		words.append("SOLO KILL" if alone else "KILL")
+	_rpc_highlight.rpc(star.net_id, "  +  ".join(words.slice(0, 3)), game_time - float(_row_from.get(star.net_id, game_time)))
 
 
 ## Whoever falls to the same hero again and again without an answer has a nemesis. Getting even is worth gold.
@@ -1240,6 +1278,7 @@ func _rpc_clock(time: float) -> void:
 
 @rpc("authority", "call_local", "unreliable")
 func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
+	replay.note(&"_rpc_fx", [kind, pos, params])
 	Fx.play(kind, local_fx, pos, params)
 	var who: String = String(params.get("who", ""))
 	match kind:
@@ -1288,6 +1327,7 @@ func on_spell_cast(champion: Champion, spell: String, from: Vector3, to: Vector3
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_spell(champion_id: int, spell: String, from: Vector3, to: Vector3) -> void:
+	replay.note(&"_rpc_spell", [champion_id, spell, from, to])
 	var champion := get_entity(champion_id) as Champion
 	if champion:
 		PerkFx.spell(champion, spell, from, to)
@@ -1300,6 +1340,7 @@ func on_shield_look(champion: Champion, style: String, color: Color) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_shield_look(champion_id: int, style: String, color: Color) -> void:
+	replay.note(&"_rpc_shield_look", [champion_id, style, color])
 	var champion := get_entity(champion_id) as Champion
 	if champion:
 		champion.shield_style = style
@@ -1339,6 +1380,7 @@ func _rpc_quest_done(champion_id: int, augment: String) -> void:
 ## Plays the sound and the matching animation of an ability on every client.
 @rpc("authority", "call_local", "reliable")
 func _rpc_ability_cast(champion_id: int, slot: int, pos: Vector3) -> void:
+	replay.note(&"_rpc_ability_cast", [champion_id, slot, pos])
 	var champion := get_entity(champion_id) as Champion
 	var ability: AbilityData = champion.get_ability(slot) if champion else null
 	if ability == null:
@@ -1354,6 +1396,7 @@ func _rpc_ability_cast(champion_id: int, slot: int, pos: Vector3) -> void:
 
 @rpc("authority", "call_local", "unreliable")
 func _rpc_sound(sound: String, pos: Vector3) -> void:
+	replay.note(&"_rpc_sound", [sound, pos])
 	if pos == Vector3.INF:
 		Sfx.play(sound, -5.0, 0.02)  # Heard by everyone, wherever they look.
 	else:
@@ -1379,6 +1422,7 @@ func _rpc_float_text(pos: Vector3, text: String, color: Color, size: int) -> voi
 func _rpc_announce(text: String, color: Color, big: bool, line: String) -> void:
 	if not line.is_empty():
 		spoken.emit(line)
+		replay.note(&"say", [line])
 	announcement.emit(text, color, big)
 	if big:
 		Sfx.play("announce")
@@ -1390,19 +1434,27 @@ func _rpc_moment(kind: String, champion_id: int) -> void:
 	if champion == null:
 		return
 	moment.emit(kind, champion)
+	replay.note(&"say", [kind])
 	var power: float = MOMENTS.get(kind, 0.4)
-	var at: Vector3 = champion.display_position()
+	replay.note(&"_glory", [champion_id, power])
+	_glory(champion_id, power)
+	Music.duck(1.2 + 1.6 * power)
+	Voices.say(String(champion.data.id), "multi", champion.team)
+
+
+## Golden light over a hero who has done something great.
+func _glory(champion_id: int, power: float) -> void:
+	var at: Vector3 = get_entity(champion_id).display_position()
 	Fx.pillar(local_fx, at, GameConst.COLOR_GOLD.darkened(0.45), 5.0 + 9.0 * power, 0.7 + 0.5 * power)
 	Fx.shockwave(local_fx, at, 2.0 + 4.5 * power, GameConst.COLOR_GOLD)
 	Fx.burst(local_fx, at + Vector3(0.0, 1.2, 0.0), GameConst.COLOR_GOLD, int(24.0 + 60.0 * power), 7.0, 1.2, 0.13, -3.0)
 	shake_camera_at(at, 0.35 + 0.4 * power)
-	Music.duck(1.2 + 1.6 * power)
 	Sfx.play("triumph", -5.0 + 5.0 * power, 0.0)
-	Voices.say(String(champion.data.id), "multi", champion.team)
 
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_kill_feed(entry: Dictionary) -> void:
+	replay.note(&"kill", [int(entry.get("killer_id", 0)), int(entry.get("victim_id", 0))])
 	kill_feed.emit(entry)
 	Voices.on_kill(entry)
 
@@ -1423,15 +1475,31 @@ func _rpc_match_over(winner: int, time: float, best_id: int, numbers: Dictionary
 	winner_team = winner
 	mvp = get_entity(best_id) as Champion
 	game_time = time
+	replay.wrap_up()
 	MatchLog.add(self)  # First: the end screen shows what it brought.
 	phase_changed.emit(phase)
 	if multiplayer.is_server():
+		get_tree().create_timer(0.6, true, false, true).timeout.connect(_hold_still)
 		for champion: Champion in champions:
 			if champion.is_bot:
 				get_tree().create_timer(randf_range(5.0, 12.0), true, false, true).timeout.connect(_bot_peanut.bind(champion))
 	if Settings.music_volume < 0.02:  # Otherwise the music says it.
 		Sfx.play("victory" if winner == local_team() else "defeat")
 	_play_finale(winner)
+
+
+## Server: after the match nobody hears any more where the heroes are, so that every screen can show its replay.
+func _hold_still() -> void:
+	for champion: Champion in champions:
+		if champion.synchronizer != null:
+			champion.synchronizer.replication_interval = 3600.0
+			champion.synchronizer.delta_interval = 3600.0
+
+
+## The best moment so far: every screen puts aside what it has just seen.
+@rpc("authority", "call_local", "reliable")
+func _rpc_highlight(champion_id: int, words: String, reach: float) -> void:
+	replay.mark(champion_id, words, reach)
 
 
 ## When it is over everybody has one peanut to give to somebody else.

@@ -103,6 +103,7 @@ func _guest() -> void:
 	_check(await _until(_playing, 60.0), "the match does not start")
 	var game := Game.current
 	var hero: Champion = game.local_champion
+	game.replay.recording = true
 	game.announcement.connect(func(text: String, _color: Color, _big: bool) -> void: _heard.append(text))
 	game.ping_received.connect(func(_name: String, _team: int, kind: int, _at: Vector3) -> void: _signals.append(kind))
 	game.fell.connect(func(_killer: int, rows: Array) -> void: _falls.append(rows))
@@ -144,6 +145,16 @@ func _guest() -> void:
 	_check(_falls.size() >= GameConst.NEMESIS_FROM, "%d reports of a fall" % _falls.size())
 	# The end.
 	_check(await _until(func() -> bool: return game.phase == Game.Phase.ENDED, 9.0), "no end")
+	# The play of the match: seen by this guest, shown by this guest, and the server does not interfere.
+	_check(game.replay.has_clip(), "no play of the match")
+	_check(await _until(func() -> bool: return game.replay.playing, 8.0), "the replay does not begin")
+	var pulled: int = 0
+	for look: int in range(60):
+		await _wait(0.03)
+		for champion: Champion in game.champions:
+			if game.replay.playing and champion.net_position.distance_to(champion.global_position) > 0.01:
+				pulled += 1
+	_check(pulled == 0, "the server pulls the heroes out of the replay: %d" % pulled)
 	_check(game.report.has("awards") and (game.report["awards"] as Dictionary).has(hero.net_id), "no title: %s" % [game.report.keys()])
 	_check(int(Profile.last.get("after", 0)) > int(Profile.last.get("before", 0)), "no mastery points: %s" % [Profile.last])
 	var friend: Champion = game.champions.filter(func(c: Champion) -> bool: return c != hero)[0]

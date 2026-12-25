@@ -89,6 +89,8 @@ func _ready() -> void:
 			await call(method)
 		elif entry[0] == "spell" or PerkDB.rule(entry[1]) != null:
 			missing.append(entry[1])
+	if only.is_empty() or only.has("replay"):
+		await _film()  # Last: it ends the match.
 	if not missing.is_empty():
 		_subject = "tests"
 		_check(false, "nobody tests " + ", ".join(missing))
@@ -101,10 +103,80 @@ func _on_damaged(amount: float, _source: Entity, target: Champion) -> void:
 	log[target.last_cause] = float(log.get(target.last_cause, 0.0)) + amount
 
 
+## The play of the match: which moment is kept, that it is shown as it was, and that everything stands again where it stood.
+func _film() -> void:
+	await _reset("replay")
+	_check(Replay.worth(3, false, false, false, false, false) > Replay.worth(2, true, true, false, false, false), "three beat two")
+	_check(Replay.worth(1, true, false, false, false, true) > Replay.worth(1, false, false, false, false, true), "a narrow one is better")
+	var film: Replay = game.replay
+	film.recording = true
+	game._best_worth = 0.0
+	for champion: Champion in game.champions:
+		champion.multi_kill_count = 0
+		champion.last_kill_time = -INF
+	var here := Vector3(-4.0, 0.0, 1.0)
+	hero.global_position = here
+	rival.global_position = Vector3(2.0, 0.0, 1.0)
+	second.global_position = Vector3(3.0, 0.0, -2.0)
+	await _seconds(3.0)
+	hero.try_cast(0, rival.global_position, rival.net_id)
+	await _seconds(0.3)
+	rival.take_damage(90000.0, GameConst.DamageType.TRUE, hero)
+	await _seconds(0.5)
+	second.take_damage(90000.0, GameConst.DamageType.TRUE, hero)
+	_check(not film.has_clip(), "cut before it is over")
+	await _seconds(1.5)
+	_check(film.has_clip() and film.star() == hero, "nothing was kept")
+	_check(String(film.clip.get("words", "")).contains("DOUBLE KILL"), "words: %s" % film.clip.get("words", ""))
+	var shown: Array = film.clip["frames"]
+	var length: float = float(shown[-1][0]) - float(shown[0][0])
+	_check(length > 3.6 and length < 4.8, "%.1f seconds" % length)
+	# A lesser moment of somebody else changes nothing.
+	await _reset("replay")
+	hero.take_damage(90000.0, GameConst.DamageType.TRUE, rival)
+	await _seconds(1.5)
+	_check(film.star() == hero, "one kill took the place of two")
+	await _reset("replay")
+	var there := Vector3(-9.0, 0.0, 2.0)
+	hero.global_position = there
+	rival.take_damage(90000.0, GameConst.DamageType.TRUE, second)
+	await _seconds(0.2)
+	var fallen: bool = rival.dead
+	var pace: float = Engine.time_scale
+	for structure: Entity in game.structures:
+		if structure is Nexus and structure.team == rival.team:
+			structure.die(null)
+	_check(await _until(func() -> bool: return film.playing, 8.0), "the end screen does not show it")
+	_check(hero.global_position.distance_to(here) < 0.6 and not rival.dead, "it does not begin where it began: %s" % hero.global_position)
+	var struck: Array = []
+	film.struck.connect(func(victim: Champion) -> void: struck.append(victim))
+	var casts: Array = film.clip["calls"].filter(func(call: Array) -> bool: return call[1] == &"_rpc_ability_cast")
+	_check(not casts.is_empty(), "no ability was kept")
+	_check(await _until(func() -> bool: return not film.playing, 20.0), "it does not end")
+	_check(struck == [rival, second], "who falls: %d" % struck.size())
+	_check(hero.global_position.distance_to(there) < 0.6 and rival.dead == fallen and not hero.puppet, "not as before: %s" % hero.global_position)
+	_check(is_equal_approx(Engine.time_scale, pace), "speed %.2f" % Engine.time_scale)
+	await _seconds(0.1)
+	_check(film.get_child_count() == 0, "%d ghosts are left" % film.get_child_count())
+	film.play()
+	_check(film.playing, "not a second time")
+	film.stop()
+	_check(not film.playing and hero.global_position.distance_to(there) < 0.6, "cannot be skipped")
+
+
 # --- Tools ------------------------------------------------------------------------------------
 
 func _seconds(time: float) -> void:
 	await get_tree().create_timer(time, false).timeout
+
+
+## Waits until something is so, at most so many seconds (60 frames each).
+func _until(so: Callable, longest: float) -> bool:
+	for frame: int in range(int(longest * 60.0)):
+		if so.call():
+			return true
+		await get_tree().process_frame
+	return so.call()
 
 
 func _check(ok: bool, what: String) -> void:

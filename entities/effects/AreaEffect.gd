@@ -23,7 +23,12 @@ var _telegraph_material: ShaderMaterial
 var _field: MeshInstance3D
 
 
+## Part of a replay: only to look at.
+var ghost: bool = false
+
+
 func setup(data: Dictionary) -> void:
+	ghost = bool(data.get("ghost", false))
 	net_id = int(data.get("id", 0))
 	style = String(data.get("style", ""))
 	position = data.get("pos", Vector3.ZERO)
@@ -62,7 +67,7 @@ func _physics_process(delta: float) -> void:
 		_play_tick_visual(_tick_index)
 		_tick_index += 1
 	if _elapsed >= total_duration() + 0.5:
-		if multiplayer.is_server():
+		if multiplayer.is_server() or ghost:
 			if not _server_done:
 				_server_done = true
 				queue_free()

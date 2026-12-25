@@ -1242,6 +1242,38 @@ func _play_attack_animation() -> void:
 
 
 ## The match is over: stand still, and dance if it was won.
+## What the replay needs to show the hero as they are right now.
+func snapshot() -> Array:
+	return [display_position(), visual.rotation.y, net_velocity, health, shield, dead, status_flags, attack_seq, passive_stacks, is_concealed]
+
+
+## Somewhere between two snapshots. A jump of the hero stays a jump.
+func pose(from: Array, to: Array, part: float) -> void:
+	var here: Vector3 = from[0]
+	var there: Vector3 = to[0]
+	global_position = here.lerp(there, part) if here.distance_squared_to(there) < 9.0 else (there if part > 0.5 else here)
+	net_position = global_position
+	visual.rotation.y = lerp_angle(from[1], to[1], part)
+	net_yaw = visual.rotation.y
+	net_velocity = from[2]
+	health = from[3]
+	shield = from[4]
+	dead = from[5]
+	status_flags = from[6]
+	attack_seq = from[7]
+	passive_stacks = from[8]
+	is_concealed = from[9] and not puppet
+
+
+func be_puppet(on: bool) -> void:
+	puppet = on
+	_step_from = global_position
+	_step_to = global_position
+	var model_node := visual.get_node_or_null("Model") as RiggedChampionModel if visual else null
+	if on and model_node:
+		model_node.dance(0.0)  # The winners stop dancing.
+
+
 func finish(won: bool) -> void:
 	velocity = Vector3.ZERO
 	net_velocity = Vector3.ZERO

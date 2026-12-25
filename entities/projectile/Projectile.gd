@@ -34,7 +34,12 @@ var _last_target_point: Vector3
 var _body: Node3D
 
 
+## Part of a replay: only to look at.
+var ghost: bool = false
+
+
 func setup(data: Dictionary) -> void:
+	ghost = bool(data.get("ghost", false))
 	net_id = int(data.get("id", 0))
 	style = String(data.get("style", ""))
 	position = data.get("pos", Vector3.ZERO)
@@ -76,14 +81,16 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
-	if not Fx.is_headless() and Game.current and Game.current.is_playing():
+	if Game.current and not ghost:
+		Game.current.replay.note(&"gone", [net_id])
+	if not Fx.is_headless() and Game.current and (ghost or Game.current.is_playing()):
 		AbilityFx.projectile_end(style, global_position, tint)
 
 
 func _physics_process(delta: float) -> void:
 	if _finished:
 		return
-	var is_server: bool = multiplayer.is_server()
+	var is_server: bool = multiplayer.is_server() and not ghost
 	var game := Game.current
 	if game == null:
 		return
@@ -158,7 +165,7 @@ func _check_hits(from: Vector3, to: Vector3, game: Game) -> void:
 
 func _finish() -> void:
 	_finished = true
-	if multiplayer.is_server():
+	if multiplayer.is_server() or ghost:
 		queue_free()
 	else:
 		visible = false

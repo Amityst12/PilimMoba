@@ -31,6 +31,7 @@ var _trauma: float = 0.0
 var _punch: float = 0.0  # Share of the distance by which the camera is closer right now.
 var _watching: bool = false
 var _watch_point: Vector3 = Vector3.ZERO
+var _filming: bool = false
 var _noise_time: float = 0.0
 
 @onready var camera: Camera3D = $Camera3D
@@ -82,6 +83,20 @@ func zoom(steps: float) -> void:
 	target_distance = clampf(target_distance + steps * 2.2, min_distance, max_distance)
 
 
+## Somebody else holds the camera: it glides to a point, or is there at once.
+func film(point: Vector3, close: float, at_once: bool = false) -> void:
+	_filming = true
+	_watch_point = Vector3(point.x, 0.0, point.z)
+	target_distance = close
+	if at_once:
+		focus = _watch_point
+		distance = close
+
+
+func end_film() -> void:
+	_filming = false
+
+
 ## Leaves the hero and glides to a point, at normal speed even in slow motion.
 func watch(point: Vector3) -> void:
 	_watching = true
@@ -111,7 +126,9 @@ func _process(delta: float) -> void:
 	if Input.is_action_pressed("camera_center"):
 		cancel_minimap_peek()
 
-	if _watching:
+	if _filming:
+		focus = focus.lerp(_watch_point, 1.0 - exp(-delta * 5.0))
+	elif _watching:
 		delta /= maxf(Engine.time_scale, 0.01)
 		focus = focus.lerp(_watch_point, 1.0 - exp(-delta * 5.5))
 	elif minimap_peeking:

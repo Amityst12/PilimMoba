@@ -17,6 +17,7 @@ var _progress := ProgressPage.new()
 var _game: Game
 var _main: ForgedButton
 var _again: Label
+var _again_button: Button
 var _pages: Array[Button] = []
 var _lower: VBoxContainer
 var _star := Control.new()
@@ -77,6 +78,10 @@ func _init() -> void:
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		foot.add_child(button)
 		_pages.append(button)
+	_again_button = UI.button("REPLAY", _roll)
+	_again_button.custom_minimum_size = Vector2(98.0, 40.0)
+	_again_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(_again_button)
 	_again = UI.label("", 14, UITheme.GOLD, true)
 	_again.clip_text = true
 	_again.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -212,22 +217,48 @@ func open(won: bool, champion: Champion, game: Game) -> void:
 	_title.modulate.a = 0.0
 	for part: CanvasItem in [_shade, _splash, _rays, _lower, _length, _star, _flakes]:
 		part.modulate.a = 0.0
-	var light := _rays.material as ShaderMaterial
-	var beside: float = 219.0 / maxf(size.x, 1.0) if _star.visible else 0.5
-	# The title comes first, so the falling base stays visible behind it for a moment.
+	# The title comes first, so the falling base stays visible behind it for a moment. Then the play of the match, if there
+	# is one, and last the tables.
 	var tween := create_tween().set_parallel().set_ignore_time_scale()
 	tween.tween_property(_title, "modulate:a", 1.0, 0.3).set_delay(0.5)
 	tween.tween_property(_title, "scale", Vector2.ONE, 0.55).set_delay(0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_property(_rays, "modulate:a", 1.0, 0.8).set_delay(0.75)
-	tween.tween_property(_shade, "modulate:a", 1.0, 1.0).set_delay(2.5)
-	tween.tween_property(_splash, "modulate:a", 0.42, 1.4).set_delay(2.7)
-	tween.tween_method(_place_title, 0.0, 1.0, 0.7).set_delay(2.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_again_button.visible = game != null and game.replay.has_clip()
+	if _again_button.visible:
+		tween.chain().tween_interval(1.2)
+		tween.chain().tween_callback(_roll)
+	else:
+		_show_tables(2.5)
+
+
+## The best moment of the match once more. Called again by the button under the tables.
+func _roll() -> void:
+	if not is_instance_valid(_game) or _game.replay.playing or not _game.replay.has_clip():
+		return
+	var tween := create_tween().set_parallel().set_ignore_time_scale()
+	for part: CanvasItem in [_title, _shade, _splash, _rays, _lower, _length, _star, _flakes]:
+		tween.tween_property(part, "modulate:a", 0.0, 0.2)
+	add_child(ReplayFilm.over(_game.replay))
+	_game.replay.finished.connect(_show_tables.bind(0.1), CONNECT_ONE_SHOT)
+	_game.replay.play()
+
+
+func _show_tables(delay: float) -> void:
+	var light := _rays.material as ShaderMaterial
+	var art := _splash.material as ShaderMaterial
+	var beside: float = 219.0 / maxf(size.x, 1.0) if _star.visible else 0.5
+	var tween := create_tween().set_parallel().set_ignore_time_scale()
+	tween.tween_property(_title, "modulate:a", 1.0, 0.3).set_delay(delay)
+	tween.tween_property(_rays, "modulate:a", 1.0, 0.8).set_delay(delay)
+	tween.tween_property(_shade, "modulate:a", 1.0, 1.0).set_delay(delay)
+	tween.tween_property(_splash, "modulate:a", 0.42, 1.4).set_delay(delay + 0.2)
+	tween.tween_method(_place_title, 0.0, 1.0, 0.7).set_delay(delay + 0.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_method(func(v: float) -> void: light.set_shader_parameter("centre", Vector2(0.5, 0.37).lerp(Vector2(beside, 0.52), v)),
-			0.0, 1.0, 0.9).set_delay(2.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(_star, "modulate:a", 1.0, 0.6).set_delay(3.1)
-	tween.tween_property(_flakes, "modulate:a", 1.0, 0.8).set_delay(3.1)
-	tween.tween_property(_lower, "modulate:a", 1.0, 0.6).set_delay(3.4)
-	tween.tween_property(_length, "modulate:a", 1.0, 0.6).set_delay(3.4)
+			0.0, 1.0, 0.9).set_delay(delay + 0.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_property(_star, "modulate:a", 1.0, 0.6).set_delay(delay + 0.6)
+	tween.tween_property(_flakes, "modulate:a", 1.0, 0.8).set_delay(delay + 0.6)
+	tween.tween_property(_lower, "modulate:a", 1.0, 0.6).set_delay(delay + 0.9)
+	tween.tween_property(_length, "modulate:a", 1.0, 0.6).set_delay(delay + 0.9)
 	tween.tween_method(func(v: float) -> void: art.set_shader_parameter("zoom", v), 1.0, 1.10, 26.0)
 
 

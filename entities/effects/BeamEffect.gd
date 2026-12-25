@@ -27,7 +27,12 @@ var _light: OmniLight3D
 const LINGER: float = 0.55
 
 
+## Part of a replay: only to look at.
+var ghost: bool = false
+
+
 func setup(data: Dictionary) -> void:
+	ghost = bool(data.get("ghost", false))
 	net_id = int(data.get("id", 0))
 	style = String(data.get("style", ""))
 	position = data.get("pos", Vector3.ZERO)
@@ -90,7 +95,7 @@ func _physics_process(delta: float) -> void:
 			on_fire.call(self)
 		_play_fire_visual()
 	if _elapsed >= charge + LINGER:
-		if multiplayer.is_server():
+		if multiplayer.is_server() or ghost:
 			if not _server_done:
 				_server_done = true
 				queue_free()

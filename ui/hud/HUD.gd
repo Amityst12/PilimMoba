@@ -104,6 +104,7 @@ func _ready() -> void:
 		_game.announcement.connect(_on_announcement)
 		_game.kill_feed.connect(_on_kill_feed)
 		_game.fell.connect(func(killer: int, rows: Array) -> void: _recap.tell(killer, rows, _game))
+		_game.replay.rolling.connect(func(on: bool) -> void: $OverheadOverlay.visible = on)
 		_game.moment.connect(func(kind: String, champion: Champion) -> void:
 			if _announcement_tween:
 				_announcement_tween.kill()

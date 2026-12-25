@@ -416,6 +416,8 @@ func _run() -> void:
 				(game.local_champion as Champion).order_move(game.local_champion.global_position + Vector3(9.0, 0.0, 0.0))
 				await _wait(9.0)
 				await _save("guide_2")
+			"replay":
+				await _film_again(game, hud, rig)
 			"rival":
 				await _rival(game, rig, hud)
 			"own":
@@ -562,6 +564,62 @@ func _fill_lobby() -> void:
 
 ## The three tiers of the augment cards, and the HUD of a hero who owns some.
 ## The crest over the head of a dancer, the sign of a nemesis over the head and in the score.
+## A fight that the hero wins, the end of the match, and then the play of the match as every player sees it.
+func _film_again(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
+	hud.visible = true
+	rig.set_process(true)
+	game.replay.recording = true
+	var hero: Champion = game.local_champion
+	hero.augment_offer = PackedStringArray()
+	hero.level = 12
+	hero.ability_ranks = PackedInt32Array([4, 3, 3, 2])
+	hero.mana = hero.max_mana
+	var foes: Array = game.champions.filter(func(other: Champion) -> bool: return other.team != hero.team)
+	var i: int = 0
+	for champion: Champion in game.champions:
+		champion.brain = null
+		champion.order_stop()
+		champion.global_position = Vector3(-5.5, 0.0, 0.5) if champion == hero else Vector3(-9.0 if champion.team == hero.team else 1.0, 0.0, -2.5 + 2.4 * (i % 3))
+		i += 1
+	for foe: Champion in foes:
+		foe.health = foe.max_health * 0.4
+	await _wait(2.4)
+	hero.order_move(Vector3(-2.5, 0.0, 0.0))
+	await _wait(0.6)
+	for round_of: int in range(3):
+		for slot: int in [0, 1, 2, 3]:
+			var alive: Array = foes.filter(func(foe: Champion) -> bool: return not foe.dead)
+			if alive.is_empty():
+				break
+			hero.cooldown_ends[slot] = 0.0
+			hero.mana = hero.max_mana
+			hero.try_cast(slot, alive[0].global_position, alive[0].net_id)
+			await _wait(0.45)
+			if slot == 3 or round_of > 0:
+				(alive[0] as Champion).take_damage(9000.0, GameConst.DamageType.TRUE, hero)
+	await _wait(1.6)
+	print("[SHOTS] clip %s: %s, %d pictures, %d calls" % [game.replay.has_clip(), game.replay.clip.get("words", ""),
+			(game.replay.clip.get("frames", []) as Array).size(), (game.replay.clip.get("calls", []) as Array).size()])
+	for structure: Entity in game.structures:
+		if structure is Nexus and structure.team != hero.team:
+			structure.die(null)
+	await _wait(1.4)
+	await _save("replay_title")
+	while not game.replay.playing:
+		await get_tree().process_frame
+	await _wait(0.8)
+	await _save("replay_0")
+	await _wait(0.9)
+	var shot: int = 1
+	while game.replay.playing and shot < 12:
+		await _save("replay_%d" % shot)
+		shot += 1
+		await _wait(0.8)
+	await _wait(1.8)
+	await _save("replay_after")
+	print("[SHOTS] speed after the film %.2f" % Engine.time_scale)
+
+
 func _rival(game: Game, rig: CameraRig, hud: CanvasLayer) -> void:
 	hud.visible = true
 	var hero: Champion = game.local_champion
