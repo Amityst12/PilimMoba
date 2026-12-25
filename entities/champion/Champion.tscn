@@ -130,6 +130,9 @@ properties/39/replication_mode = 2
 properties/40/path = NodePath(".:player_name")
 properties/40/spawn = true
 properties/40/replication_mode = 2
+properties/41/path = NodePath(".:effects")
+properties/41/spawn = true
+properties/41/replication_mode = 2
 
 [node name="Champion" type="CharacterBody3D"]
 script = ExtResource("1_champion")

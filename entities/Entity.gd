@@ -143,6 +143,9 @@ func _simulate(delta: float) -> void:
 		_give_way()
 	shield = statuses.shield
 	status_flags = statuses.flags() | _extra_status_flags() | (0 if _burns.is_empty() else GameConst.FLAG_BURNING)
+	if statuses.dirty:
+		statuses.dirty = false
+		_on_effects_changed()
 	net_position = global_position
 	net_velocity = velocity + push if push.length_squared() > 0.6 else velocity
 	if visual:
@@ -605,6 +608,10 @@ func _watch_health() -> void:
 
 
 ## Client-side hook: `fraction` of the maximum health was lost since the last frame.
+func _on_effects_changed() -> void:
+	pass
+
+
 func _on_health_lost(_fraction: float) -> void:
 	pass
 

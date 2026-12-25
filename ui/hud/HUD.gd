@@ -92,6 +92,7 @@ var _announcement_waiting: Array = []
 var _kill_feed_box: VBoxContainer
 var _chat: ChatBox
 var _game_over_modal: EndScreen
+var _effect_bar: EffectBar
 var _moments: MomentBanner
 var _settings_modal: Control
 var _chrome: Array[Control] = []     # Everything that leaves when the match ends.
@@ -423,6 +424,8 @@ func _build_hotbar(parent: Control) -> void:
 		gem.visible = false
 		_place(dock, gem, Rect2(3.0 + 33.0 * i, 12, 30, 30))
 		_augment_slots.append(gem)
+	_effect_bar = EffectBar.new()
+	_place(dock, _effect_bar, Rect2(6.0, -26.0, 30, 30))
 
 	var bag := ForgedPanel.make(0, 10.0, 0.5)
 	_place(dock, bag, Rect2(658, 14, 150, 120))
@@ -842,6 +845,7 @@ func _update_abilities(delta: float) -> void:
 		var riding: bool = id == "snowball" and _champion.spell_mark >= 0
 		_spell_slots[i].show_state(_champion.castable_wait(Champion.SPELL_SLOT + i), true, true,
 				riding or (_controller != null and _controller.aiming_slot == Champion.SPELL_SLOT + i), false, delta)
+	_effect_bar.refresh(_champion.effects, 0 if _champion.dead else _champion.status_flags, _game.game_time)
 	var gained: bool = _augments_seen != _champion.augments
 	_augments_seen = _champion.augments.duplicate()
 	for i: int in range(_augment_slots.size()):

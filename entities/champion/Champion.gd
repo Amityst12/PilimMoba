@@ -57,6 +57,7 @@ var augment_offer: PackedStringArray = PackedStringArray()
 var augment_rerolls: PackedInt32Array = PackedInt32Array()
 ## The numbers on the icons of the augments and then the items (see Perk.badge).
 var badges: PackedInt32Array = PackedInt32Array()
+var effects: PackedFloat32Array = PackedFloat32Array()  ## See StatusController.summary().
 var body_size: float = 1.0:
 	set(value):
 		if value != body_size:
@@ -1084,6 +1085,10 @@ func recalc_stats() -> void:
 	health = minf(health, max_health)
 	mana = minf(mana, max_mana)
 	_update_stat_block()
+
+
+func _on_effects_changed() -> void:
+	effects = statuses.summary()
 
 
 func _update_stat_block() -> void:

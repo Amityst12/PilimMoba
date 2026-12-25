@@ -65,6 +65,8 @@ func _ready() -> void:
 		await _cards()
 	if only.is_empty() or only.has("abilities"):
 		await _abilities()
+	if only.is_empty() or only.has("effects"):
+		await _effects_shown()
 	if only.is_empty() or only.has("shop"):
 		await _shop()
 	if only.is_empty() or only.has("profile"):
@@ -101,6 +103,38 @@ func _ready() -> void:
 func _on_damaged(amount: float, _source: Entity, target: Champion) -> void:
 	var log: Dictionary = _causes.get_or_add(target, {})
 	log[target.last_cause] = float(log.get(target.last_cause, 0.0)) + amount
+
+
+## What the bar over the portrait is told: every kind once, how strong it is and when it ends.
+func _effects_shown() -> void:
+	await _reset("effects")
+	_check(hero.effects.is_empty(), "something is left over: %s" % hero.effects)
+	hero.apply_status(GameConst.Status.HASTE, 0.3, 2.0, hero, &"one")
+	hero.apply_status(GameConst.Status.HASTE, 0.2, 3.0, hero, &"two")
+	hero.apply_status(GameConst.Status.SHIELD, 100.0, 4.0, hero, &"three")
+	hero.apply_status(GameConst.Status.SHIELD, 60.0, 1.0, hero, &"four")
+	await _seconds(0.1)
+	var told: Dictionary = {}
+	for i: int in range(0, hero.effects.size(), 4):
+		told[int(hero.effects[i])] = [hero.effects[i + 1], hero.effects[i + 2] - game.game_time, hero.effects[i + 3]]
+	_check(told.size() == 2, "%d kinds" % told.size())
+	var haste: Array = told.get(GameConst.Status.HASTE, [0.0, 0.0, 0.0])
+	_check(is_equal_approx(haste[0], 0.3) and haste[1] > 2.7 and haste[1] <= 3.0 and is_equal_approx(haste[2], 3.0), "haste %s" % [haste])
+	var guard: Array = told.get(GameConst.Status.SHIELD, [0.0, 0.0, 0.0])
+	_check(guard[0] > 150.0 and guard[1] > 3.7, "shield %s" % [guard])
+	hero.take_damage(50.0, GameConst.DamageType.TRUE, rival)
+	await _seconds(0.1)
+	var left: float = 0.0
+	for i: int in range(0, hero.effects.size(), 4):
+		left = hero.effects[i + 1] if int(hero.effects[i]) == GameConst.Status.SHIELD else left
+	_check(left < guard[0] - 20.0, "the shield is told as whole: %.0f" % left)
+	await _seconds(4.2)
+	_check(hero.effects.is_empty(), "they do not end: %s" % hero.effects)
+	for kind: int in EffectBar.LOOKS:
+		_check(EffectBar.picture(kind) != null, "no picture for %d" % kind)
+		_check(not EffectBar.describe(kind, 0.25).contains("%d") and not EffectBar.describe(kind, 0.25).contains("%%"), EffectBar.describe(kind, 0.25))
+	for name_of: String in GameConst.Status:
+		_check(EffectBar.LOOKS.has(GameConst.Status[name_of]), "%s is not shown" % name_of)
 
 
 ## The play of the match: which moment is kept, that it is shown as it was, and that everything stands again where it stood.

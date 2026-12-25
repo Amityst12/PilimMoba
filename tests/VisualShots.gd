@@ -416,6 +416,14 @@ func _run() -> void:
 				(game.local_champion as Champion).order_move(game.local_champion.global_position + Vector3(9.0, 0.0, 0.0))
 				await _wait(9.0)
 				await _save("guide_2")
+			"effects":
+				hud.visible = true
+				var bearer: Champion = game.local_champion
+				for kind: int in EffectBar.LOOKS:
+					if kind != EffectBar.BURNING and not kind in [GameConst.Status.STASIS, GameConst.Status.UNTARGETABLE, GameConst.Status.STEADY]:
+						bearer.apply_status(kind, 140.0 if kind in EffectBar.PLAIN else 0.25, 3.0 + 2.4 * kind, bearer, &"shown")
+				await _wait(1.6)
+				await _save("effects")
 			"replay":
 				await _film_again(game, hud, rig)
 			"rival":
@@ -595,6 +603,8 @@ func _film_again(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 	hero.level = 12
 	hero.ability_ranks = PackedInt32Array([4, 3, 3, 2])
 	hero.mana = hero.max_mana
+	while game.champions.any(func(other: Champion) -> bool: return other.carried):  # Still flying in from the gate.
+		await _wait(0.1)
 	var foes: Array = game.champions.filter(func(other: Champion) -> bool: return other.team != hero.team)
 	var i: int = 0
 	for champion: Champion in game.champions:
@@ -630,6 +640,9 @@ func _film_again(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 	await _wait(0.9)
 	var shot: int = 1
 	while game.replay.playing and shot < 12:
+		for champion: Champion in game.champions:
+			print("[SHOTS] film %d: %s at %s dead %s seen %s %s bar %s" % [shot, champion.player_name, champion.global_position.snappedf(0.1), champion.dead,
+					champion.visible, champion.visual.is_visible_in_tree(), champion.health > 0.0])
 		await _save("replay_%d" % shot)
 		shot += 1
 		await _wait(0.8)

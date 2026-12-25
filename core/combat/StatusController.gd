@@ -7,6 +7,15 @@ class ActiveEffect:
 	var kind: int
 	var value: float
 	var time_left: float
+	var full: float  # How long it lasted when it began, and when it ends on the clock of the match.
+	var until: float
+
+	func last(seconds: float) -> void:
+		if seconds > time_left:
+			time_left = seconds
+			full = seconds
+			until = (Game.current.game_time if Game.current else 0.0) + seconds
+
 	var source_id: int
 	var tag: StringName
 
@@ -29,6 +38,8 @@ var empower: float = 0.0
 var slow_amount: float = 0.0
 var haste_amount: float = 0.0
 
+var dirty: bool = false  ## Something has changed since the players were told.
+
 var _effects: Array[ActiveEffect] = []
 
 
@@ -40,7 +51,7 @@ func add(kind: int, value: float, duration: float, source_id: int = 0, tag: Stri
 		for effect: ActiveEffect in _effects:
 			if effect.tag == tag and effect.kind == kind:
 				effect.value = value
-				effect.time_left = maxf(effect.time_left, duration)
+				effect.last(duration)
 				effect.source_id = source_id
 				_recompute()
 				return
@@ -49,13 +60,13 @@ func add(kind: int, value: float, duration: float, source_id: int = 0, tag: Stri
 		for effect: ActiveEffect in _effects:
 			if effect.kind == kind:
 				effect.value = maxf(effect.value, value)
-				effect.time_left = maxf(effect.time_left, duration)
+				effect.last(duration)
 				_recompute()
 				return
 	var e := ActiveEffect.new()
 	e.kind = kind
 	e.value = value
-	e.time_left = duration
+	e.last(duration)
 	e.source_id = source_id
 	e.tag = tag
 	_effects.append(e)
@@ -188,7 +199,26 @@ func flags() -> int:
 	return f
 
 
+## For the eyes of the player: every kind once, as four numbers: kind, strength, when it ends, how long it lasts in full.
+func summary() -> PackedFloat32Array:
+	var rows: Dictionary = {}
+	for effect: ActiveEffect in _effects:
+		var row: Array = rows.get_or_add(effect.kind, [0.0, 0.0, 0.0])
+		if effect.kind in [GameConst.Status.SHIELD, GameConst.Status.ATTACK_SPEED]:
+			row[0] += effect.value
+		else:
+			row[0] = maxf(row[0], effect.value)
+		if effect.until > row[1]:
+			row[1] = effect.until
+			row[2] = effect.full
+	var numbers := PackedFloat32Array()
+	for kind: int in rows:
+		numbers.append_array(PackedFloat32Array([kind, snappedf(rows[kind][0], 0.01), rows[kind][1], rows[kind][2]]))
+	return numbers
+
+
 func _recompute() -> void:
+	dirty = true
 	var slow: float = 0.0
 	var haste: float = 0.0
 	var attack_speed: float = 0.0

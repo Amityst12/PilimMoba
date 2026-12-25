@@ -66,6 +66,7 @@ func _host() -> void:
 	await _wait(9.0)
 	guest.gain_augment("rolls_back")
 	guest.gain_augment("hunting_season")
+	guest.apply_status(GameConst.Status.HASTE, 0.3, 8.0, guest, &"probe")
 	await _wait(1.0)
 	(guest.get_perk(&"hunting_season") as AugmentPerks.Quest).go_on(guest, 99.0)
 	var foe: Champion = game.champions.filter(func(c: Champion) -> bool: return c.team != guest.team)[0]
@@ -138,6 +139,9 @@ func _guest() -> void:
 	_check(await _until(func() -> bool: return _words.has("in the match"), 3.0), "the chat of the match")
 	# What the host does.
 	_check(await _until(func() -> bool: return hero.augments.has("rolls_back") and hero.augments.has("hunting_season"), 20.0), "the card of the own hero")
+	_check(await _until(func() -> bool: return hero.effects.size() >= 4, 3.0), "no effect is told")
+	var lasts: float = hero.effects[2] - game.game_time if hero.effects.size() >= 4 else 0.0
+	_check(lasts > 3.0 and lasts < 8.6, "the effect lasts %.1f" % lasts)
 	await _wait(0.3)
 	_check((hero.get_ability(0) as ProjectileAbility).way_back > 0.0 and hero.get_ability(0).description.contains("It Rolls Back"), "the changed ability is not known here")
 	_check(await _until(func() -> bool: return _heard.any(func(text: String) -> bool: return text.contains("Quest complete")), 6.0), "the quest: %s" % [_heard])
