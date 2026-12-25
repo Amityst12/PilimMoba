@@ -104,11 +104,8 @@ func _draw() -> void:
 		if entity == null or entity.dead or not entity.is_inside_tree() or not entity.visible:
 			continue
 
-		# Bush stealth check: if enemy and concealed, do not draw overhead bar!
-		var is_concealed: bool = false
-		if entity is Champion:
-			is_concealed = (entity as Champion).is_concealed
-		if is_concealed and entity.team != local_team and entity.team != GameConst.TEAM_NONE:
+		# Enemies in the bushes and in the dark have no bar.
+		if not _game.sight.shows(entity) or (entity.is_structure() and _game.sight.hides(entity.global_position)):
 			continue
 
 		var head_pos: Vector3 = entity.display_position() + Vector3(0.0, entity.bar_height, 0.0)
@@ -132,7 +129,7 @@ func _draw_crests(camera: Camera3D) -> void:
 	var now: float = Time.get_ticks_msec() / 1000.0
 	for champion: Champion in _game.champions:
 		var age: float = now - champion.crest_since
-		if age > CREST_TIME or champion.dead or (champion.is_concealed and champion.team != _game.local_team()):
+		if age > CREST_TIME or champion.dead or not _game.sight.shows(champion):
 			continue
 		var head: Vector3 = champion.display_position() + Vector3(0.0, champion.bar_height, 0.0)
 		if camera.is_position_behind(head):
@@ -148,7 +145,7 @@ func _draw_stickers(camera: Camera3D) -> void:
 	var now: float = Time.get_ticks_msec() / 1000.0
 	for champion: Champion in _game.champions:
 		var age: float = now - champion.sticker_since
-		if champion.sticker < 0 or age > StickerDB.TIME or (champion.is_concealed and champion.team != _game.local_team()):
+		if champion.sticker < 0 or age > StickerDB.TIME or not _game.sight.shows(champion):
 			continue
 		var head: Vector3 = champion.display_position() + Vector3(0.0, champion.bar_height, 0.0)
 		if camera.is_position_behind(head):
@@ -258,12 +255,15 @@ func _draw_entity_bar(entity: Entity, center: Vector2, local_team: int) -> void:
 		draw_rect(Rect2(top_left + Vector2(from, 0.0), Vector2(covered, bar_size.y)), Color(0.80, 0.90, 1.0, 0.95))
 		draw_rect(Rect2(top_left + Vector2(from, bar_size.y * 0.5), Vector2(covered, bar_size.y * 0.5)), Color(0.55, 0.70, 0.90, 0.95))
 	if is_champ:
-		# A thin mark for every 100 health and a long one for every 500.
-		for mark: int in range(1, int(max_hp / 100.0) + 1):
-			var x: float = top_left.x + float(mark) * 100.0 / max_hp * bar_size.x
+		# Every big part of the bar is 1,000 health. Small marks in between, as many as there is room for.
+		var small: float = small_mark(max_hp)
+		for mark: int in range(1, int(max_hp / small) + 1):
+			var x: float = top_left.x + float(mark) * small / max_hp * bar_size.x
 			if x < top_left.x + bar_size.x - 1.5:
-				var long: bool = mark % 5 == 0
-				draw_rect(Rect2(x, top_left.y, 1.4 if long else 1.0, bar_size.y * (1.0 if long else 0.55)), Color(0.0, 0.0, 0.02, 0.75 if long else 0.5))
+				if fmod(float(mark) * small, 1000.0) == 0.0:
+					draw_rect(Rect2(x - 1.25, top_left.y, 2.5, bar_size.y), Color(0.0, 0.0, 0.02, 0.95))
+				else:
+					draw_rect(Rect2(x - 0.5, top_left.y, 1.0, bar_size.y * 0.42), Color(0.0, 0.0, 0.02, 0.42))
 		_draw_champion_extras(entity as Champion, frame, mine, bar_color)
 
 	var status: String = ""
@@ -279,6 +279,11 @@ func _draw_entity_bar(entity: Entity, center: Vector2, local_team: int) -> void:
 		tint = Color(0.85, 0.55, 1.0)
 	if not status.is_empty():
 		_centered(status, Vector2(center.x, top_left.y - (22.0 if is_champ else 6.0)), 13, tint)
+
+
+## The amount of health between two small marks. Every big part is 1,000.
+static func small_mark(max_hp: float) -> float:
+	return 100.0 if max_hp < 1600.0 else (250.0 if max_hp < 5200.0 else 500.0)
 
 
 func _draw_champion_extras(champion: Champion, frame: Rect2, mine: bool, tint: Color) -> void:

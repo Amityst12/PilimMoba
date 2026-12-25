@@ -1,6 +1,7 @@
 extends Node
 ## Tries every hero spell, every augment and every item once, alone, and checks that it does what its card says.
 ##   godot --headless --audio-driver Dummy --fixed-fps 60 --path . -- --autotest --perk-test [--only=echo,flash]
+## --only=duels measures how long it takes to bring a hero down, --only=towers the same with and for towers.
 
 const PHYSICAL: int = GameConst.DamageType.PHYSICAL
 const MAGIC: int = GameConst.DamageType.MAGIC
@@ -50,6 +51,7 @@ func _ready() -> void:
 		await _seconds(0.1)
 	game = Game.current
 	game.rain.next_at = INF  # Nobody gets lucky in the middle of a test.
+	game.sight.on = false  # Only its own test plays in the dark.
 	for champion: Champion in game.champions:
 		_by_name[champion.champion_id] = champion
 		champion.damaged.connect(_on_damaged.bind(champion))
@@ -76,10 +78,16 @@ func _ready() -> void:
 		await _pilons()
 	if only.is_empty() or only.has("effects"):
 		await _effects_shown()
+	if only.is_empty() or only.has("sight"):
+		await _sight()
 	if only.is_empty() or only.has("shop"):
 		await _shop()
 	if only.is_empty() or only.has("profile"):
 		await _profile()
+	if only.has("duels"):
+		await _duels()
+	if only.has("towers"):
+		await _towers()
 	var plan: Array = []
 	for id: String in SpellDB.SPELLS:
 		plan.append(["spell", id])
@@ -148,9 +156,63 @@ func _colours() -> void:
 	GameConst.swapped = before
 
 
+## A team sees around its heroes, minions and buildings. Nobody aims at what is out there in the dark.
+func _sight() -> void:
+	await _reset("sight")
+	var sight: Sight = game.sight
+	var there: float = Arena.team_sign(rival.team)
+	_put(hero, Vector3(0.0, 0.0, 0.0))
+	_put(rival, Vector3(there * 45.0, 0.0, 0.0))
+	_put(second, Vector3(there * (Sight.HERO - 1.0), 0.0, 0.0))
+	var far: Minion = game.spawn_minion(Minion.MinionType.MELEE, rival.team, 0.0, Vector3(there * 50.0, 0.0, 3.0))
+	sight.on = true
+	await _seconds(0.2)
+	_check(not rival.is_seen_by(hero.team) and not sight.shows(rival) and not rival.visible, "a hero in the enemy base is seen")
+	_check(not sight.shows(far) and not far.visible and not far.is_targetable_by(hero.team), "a minion in the enemy base is seen")
+	_check(sight.shows(second) and second.visible and second.is_targetable_by(hero.team), "a hero close by is hidden")
+	_check(rival.is_seen_by(rival.team) and sight.shows(shooter) and shooter.visible, "the own team is hidden")
+	_check(far.is_seen_by(GameConst.TEAM_NONE), "the neutral ones are blind")
+	_check(sight.hides(rival.global_position) and not sight.hides(second.global_position) and not sight.hides(hero.global_position), "the ground")
+	hero.order_attack(rival)
+	_check(hero.order != Champion.Order.ATTACK, "an order to attack somebody in the dark")
+	for structure: Entity in game.structures:
+		_check(structure.is_targetable_by(GameConst.enemy_team(structure.team)) == structure.can_be_hit_by(GameConst.enemy_team(structure.team)) and structure.visible, "a building is hidden")
+		if structure is Tower:
+			_check(sight.lights(structure.team, structure.global_position + Vector3(Tower.TOWER_RANGE, 0.0, 0.0)), "a tower shoots further than it sees")
+	# Shots hit what nobody sees.
+	_check(rival.can_be_hit_by(hero.team), "nothing hits it in the dark")
+	# A friendly minion is a pair of eyes, also for a moment after it has fallen.
+	var scout: Minion = game.spawn_minion(Minion.MinionType.MELEE, hero.team, 0.0, Vector3(there * 45.0, 0.0, 2.0))
+	await _seconds(0.2)
+	_check(sight.shows(rival) and rival.visible and rival.is_targetable_by(hero.team), "a minion sees nothing")
+	if is_instance_valid(scout) and not scout.dead:
+		scout.take_damage(1e6, TRUE, rival)
+	await _seconds(0.3)
+	_check(sight.shows(rival), "the light goes out at once")
+	await _seconds(Sight.LINGER + 0.2)
+	_check(not sight.shows(rival), "a fallen minion still sees")
+	# In the bushes one stays hidden, even close by. Who is hit by a snowball stays in sight.
+	hero.spell_mark = rival.net_id
+	hero._mark_until = INF
+	await _seconds(0.2)
+	_check(sight.shows(rival) and rival.is_targetable_by(hero.team), "somebody marked gets away in the dark")
+	hero.spell_mark = -1
+	_put(rival, Vector3(3.0, 0.0, 0.0))
+	await _seconds(0.2)
+	_check(sight.shows(rival), "a hero close by is hidden after a jump")
+	rival.is_concealed = true
+	rival.current_brush_idx = 99
+	_check(not sight.shows(rival) and sight.shows(second), "a hero in the bushes is seen")
+	rival.is_concealed = false
+	sight.on = false
+	await _seconds(0.2)
+	_check(sight.shows(far) and far.visible and rival.is_seen_by(hero.team), "still dark")
+
+
 ## Golden peanuts: fair places, a warning first, one taker each, and all gone in the end.
 func _rain() -> void:
 	await _reset("rain")
+	_towers_rest(true)
 	var rain: PeanutRain = game.rain
 	_check(rain.points.is_empty(), "it rains already")
 	hero.blink_to(Vector3(-40.0, 0.0, 0.0))
@@ -175,7 +237,7 @@ func _rain() -> void:
 	await _seconds(PeanutRain.WARNING - 0.8)
 	_check(rain.taken[0] == 1 and not rain.lies(0), "nobody took it")
 	_check(hero.gold - purse >= roundi(PeanutRain.GOLD * game.rush()), "gold %d" % (hero.gold - purse))
-	_check(hero.health > hero.max_health * 0.53, "health %.2f" % hero.health_fraction())
+	_check(hero.health > hero.max_health * 0.53, "health %.2f, hurt by %s" % [hero.health_fraction(), hero.damage_log])
 	_check(float(hero.deeds.get("peanuts", 0.0)) >= had + 1.0, "not counted")
 	await _seconds(PeanutRain.SHOWER)
 	var lying: int = 0
@@ -204,6 +266,7 @@ func _rain() -> void:
 ## Feeding the little mammoths: who may, how often, and what one peanut too many does.
 func _pilons() -> void:
 	await _reset("pilons")
+	_towers_rest(true)
 	var herd: Pilons = game.pilons
 	_check(herd.places.size() == Pilons.HOMES.size() and herd._pockets.size() == game.champions.size(), "%d pilons, %d pockets" % [herd.places.size(), herd._pockets.size()])
 	_check(herd.snacks == int(herd._pockets[hero.net_id]) and herd.snacks > 0, "%d peanuts on the screen, %s in the pocket" % [herd.snacks, herd._pockets[hero.net_id]])
@@ -396,6 +459,7 @@ func _reset(subject: String) -> void:
 		_play_as(BLUE_CAST[0])
 	for minion: Minion in game.minions.duplicate():
 		minion.free()
+	_towers_rest(false)
 	for i: int in range(game.champions.size()):
 		var c: Champion = game.champions[i]
 		if c.dead:
@@ -435,6 +499,12 @@ func _reset(subject: String) -> void:
 	_put(second, Vector3(2.5, 0.0, 2.5))
 	await _seconds(0.05)
 	_causes.clear()
+
+
+## Their shots are too strong for a test that only passes by.
+func _towers_rest(on: bool) -> void:
+	for structure: Entity in game.structures:
+		structure._attack_ready_at = INF if on else 0.0
 
 
 func _put(c: Champion, at: Vector3) -> void:
@@ -620,7 +690,21 @@ func _cards() -> void:
 	game.cmd_augment(0)
 	await _seconds(0.1)
 	_check(hero.augment_offer.size() == 3 and hero.augment_round == 3, "rounds come one after the other")
+	# On the battlefield the cards have to wait, until the hero is down.
+	hero.has_left_fountain = true
+	var waiting: PackedStringArray = hero.augment_offer.duplicate()
+	game.cmd_augment(0)
+	game.cmd_reroll(0)
+	_check(hero.augment_offer == waiting and hero.augments.size() == 2, "no choice on the battlefield")
+	hero.dead = true
 	game.cmd_augment(2)
+	_check(hero.augments.size() == 3 and hero.augments[2] == waiting[2], "a choice while down")
+	hero.dead = false
+	hero.has_left_fountain = false
+	for id: String in AugmentDB.AUGMENTS:
+		var about: bool = AugmentDB.AUGMENTS[id].has("slot") or AugmentDB.AUGMENTS[id].has("about")
+		_check(about == AugmentDB.title(id).ends_with(")") and not AugmentDB.text(id).contains("{"), "%s names the key of its ability" % id)
+		_check(about == (AugmentDB.keys(id) != "") and (not about or AugmentDB.text(id).contains(AugmentDB.keys(id))), "%s has the key in its text" % id)
 	await _seconds(0.1)
 	game.cmd_augment(2)
 	await _seconds(0.1)
@@ -670,6 +754,115 @@ func _abilities() -> void:
 				_check(shield > 0.0, "gives no shield")
 			if ability.friend_reach > 0.0:
 				await _for_friends(c, slot, ability)
+
+
+## What a hero of that level has bought by then (level and worth out of the bot matches).
+const WORTH: Dictionary = {3: 1400, 5: 2300, 8: 3700, 11: 5600, 16: 9900}
+
+
+func _grown(c: Champion, level: int) -> void:
+	c.level = level
+	c.items = PackedStringArray()
+	c.ability_ranks = PackedInt32Array([0, 0, 0, 0])
+	c.skill_points = level
+	c.gold = WORTH[level]
+	c.has_left_fountain = false
+	c.rebuild_perks()
+	var brain := BotBrain.new(c)
+	for i: int in range(3):
+		brain._spend_skill_points()
+	for i: int in range(12):
+		brain._shop()
+	c.has_left_fountain = true
+	c.gold = 0
+	c.health = c.max_health
+	c.mana = c.max_mana
+
+
+const MEASURED: Array[int] = [3, 8, 16]
+
+
+## How many seconds everybody needs to bring somebody down who does not defend itself.
+## Nothing here can fail: it is there to be read when the numbers of the fights change.
+func _duels() -> void:
+	for prey: String in ["duckduck", "erez", "stephen"]:
+		for id: String in BLUE_CAST + RED_CAST:
+			var line: String = "DUEL %-8s -> %-8s" % [id, prey]
+			for level: int in MEASURED:
+				await _pair_up(id, prey, level)
+				_put(rival, Vector3.ZERO)
+				_put(hero, Vector3(-hero.attack_range - 1.0, 0.0, 0.0))
+				await _seconds(0.05)
+				var start: float = game.game_time
+				var first: float = 0.0
+				while not rival.dead and game.game_time - start < 25.0:
+					for slot: int in [3, 2, 0, 1]:
+						if hero.ability_ranks[slot] > 0:
+							hero.try_cast(slot, rival.global_position, rival.net_id)
+					if hero.order != Champion.Order.ATTACK and hero._pending_cast.is_empty():
+						hero.order_attack(rival)
+					await get_tree().physics_frame
+					if game.game_time - start < 3.0:
+						first = 1.0 - rival.health_fraction()
+				line += "  | %2d: %4.1f s (3 s: %3.0f%%) of %4.0f" % [level, game.game_time - start, first * 100.0, rival.max_health]
+			print(line)
+
+
+## How many shots a tower needs, and how long it holds.
+func _towers() -> void:
+	var towers: Dictionary = {}
+	for structure: Entity in game.structures:
+		if structure is Tower and (structure as Tower).tier == 1:
+			towers[structure.team] = structure
+	var guard: Tower = towers[hero.team]
+	for prey: String in ["duckduck", "erez", "stephen"]:
+		var line: String = "TOWER on %-8s" % prey
+		for level: int in MEASURED:
+			await _pair_up("erez", prey, level)
+			_put(hero, Vector3(Arena.team_sign(hero.team) * 44.0, 0.0, 0.0))
+			await _seconds(1.6)
+			var start: float = game.game_time
+			var shots: int = guard.attack_seq
+			_put(rival, guard.global_position + Vector3(Arena.team_sign(rival.team) * 5.0, 0.0, 0.0))
+			while not rival.dead and game.game_time - start < 40.0:
+				await get_tree().physics_frame
+			line += "  | %2d: %4.1f s, %2d shots" % [level, game.game_time - start, guard.attack_seq - shots]
+		print(line)
+	var wall: Tower = towers[rival.team]
+	var line: String = "SIEGE, seconds alone at minute 2 with level 5, 4 with 8, 7 with 11, 10 with 16:"
+	for id: String in BLUE_CAST + RED_CAST:
+		line += "\n    %-8s" % id
+		for step: Vector2 in [Vector2(2.0, 5.0), Vector2(4.0, 8.0), Vector2(7.0, 11.0), Vector2(10.0, 16.0)]:
+			await _pair_up(id, "rogo", int(step.y))
+			_put(rival, Vector3(Arena.team_sign(rival.team) * 44.0, 0.0, 0.0))
+			_put(hero, wall.global_position + Vector3(Arena.team_sign(hero.team) * (hero.attack_range + wall.radius + hero.radius - 0.2), 0.0, 0.0))
+			game.spawn_minion(Minion.MinionType.SIEGE, hero.team, 0.0, wall.global_position + Vector3(Arena.team_sign(hero.team) * 9.0, 0.0, 4.0)).attack_damage = 0.0
+			await _seconds(0.3)
+			var left: float = wall.health
+			var ends: float = game.game_time + 8.0
+			while game.game_time < ends:
+				hero.health = hero.max_health
+				for minion: Minion in game.minions:
+					minion.health = minion.max_health
+				if hero.order != Champion.Order.ATTACK:
+					hero.order_attack(wall)
+				await get_tree().physics_frame
+			var per_second: float = (left - wall.health) / 8.0 * GameConst.siege_factor(step.x * 60.0) / game.siege_factor()
+			line += "  %4.0f" % (wall.max_health / maxf(0.01, per_second))
+			wall.health = wall.max_health
+	print(line)
+
+
+func _pair_up(id: String, prey: String, level: int) -> void:
+	await _reset("duels")
+	_play_as(id)
+	rival.champion_id = prey
+	rival.data = ChampionDB.get_champion(StringName(prey))
+	_grown(hero, level)
+	_grown(rival, level)
+	for other: Champion in game.champions:
+		if other != hero and other != rival:
+			_put(other, Vector3(Arena.team_sign(other.team) * 50.0, 0.0, 6.0))
 
 
 ## Shields and healing reach a friend beside the hero, and nobody far away.

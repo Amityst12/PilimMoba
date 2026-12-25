@@ -367,5 +367,5 @@ func _test_feel(game: Game) -> void:
 		before = tower.health
 		(tower as Tower).crack()
 		assert(is_equal_approx(before - tower.health, tower.max_health * GameConst.CRACK_PER_WAVE), "The cold must crack a tower by a fixed part")
-	assert(GameConst.siege_factor(60.0) < 0.5 and is_equal_approx(GameConst.siege_factor(GameConst.FORTIFIED_GONE + 10.0), 1.0) and GameConst.siege_factor(GameConst.SIEGE_TIME + 600.0) > 2.0)
+	assert(is_equal_approx(GameConst.siege_factor(60.0), GameConst.FORTIFIED_DAMAGE) and is_equal_approx(GameConst.siege_factor(GameConst.FORTIFIED_GONE + 10.0), 1.0) and GameConst.siege_factor(GameConst.SIEGE_TIME + 600.0) > 2.0)
 	print("  Movement, spacing, early keys and war elephants verified")

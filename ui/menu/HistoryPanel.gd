@@ -98,7 +98,7 @@ func _augments() -> Control:
 			var known: Array = Profile.data()["cards"].get(id, [0, 0])
 			var cell := UI.vbox(3)
 			var card := TrophyRow.frame(AugmentDB.icon(id), AugmentDB.color(id) if int(known[0]) > 0 else Color(0.30, 0.34, 0.42), 53.0, int(known[0]) > 0)
-			card.tooltip_text = "%s\n%s\n%s" % [AugmentDB.display_name(id), AugmentDB.text(id),
+			card.tooltip_text = "%s\n%s\n%s" % [AugmentDB.title(id), AugmentDB.text(id),
 					"Taken %d times, won %d" % [int(known[0]), int(known[1])] if int(known[0]) > 0 else "Not tried yet"]
 			cell.add_child(card)
 			var mark := ColorRect.new()

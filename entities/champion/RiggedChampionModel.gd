@@ -223,7 +223,7 @@ func _process(delta: float) -> void:
 	var running: bool = speed > 0.6
 	_step_left -= delta * speed
 	if running and _step_left <= 0.0 and Game.current:
-		_step_left = 1.7
+		_step_left = 1.7 * _entity.build
 		_left_foot = not _left_foot
 		if is_visible_in_tree():  # An enemy who hides in the grass is not given away by footprints or by the sound of steps.
 			var side: Vector3 = global_basis.x * (0.2 if _left_foot else -0.2)
@@ -234,7 +234,8 @@ func _process(delta: float) -> void:
 		return
 	_busy_left = 0.0
 	if running:
-		_loop(_own_run if _own_run_left > 0.0 else "run", clampf(speed / RUN_REFERENCE_SPEED, 0.7, 1.9))
+		# Longer legs take longer steps.
+		_loop(_own_run if _own_run_left > 0.0 else "run", clampf(speed / (RUN_REFERENCE_SPEED * lerpf(1.0, _entity.build, 0.75)), 0.7, 1.9))
 	else:
 		_loop("idle", 1.0)
 

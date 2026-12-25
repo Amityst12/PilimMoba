@@ -179,9 +179,9 @@ const HEALTH_RELIC_RADIUS: float = 3.5
 const BACKDOOR_REDUCTION: float = 0.66
 ## Towers and Nexus are tougher at the beginning, so nobody loses in the first minutes. From SIEGE_TIME on they take more
 ## and more damage, and from CRACK_TIME on every wave cracks the foremost tower, so that no match goes on forever.
-const FORTIFIED_UNTIL: float = 180.0
-const FORTIFIED_GONE: float = 600.0
-const FORTIFIED_DAMAGE: float = 0.45
+const FORTIFIED_UNTIL: float = 120.0
+const FORTIFIED_GONE: float = 420.0
+const FORTIFIED_DAMAGE: float = 0.6
 const SIEGE_TIME: float = 780.0
 const SIEGE_PER_MINUTE: float = 0.15
 const CRACK_TIME: float = 1020.0

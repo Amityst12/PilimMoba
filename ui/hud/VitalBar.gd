@@ -35,8 +35,8 @@ static func make(height: float, font_size: int, deep: Color, bright: Color) -> V
 	return bar
 
 
-## `tick` is the amount between two marks (0 = no marks).
-func show_amount(value: float, maximum: float, delta: float, shield: float = 0.0, tick: float = 0.0, regen: float = 0.0) -> void:
+## `tick` is the amount between two thin marks, `part` the amount between two strong lines (0 = none).
+func show_amount(value: float, maximum: float, delta: float, shield: float = 0.0, tick: float = 0.0, regen: float = 0.0, part: float = 0.0) -> void:
 	maximum = maxf(maximum, 1.0)
 	var full: float = maxf(maximum, value + shield)
 	var ratio: float = value / full
@@ -55,6 +55,7 @@ func show_amount(value: float, maximum: float, delta: float, shield: float = 0.0
 	_material.set_shader_parameter("trail", _trail)
 	_material.set_shader_parameter("shield", shield / full)
 	_material.set_shader_parameter("ticks", full / tick if tick > 0.0 else 0.0)
+	_material.set_shader_parameter("parts", full / part if part > 0.0 else 0.0)
 	_material.set_shader_parameter("gain", _gain)
 	label.text = "%d / %d" % [mini(ceili(value), roundi(maximum)), roundi(maximum)]
 	if regen > 0.0 and value < maximum - 0.5:

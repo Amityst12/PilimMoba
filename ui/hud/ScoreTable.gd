@@ -78,7 +78,7 @@ func _row(champion: Champion, tint: Color, game: Game) -> Control:
 	for id: String in champion.augments:
 		var gem := UI.panel(_cell_style(AugmentDB.color(id)))
 		gem.custom_minimum_size = Vector2(18, 18)
-		gem.tooltip_text = AugmentDB.display_name(id)
+		gem.tooltip_text = AugmentDB.title(id)
 		gem.add_child(UI.texture_rect(AugmentDB.icon(id), Vector2(16, 16)))
 		top.add_child(gem)
 	var bag := UI.hbox(2)

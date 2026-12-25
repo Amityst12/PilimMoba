@@ -19,6 +19,8 @@ const WALKS_ON: float = 8.0  ## Steps that a guest lets a unit walk on without h
 
 ## Gameplay collision radius (all gameplay hit tests are 2D circles on the XZ plane).
 @export var radius: float = 0.5
+## How many times larger the figure stands in the match than its model was made.
+var build: float = 1.0
 ## Height of the overhead health bar above the entity origin.
 @export var bar_height: float = 2.4
 @export var mobile: bool = true
@@ -57,8 +59,21 @@ var dead: bool = false:
 	set(value):
 		if value != dead:
 			dead = value
+			if dead and Game.current:
+				fell_at = Game.current.game_time
 			if is_inside_tree():
 				_on_dead_changed()
+
+# --- Sight, worked out on every peer (see Sight.gd) --------------------------------
+const SEEN_BY_ALL: int = 7
+## One bit for each team that sees it.
+var seen_by: int = SEEN_BY_ALL
+var fell_at: float = 0.0
+
+
+func is_seen_by(other_team: int) -> bool:
+	return seen_by & (1 << other_team) != 0
+
 
 # --- Server-side stats ---------------------------------------------------------
 var armor: float = 0.0
@@ -336,7 +351,7 @@ func can_be_hit_by(other_team: int) -> bool:
 
 ## Whether that team can also see it, and so attack it on purpose. A blind shot into the bushes hits all the same.
 func is_targetable_by(other_team: int) -> bool:
-	return can_be_hit_by(other_team)
+	return can_be_hit_by(other_team) and is_seen_by(other_team)
 
 
 func flat_position() -> Vector3:
@@ -368,6 +383,11 @@ func health_fraction() -> float:
 
 # --- Server combat API --------------------------------------------------------------
 
+## What is left of a victim's armour for the blows of this one.
+func pierce_armor(plate: float) -> float:
+	return plate
+
+
 ## Deals damage (server only). Returns the mitigated damage dealt (including shield absorption).
 ## `cause`: the ability, spell, item or augment it comes from, empty for a basic attack. `proc`: damage of an item, augment
 ## or spell, which sets off no other perks.
@@ -381,7 +401,7 @@ func take_damage(amount: float, damage_type: int, source: Entity, is_ability: bo
 	match damage_type:
 		GameConst.DamageType.PHYSICAL:
 			var plate: float = armor * (1.0 - statuses.sunder)
-			dealt = GameConst.mitigate(dealt, hero.pierce_armor(plate) if hero else plate)
+			dealt = GameConst.mitigate(dealt, source.pierce_armor(plate) if is_instance_valid(source) else plate)
 		GameConst.DamageType.MAGIC:
 			dealt = GameConst.mitigate(dealt, hero.pierce_magic_resist(magic_resist) if hero else magic_resist)
 	hit_by_ability = is_ability
@@ -681,7 +701,7 @@ func _update_presentation(delta: float) -> void:
 	if _squash > 0.0 and not dead:
 		_squash = maxf(0.0, _squash - delta * 6.0)
 		var k: float = sin(_squash * PI) * 0.16
-		visual.scale = Vector3(1.0 + k * 0.7, 1.0 - k, 1.0 + k * 0.7)
+		visual.scale = Vector3(1.0 + k * 0.7, 1.0 - k, 1.0 + k * 0.7) * build
 	_fade_flash(delta)
 	if _lunge > 0.0:
 		_lunge = maxf(0.0, _lunge - delta * 5.0)
@@ -695,7 +715,7 @@ func _update_presentation(delta: float) -> void:
 		else:
 			_death_anim = minf(1.0, _death_anim + delta * 1.6)
 			offset.y -= _death_anim * 1.2
-			visual.scale = Vector3.ONE * maxf(0.05, 1.0 - _death_anim * 0.6)
+			visual.scale = Vector3.ONE * maxf(0.05, 1.0 - _death_anim * 0.6) * build
 		if _death_anim >= 1.0:
 			visual.visible = false
 	if mobile or dead or _lunge > 0.0:
@@ -719,7 +739,7 @@ func _on_dead_changed() -> void:
 	if visual == null:
 		return
 	_squash = 0.0
-	visual.scale = Vector3.ONE
+	visual.scale = Vector3.ONE * build
 	if dead:
 		_death_anim = 0.0 if is_inside_tree() and Game.current and (puppet or Game.current.is_playing()) else 1.0
 		if _death_anim >= 1.0:
@@ -728,7 +748,6 @@ func _on_dead_changed() -> void:
 		_death_anim = 0.0
 		visual.visible = true
 		visual.position = Vector3.ZERO
-		visual.scale = Vector3.ONE
 
 
 func _set_overlay(material: Material) -> void:

@@ -679,6 +679,13 @@ func _draw_minimap() -> void:
 		view.draw_colored_polygon(_patch(Rect2(at - size * 0.5, size)), Color(0.16, 0.62, 0.45, 0.42))
 	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
 		view.draw_circle(_to_map(Arena.fountain_position(team)), 6.0, Color(GameConst.team_color(team), 0.35), true, -1.0, true)
+	var dark: Texture2D = _game.sight.picture()
+	if dark:
+		var sheet := PackedVector2Array()
+		for corner: Vector2 in corners:
+			var spot: Vector2 = Sight.AREA.position + corner * Sight.AREA.size
+			sheet.append(_to_map(Vector3(spot.x, 0.0, spot.y), false))
+		view.draw_colored_polygon(sheet, Color(1.0, 1.0, 1.0, 0.62), corners, dark)
 	for relic: HealthRelic in _game.relics:
 		if is_instance_valid(relic) and relic.is_inside_tree():
 			var at: Vector2 = _to_map(relic.global_position)
@@ -700,10 +707,10 @@ func _draw_minimap() -> void:
 		gem.append(gem[0])
 		view.draw_polyline(gem, Color(0.01, 0.015, 0.03), 1.2, true)
 	for minion: Minion in _game.minions:
-		if not minion.dead:
+		if not minion.dead and _game.sight.shows(minion):
 			view.draw_circle(_to_map(minion.global_position), 1.7, GameConst.team_color(minion.team).lightened(0.15))
 	for champion: Champion in _game.champions:
-		if champion.dead or not _is_seen(champion):
+		if champion.dead or not _game.sight.shows(champion):
 			continue
 		_draw_face(champion, _to_map(champion.global_position), 9.0 if champion.is_local() else 8.0)
 	if _game.camera_rig:
@@ -720,12 +727,6 @@ func _draw_minimap() -> void:
 		var pulse: float = fmod((4.0 - left) * 2.0, 1.0)
 		view.draw_arc(at, 3.0 + pulse * 14.0, 0.0, TAU, 24, Color(ping["color"], (1.0 - pulse) * clampf(left, 0.0, 1.0)), 2.0, true)
 		view.draw_texture_rect(GameConst.ping_sign(int(ping["type"])), Rect2(at - Vector2(9.0, 9.0), Vector2(18.0, 18.0)), false, Color(ping["color"], clampf(left, 0.0, 1.0)))
-
-
-func _is_seen(champion: Champion) -> bool:
-	if not champion.is_concealed or champion.is_local() or _champion == null or champion.team == _champion.team:
-		return true
-	return _champion.current_brush_idx == champion.current_brush_idx and champion.current_brush_idx != -1
 
 
 func _draw_face(champion: Champion, at: Vector2, radius: float) -> void:
@@ -834,7 +835,7 @@ func _update_hero(delta: float) -> void:
 	_level_seen = _champion.level
 	_level_light = maxf(0.0, _level_light - delta * 0.6)
 	_plate.dress("light", Color(0.25, 0.65, 1.0, 0.30).lerp(Color(1.0, 0.75, 0.25, 1.6), _level_light))
-	_hp_bar.show_amount(_champion.health, _champion.max_health, delta, _champion.shield, 100.0)
+	_hp_bar.show_amount(_champion.health, _champion.max_health, delta, _champion.shield, OverheadOverlay.small_mark(_champion.max_health), 0.0, 1000.0)
 	var ratio: float = _champion.health / maxf(_champion.max_health, 1.0)
 	_hp_bar.set_low(clampf((0.35 - ratio) / 0.2, 0.0, 1.0) if not _champion.dead else 0.0)
 	_mana_bar.show_amount(_champion.mana, _champion.max_mana, delta)
@@ -1063,6 +1064,7 @@ func _on_command_failed(slot: int, reason: String) -> void:
 		"not_learned": text = "Not learned yet"
 		"rooted": text = "You are rooted"
 		"silenced": text = "You are silenced"
+		"cards_wait": text = "Augments are chosen while you are down or before you leave the base"
 		"not_in_base": text = "You can shop at the fountain or while you are dead"
 		"not_enough_gold": text = "Not enough gold"
 		"inventory_full": text = "Your bag is full"

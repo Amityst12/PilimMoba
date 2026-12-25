@@ -5,9 +5,14 @@ extends Entity
 
 ## Wide enough that nobody can slip past along the railing (see Arena.LANE_HALF_WIDTH).
 const TOWER_RANGE: float = 10.0
-const CHAMPION_DAMAGE: float = 205.0
-const WARMUP_BONUS_PER_SHOT: float = 0.35
-const MAX_WARMUP_SHOTS: int = 3
+## Every shot on a hero: more from minute to minute, and more with every shot on the same one. Armour helps only partly,
+## so standing under a tower without minions is a matter of seconds for anybody.
+const CHAMPION_DAMAGE: float = 210.0
+const DAMAGE_PER_MINUTE: float = 16.0
+const DAMAGE_MINUTES: float = 12.0
+const PIERCE: float = 0.4
+const WARMUP_BONUS_PER_SHOT: float = 0.4
+const MAX_WARMUP_SHOTS: int = 4
 
 # Replicated
 var tier: int = 1
@@ -30,9 +35,9 @@ func _ready() -> void:
 	attack_projectile_speed = 17.0
 	attack_windup_ratio = 0.12
 	base_attack_speed = 0.83
-	armor = 45.0
-	magic_resist = 45.0
-	max_health = 4600.0 if tier == 1 else 6200.0
+	armor = 32.0
+	magic_resist = 32.0
+	max_health = 3800.0 if tier == 1 else 5000.0
 	if multiplayer.is_server():
 		health = max_health
 	super._ready()
@@ -113,8 +118,17 @@ func deliver_attack(target: Entity) -> void:
 	else:
 		_consecutive_shots = 0
 	_last_shot_target = target.net_id
-	var damage: float = CHAMPION_DAMAGE * (1.0 + WARMUP_BONUS_PER_SHOT * float(_consecutive_shots))
-	target.take_damage(damage, GameConst.DamageType.PHYSICAL, self, false)
+	target.take_damage(shot_damage() * (1.0 + WARMUP_BONUS_PER_SHOT * float(_consecutive_shots)), GameConst.DamageType.PHYSICAL, self, false)
+
+
+## The first shot on a hero, before armour.
+static func shot_damage() -> float:
+	var minutes: float = Game.current.siege_clock() / 60.0 if Game.current else 0.0
+	return CHAMPION_DAMAGE + DAMAGE_PER_MINUTE * minf(minutes, DAMAGE_MINUTES)
+
+
+func pierce_armor(plate: float) -> float:
+	return plate * (1.0 - PIERCE)
 
 
 ## Late in the match the cold eats at the tower.

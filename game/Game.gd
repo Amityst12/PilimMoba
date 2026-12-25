@@ -88,6 +88,7 @@ var _command_budget: Dictionary = {}
 var replay: Replay
 var rain: PeanutRain
 var pilons: Pilons
+var sight: Sight
 var _best_worth: float = 0.0
 var _row_from: Dictionary = {}  # net_id -> when the current row of kills began
 
@@ -106,6 +107,8 @@ func _enter_tree() -> void:
 	add_child(rain)
 	pilons = Pilons.new(self)
 	add_child(pilons)
+	sight = Sight.new(self)
+	add_child(sight)
 	current = self
 
 
@@ -165,6 +168,7 @@ func register_entity(entity: Entity) -> void:
 		minions.append(entity)
 	else:
 		structures.append(entity)
+	sight.meet(entity)
 
 
 func unregister_entity(entity: Entity) -> void:
@@ -475,6 +479,8 @@ func _run_rules(delta: float) -> void:
 			announce("Minions have spawned!", Color(0.85, 0.9, 1.0), false, "minions")
 	_process_spawn_queue()
 	for champion: Champion in champions:
+		if champion.dead and champion.brain:
+			champion.brain.choose_card(game_time)
 		if champion.dead and game_time >= champion.respawn_at:
 			champion.respawn()
 	for minion: Minion in minions:
@@ -557,7 +563,7 @@ func _process_fountains(step: float) -> void:
 		var enemy_fountain: Vector3 = Arena.fountain_position(GameConst.enemy_team(champion.team))
 		if champion.planar_distance_to_point(enemy_fountain) <= GameConst.FOUNTAIN_RADIUS + 1.0:
 			champion.take_damage(GameConst.FOUNTAIN_ENEMY_DPS * step, GameConst.DamageType.TRUE, null)
-			play_fx("hit", champion.global_position + Vector3(0.0, 1.2, 0.0), {"color": GameConst.team_flag(GameConst.enemy_team(champion.team))})
+			play_fx("hit", champion.global_position + Vector3(0.0, champion.bar_height * 0.5, 0.0), {"color": GameConst.team_flag(GameConst.enemy_team(champion.team))})
 
 
 func is_in_fountain(champion: Champion) -> bool:
@@ -711,7 +717,7 @@ func _on_champion_killed(victim: Champion, killer: Entity) -> void:
 		killer_champion.add_gold(gold)
 		killer_champion.add_xp(kill_xp * GameConst.catch_up(killer_champion.level, victim.level))
 		if killer_champion.owner_peer_id != 0:
-			_send_float_text(killer_champion.owner_peer_id, victim.global_position + Vector3(0.0, 3.0, 0.0),
+			_send_float_text(killer_champion.owner_peer_id, victim.global_position + Vector3(0.0, victim.bar_height + 0.3, 0.0),
 					"+%dg" % gold, GameConst.COLOR_GOLD, 48)
 		if not _announce_streak(killer_champion):
 			if _is_wiped_out(victim.team):
@@ -1131,7 +1137,7 @@ func _rpc_sticker(champion_id: int, index: int) -> void:
 		return
 	champion.sticker = index
 	champion.sticker_since = Time.get_ticks_msec() / 1000.0
-	if not champion.is_concealed or champion.team == local_team():
+	if sight.shows(champion):
 		Sfx.play_at("sticker_%s" % StickerDB.IDS[index], champion.display_position(), -6.0)
 
 
@@ -1156,14 +1162,18 @@ func cmd_level_ability(slot: int) -> void:
 @rpc("any_peer", "call_local", "reliable")
 func cmd_augment(index: int) -> void:
 	var champion: Champion = _commanding_champion()
-	if champion:
+	if champion == null:
+		return
+	if champion.can_shop():
 		champion.choose_augment(index)
+	else:
+		_notify_command_failed(champion.owner_peer_id, -1, "cards_wait")
 
 
 @rpc("any_peer", "call_local", "reliable")
 func cmd_reroll(index: int) -> void:
 	var champion: Champion = _commanding_champion()
-	if champion:
+	if champion and champion.can_shop():
 		champion.reroll_augment(index)
 
 
@@ -1246,7 +1256,7 @@ func play_sound_for_all(sound: String) -> void:
 
 ## Gold that did not come from a kill, over the head of whoever got it.
 func gold_text(champion: Champion, amount: int) -> void:
-	_send_float_text(champion.owner_peer_id, champion.global_position + Vector3(0.0, 2.5, 0.0), "+%dg" % amount, GameConst.COLOR_GOLD, 34)
+	_send_float_text(champion.owner_peer_id, champion.global_position + Vector3(0.0, champion.bar_height, 0.0), "+%dg" % amount, GameConst.COLOR_GOLD, 34)
 
 
 func announce(text: String, color: Color, big: bool, line: String = "") -> void:
@@ -1292,6 +1302,8 @@ func _rpc_clock(time: float) -> void:
 @rpc("authority", "call_local", "unreliable")
 func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 	replay.note(&"_rpc_fx", [kind, pos, params])
+	if sight.hides(pos) and not kind in ["explosion", "collapse"]:
+		return
 	if GameConst.swapped and params.has("color"):
 		params = params.merged({"color": GameConst.seen(params["color"])}, true)
 	Fx.play(kind, local_fx, pos, params)
@@ -1344,7 +1356,7 @@ func on_spell_cast(champion: Champion, spell: String, from: Vector3, to: Vector3
 func _rpc_spell(champion_id: int, spell: String, from: Vector3, to: Vector3) -> void:
 	replay.note(&"_rpc_spell", [champion_id, spell, from, to])
 	var champion := get_entity(champion_id) as Champion
-	if champion:
+	if champion and (sight.shows(champion) or not sight.hides(from) or not sight.hides(to)):
 		PerkFx.spell(champion, spell, from, to)
 		Sfx.play_own("spell", spell, "blink" if spell == "flash" else "buff", from, -2.0)
 
@@ -1403,7 +1415,8 @@ func _rpc_ability_cast(champion_id: int, slot: int, pos: Vector3) -> void:
 	Sfx.play_own(String(champion.data.id), ["q", "w", "e", "r"][clampi(slot, 0, 3)],
 			"spell" if ability.is_ultimate else String(ability.cast_sound), pos)
 	champion.play_ability_animation(ability)
-	AbilityFx.cast(champion, ability)
+	if sight.shows(champion):
+		AbilityFx.cast(champion, ability)
 	if ability.is_ultimate and not Voices.say(String(champion.data.id), "ult", champion.team):
 		# The hero's own battle cry, if he has one and no friend has recorded a better one.
 		Sfx.cry(String(champion.data.id) + "_shout", pos, 1.6, 2.5)

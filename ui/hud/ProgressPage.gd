@@ -86,7 +86,7 @@ func _mastery() -> Control:
 		var cards := UI.hbox(6)
 		for id: String in _gain["cards"]:
 			var card := TrophyRow.frame(AugmentDB.icon(id), AugmentDB.color(id), 42.0, true)
-			card.tooltip_text = AugmentDB.display_name(id)
+			card.tooltip_text = AugmentDB.title(id)
 			cards.add_child(card)
 		box.add_child(cards)
 	return box

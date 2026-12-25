@@ -80,10 +80,15 @@ func _process(delta: float) -> void:
 	_body.position.z = -speed * Engine.get_physics_interpolation_fraction() / float(Engine.physics_ticks_per_second)
 
 
+## In the dark a shot flies on unseen (see Sight).
+func show_body(on: bool) -> void:
+	_body.visible = on
+
+
 func _exit_tree() -> void:
 	if Game.current and not ghost:
 		Game.current.replay.note(&"gone", [net_id])
-	if not Fx.is_headless() and Game.current and (ghost or Game.current.is_playing()):
+	if not Fx.is_headless() and Game.current and (ghost or (Game.current.is_playing() and _body.visible)):
 		AbilityFx.projectile_end(style, global_position, tint)
 
 

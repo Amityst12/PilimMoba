@@ -6,12 +6,16 @@ signal closed
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(460, 0)
+	custom_minimum_size = Vector2(900, 0)
 	forge(18, 18.0, 0.8, Color(0.25, 0.65, 1.0, 0.12))
-	var box := UI.vbox(9)
-	add_child(box)
-	box.add_child(UI.gild(UI.title("SETTINGS", 26), 34.0))
-	box.add_child(HSeparator.new())
+	var page := UI.vbox(10)
+	add_child(page)
+	page.add_child(UI.gild(UI.title("SETTINGS", 26), 34.0))
+	page.add_child(HSeparator.new())
+	# Side by side: one long column would not fit on the screen.
+	var columns := UI.hbox(30)
+	page.add_child(columns)
+	var box := _column(columns)
 
 	# --- Video / Display (Strict 16:9) ---
 	box.add_child(UI.label("DISPLAY (16:9)", 13, UITheme.ACCENT, true))
@@ -41,10 +45,13 @@ func _ready() -> void:
 	box.add_child(_toggle_row("Show FPS / Ping", Settings.show_fps, func(v: bool) -> void:
 		Settings.show_fps = v
 		Settings.save_settings()))
-
-	box.add_child(HSeparator.new())
+	box.add_child(_dropdown_row("Mouse Pointer", ["Usual size", "Large", "Huge"] as Array[String], Settings.pointer_size, func(idx: int) -> void:
+		Settings.pointer_size = idx
+		UICursor.redraw()
+		Settings.save_settings()))
 
 	# --- Audio ---
+	box = _column(columns)
 	box.add_child(UI.label("AUDIO", 13, UITheme.ACCENT, true))
 	box.add_child(_slider_row("Master Volume", Settings.master_volume, func(v: float) -> void:
 		Settings.master_volume = v
@@ -58,10 +65,14 @@ func _ready() -> void:
 	box.add_child(_slider_row("Friends' Voices", Settings.voice_volume, func(v: float) -> void:
 		Settings.voice_volume = v))
 
-	box.add_child(HSeparator.new())
-
 	# --- Gameplay ---
-	box.add_child(UI.label("GAMEPLAY", 13, UITheme.ACCENT, true))
+	page.add_child(HSeparator.new())
+	page.add_child(UI.label("GAMEPLAY", 13, UITheme.ACCENT, true))
+	box = GridContainer.new()
+	(box as GridContainer).columns = 2
+	box.add_theme_constant_override("h_separation", 30)
+	box.add_theme_constant_override("v_separation", 6)
+	page.add_child(box)
 	box.add_child(_toggle_row("Quick cast (hold Shift to aim)", Settings.quick_cast, func(v: bool) -> void:
 		Settings.quick_cast = v))
 	box.add_child(_toggle_row("Camera locked to champion (%s)" % Keys.label("camera_lock"), Settings.camera_locked, func(v: bool) -> void:
@@ -70,34 +81,39 @@ func _ready() -> void:
 			Game.current.camera_rig.locked = v))
 	box.add_child(_toggle_row("Screen shake", Settings.screen_shake, func(v: bool) -> void:
 		Settings.screen_shake = v))
-	box.add_child(_toggle_row("My team is always blue (from the next match on)", Settings.own_team_blue, func(v: bool) -> void:
+	box.add_child(_toggle_row("My team is always blue (next match)", Settings.own_team_blue, func(v: bool) -> void:
 		Settings.own_team_blue = v))
 	box.add_child(_toggle_row("Tell me when a new version is out", Settings.look_for_updates, func(v: bool) -> void:
 		Settings.look_for_updates = v))
 
-	box.add_child(HSeparator.new())
-
+	page.add_child(HSeparator.new())
+	var last := UI.hbox(10)
+	page.add_child(last)
+	last.add_child(ForgedButton.make("CONTROLS", _on_controls, Vector2(170.0, 36.0), 14))
 	# In-game exit button if inside a match
 	if Game.current != null and is_instance_valid(Game.current):
 		var leave_btn := ForgedButton.make("LEAVE THE MATCH", func() -> void:
 			closed.emit()
 			queue_free()
 			NetworkManager.leave("Left match.")
-		, Vector2(0.0, 32.0), 14)
+		, Vector2(220.0, 36.0), 14)
 		leave_btn.add_theme_color_override("font_color", Color(1.0, 0.52, 0.48))
-		box.add_child(leave_btn)
+		last.add_child(leave_btn)
 
 	var close := ForgedButton.make("CLOSE", func() -> void:
 		Settings.save_settings()
 		closed.emit()
 		queue_free()
 	, Vector2(0.0, 36.0), 16, true)
-	var controls := ForgedButton.make("CONTROLS", _on_controls, Vector2(150.0, 36.0), 14)
-	var last := UI.hbox(8)
 	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	last.add_child(controls)
 	last.add_child(close)
-	box.add_child(last)
+
+
+func _column(columns: Control) -> Control:
+	var box := UI.vbox(8)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(box)
+	return box
 
 
 ## The page of keys takes the place of this one until it is closed.
@@ -113,7 +129,7 @@ func _on_controls() -> void:
 func _dropdown_row(text: String, items: Array[String], selected_idx: int, on_select: Callable) -> Control:
 	var row := UI.hbox(12)
 	var l := UI.label(text)
-	l.custom_minimum_size.x = 160
+	l.custom_minimum_size.x = 140
 	row.add_child(l)
 	var opt := OptionButton.new()
 	for i in range(items.size()):
@@ -129,7 +145,7 @@ func _dropdown_row(text: String, items: Array[String], selected_idx: int, on_sel
 func _slider_row(text: String, value: float, on_change: Callable) -> Control:
 	var row := UI.hbox(12)
 	var l := UI.label(text)
-	l.custom_minimum_size.x = 160
+	l.custom_minimum_size.x = 140
 	row.add_child(l)
 	var slider := HSlider.new()
 	slider.min_value = 0.0
@@ -149,5 +165,6 @@ func _toggle_row(text: String, value: bool, on_change: Callable) -> Control:
 	check.text = text
 	check.button_pressed = value
 	check.focus_mode = Control.FOCUS_NONE
+	check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	check.toggled.connect(on_change)
 	return check

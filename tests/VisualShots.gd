@@ -417,6 +417,8 @@ func _run() -> void:
 			"tower":
 				await _look(rig, Vector3(-22.0, 0.0, 0.0), 20.0)
 				await _save("tower")
+			"dark":
+				await _stage_dark(rig, hud)
 			"edge":
 				await _look(rig, Vector3(6.0, 0.0, 8.0), 27.0)
 				await _save("edge")
@@ -777,8 +779,12 @@ func _own_cards(game: Game, rig: CameraRig, hud: CanvasLayer) -> void:
 func _augments(game: Game, hud: CanvasLayer) -> void:
 	hud.visible = true
 	var hero: Champion = game.local_champion
-	var hands: Array = [["snowball_professor", "elephant_on_ice", "mosquito_bite"], ["wounded_elephant", "a_big_friend", "never_stops_growing"],
-			["duck_parade", "phoenix_feather", "colossus"], ["falling_stars", "living_blizzard", "black_hole"]]
+	var own: Array = AugmentDB.AUGMENTS.keys().filter(func(id: String) -> bool: return AugmentDB.AUGMENTS[id].get("hero", "") == hero.champion_id)
+	var hands: Array = [["snowball_professor", "elephant_on_ice", "mosquito_bite"], ["wounded_elephant", "echo", "again_again"],
+			["duck_parade", "unstoppable", "revolution"], ["falling_stars", own[0] if not own.is_empty() else "colossus", "black_hole"]]
+	hero.blink_to(Arena.fountain_position(hero.team))  # Cards are only taken there, or while down.
+	hero.has_left_fountain = false
+	await _wait(0.4)
 	for i: int in range(hands.size()):
 		hero.augment_offer = PackedStringArray(hands[i])
 		hero.augment_rerolls = PackedInt32Array([1, 1, 0])
@@ -2048,6 +2054,37 @@ func _sides(game: Game, rig: CameraRig) -> void:
 		await _wait(1.6)
 		await _save("side_%d" % number)
 		number += 1
+
+
+## What the own team sees, from the middle to the enemy base, and the same places with the light on.
+func _stage_dark(rig: CameraRig, hud: CanvasLayer) -> void:
+	var game: Game = Game.current
+	var x: float = 0.0
+	for champion: Champion in game.champions:
+		champion.brain = null
+		x += 2.0
+		if champion.team == game.local_team():
+			champion.blink_to(Vector3(-4.0 - x * 0.6, 0.0, -5.0 + x))
+		else:
+			champion.blink_to(Vector3(6.0 + x * 1.7, 0.0, -9.0 + x))
+		champion.order_stop()
+	for k: int in range(6):
+		game.spawn_minion(Minion.MinionType.MELEE, GameConst.TEAM_RED, 0.0, Vector3(44.0 + k, 0.0, -4.0 + 1.6 * k))
+		game.spawn_minion(Minion.MinionType.MELEE, GameConst.TEAM_BLUE, 0.0, Vector3(3.0 + k, 0.0, -4.0 + 1.6 * k))
+	var hud_was: bool = hud.visible
+	hud.visible = true
+	await _wait(1.0)
+	for on: bool in [true, false]:
+		game.sight.on = on
+		await _wait(0.8)
+		for place: Array in [["mid", 2.0], ["front", 24.0], ["base", 48.0]]:
+			await _look(rig, Vector3(place[1], 0.0, 0.0), 27.0)
+			await _save("%s_%s" % ["dark" if on else "light", place[0]])
+			if on and place[0] == "mid":
+				await _measure("dark")
+			elif place[0] == "mid":
+				await _measure("light")
+	hud.visible = hud_was
 
 
 func _stage_charge(game: Game) -> void:

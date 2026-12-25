@@ -74,7 +74,7 @@ func _build() -> void:
 		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(mark)
-	var title := UI.title(AugmentDB.display_name(augment), 19, _tint.lightened(0.35))
+	var title := UI.title(AugmentDB.title(augment), 19, _tint.lightened(0.35))
 	title.position = Vector2(8.0, 170.0)
 	title.size = Vector2(size.x - 16.0, 28.0)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

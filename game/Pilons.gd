@@ -241,7 +241,7 @@ func _rpc_fed(index: int, champion_id: int, count: int) -> void:
 	var critter: PoroCritter = _critters[index]
 	critter.wait_for_it(FLIGHT + 0.7)
 	Sfx.play_at("peanut_land", champion.global_position, -8.0)
-	_throw(champion.global_position + Vector3(0.0, 1.5, 0.0), critter, _munch.bind(index, count))
+	_throw(champion.global_position + Vector3(0.0, champion.bar_height * 0.6, 0.0), critter, _munch.bind(index, count))
 
 
 func _munch(index: int, count: int) -> void:
@@ -290,8 +290,10 @@ func _process(delta: float) -> void:
 		return
 	for i: int in range(places.size()):
 		_critters[i].goal = places[i]
+		_critters[i].visible = not _litters.has(i) and not _game.sight.hides(_critters[i].global_position)
 		for tiny: PoroCritter in _litters.get(i, []):
 			tiny.goal = places[i]
+			tiny.visible = not _game.sight.hides(tiny.global_position)
 	_offer_wait -= delta
 	if _offer_wait <= 0.0:
 		_offer_wait = 0.15

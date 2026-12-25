@@ -7,6 +7,8 @@ extends RefCounted
 ## or stun), "melee", "crowd" (three enemy heroes or more). Without it the card is of little use to the hero and is not
 ## offered.
 ## hero + slot: the card belongs to this hero alone and changes this ability of it (see Signatures).
+## about: the abilities a common card is about (0 to 3 are Q, W, E and R).
+## "{key}" in a text and the brackets behind a name show the keys the player uses for them.
 ## goal + prize: a quest. The prize is added to the numbers of the hero when the goal is reached.
 
 enum Tier { SILVER, GOLD, PRISMATIC }
@@ -78,7 +80,8 @@ const AUGMENTS: Dictionary = {
 	"a_big_friend": {"name": "A Big Friend", "tier": Tier.GOLD, "every": 45.0,
 		"text": "Every {every} seconds a war elephant of your own joins the fight."},
 	"again_again": {"name": "Again! Again!", "tier": Tier.GOLD,
-		"text": "A takedown makes Q, W and E ready at once."},
+		"about": [0, 1, 2],
+		"text": "A takedown makes {key} ready at once."},
 	"kick_them_down": {"name": "Kick Them Down", "tier": Tier.GOLD, "more": 0.17,
 		"text": "{more%} more damage to enemies who are slowed, rooted, stunned or silenced."},
 	"angry_bees": {"name": "Angry Bees", "tier": Tier.GOLD, "damage": 18.0, "damage_grow": 3.2, "ad": 0.08, "ap": 0.09, "bees": 3.0, "reach": 10.0,
@@ -102,7 +105,8 @@ const AUGMENTS: Dictionary = {
 	"phoenix_feather": {"name": "Phoenix Feather", "tier": Tier.PRISMATIC, "part": 0.55, "time": 2.2, "every": 100.0,
 		"text": "When you would fall, you freeze for {time} seconds and rise again with {part%} health. Once every {every} seconds."},
 	"echo": {"name": "Echo", "tier": Tier.PRISMATIC, "wait": 1.1,
-		"text": "Your ultimate goes off a second time, for free."},
+		"about": [3],
+		"text": "Your ultimate ({key}) goes off a second time, for free."},
 	"perpetual_motion": {"name": "Perpetual Motion", "tier": Tier.PRISMATIC, "less": 1.0, "every": 0.4,
 		"text": "Every ability that hits a hero shortens your other cooldowns by {less} second."},
 	"twin_tusks": {"name": "Twin Tusks", "tier": Tier.PRISMATIC, "needs": "attacker", "part": 0.5, "stats": {"as": 0.20},
@@ -118,52 +122,55 @@ const AUGMENTS: Dictionary = {
 		"reach": 11.0, "size": 2.4,
 		"text": "In a fight a star falls on an enemy hero every {every} seconds."},
 	"unstoppable": {"name": "Unstoppable", "tier": Tier.PRISMATIC, "time": 5.0, "haste": 0.30, "less": 0.30,
-		"text": "After your ultimate nothing can stop you for {time} seconds: no slow, no stun, {haste%} faster, {less%} less damage taken."},
+		"about": [3],
+		"text": "After your ultimate ({key}) nothing can stop you for {time} seconds: no slow, no stun, {haste%} faster, {less%} less damage taken."},
 	"jackpot": {"name": "Jackpot", "tier": Tier.PRISMATIC, "gold": 2700.0,
 		"text": "{gold} gold. Now."},
 	"duck_parade": {"name": "Duck Parade", "tier": Tier.PRISMATIC, "damage": 12.0, "damage_grow": 2.6, "ad": 0.07, "ap": 0.08, "ring": 2.5,
 		"every": 0.9, "ducks": 5.0,
 		"text": "{ducks} rubber ducks march around you and run over everybody they meet."},
 	"black_hole": {"name": "Black Hole", "tier": Tier.PRISMATIC, "reach": 6.0, "wait": 0.35, "stats": {"haste": 15},
-		"text": "Your ultimate first pulls all enemy heroes around its target together. +15 ability haste."},
+		"about": [3],
+		"text": "Your ultimate ({key}) first pulls all enemy heroes around its target together. +15 ability haste."},
 	"revolution": {"name": "Revolution", "tier": Tier.PRISMATIC, "less": 0.5,
-		"text": "Your ultimate is ready in half the time."},
+		"about": [3],
+		"text": "Your ultimate ({key}) is ready in half the time."},
 	"blood_moon": {"name": "Blood Moon", "tier": Tier.PRISMATIC, "more": 0.12, "stats": {"omnivamp": 0.22},
 		"text": "All your damage is {more%} higher and heals you for 22% of it."},
 
 	# --- One hero, one ability ------------------------------------------------------------------
 	"two_of_a_pack": {"name": "Two of a Pack", "tier": Tier.GOLD, "hero": "erez", "slot": 0, "time": 3.5,
-		"text": "Pack Strike can be used a second time within {time} seconds."},
+		"text": "Pack Strike ({key}) can be used a second time within {time} seconds."},
 	"leader_of_the_pack": {"name": "Leader of the Pack", "tier": Tier.PRISMATIC, "hero": "erez", "slot": 3, "further": 0.5, "back": 0.6, "time": 5.0,
-		"text": "Apex Predator Charge goes {further%} further and runs over everybody in its way. A takedown soon after gives back {back%} of the wait."},
+		"text": "Apex Predator Charge ({key}) goes {further%} further and runs over everybody in its way. A takedown soon after gives back {back%} of the wait."},
 	"three_suns": {"name": "Three Suns", "tier": Tier.GOLD, "hero": "stephen", "slot": 0, "count": 3.0, "spread": 26.0,
-		"text": "Solar Orb becomes {count} orbs that fly in a fan."},
+		"text": "Solar Orb ({key}) becomes {count} orbs that fly in a fan."},
 	"long_day": {"name": "The Long Day", "tier": Tier.PRISMATIC, "hero": "stephen", "slot": 3, "wider": 1.0, "further": 0.5, "more": 0.5,
-		"text": "Radiant Blessing is twice as wide, reaches {further%} further and heals {more%} more."},
+		"text": "Radiant Blessing ({key}) is twice as wide, reaches {further%} further and heals {more%} more."},
 	"family_pack": {"name": "Family Pack", "tier": Tier.GOLD, "hero": "yakir", "slot": 0, "count": 3.0, "spread": 30.0,
-		"text": "Energy Drink Toss throws {count} cans, and they fly through everybody."},
+		"text": "Energy Drink Toss ({key}) throws {count} cans, and they fly through everybody."},
 	"second_helping": {"name": "Second Helping", "tier": Tier.PRISMATIC, "hero": "yakir", "slot": 3, "count": 3.0, "every": 1.1, "part": 0.5, "heal": 0.6,
-		"text": "The Grand Feast is served {count} times in a row. The later servings deal {part%} of the damage, and every one heals your friends for {heal%}."},
+		"text": "The Grand Feast ({key}) is served {count} times in a row. The later servings deal {part%} of the damage, and every one heals your friends for {heal%}."},
 	"feedback_loop": {"name": "Feedback Loop", "tier": Tier.GOLD, "hero": "amit", "slot": 0, "less": 0.7,
-		"text": "Rock Powerchord flies through everybody, and every basic attack brings it back {less} seconds sooner."},
+		"text": "Rock Powerchord ({key}) flies through everybody, and every basic attack brings it back {less} seconds sooner."},
 	"world_tour": {"name": "World Tour", "tier": Tier.PRISMATIC, "hero": "amit", "slot": 3, "count": 5.0, "every": 0.8, "part": 0.3,
-		"text": "Grand Concert does not stop after the first song: it goes on for 3 more seconds and strikes 4 more times for {part%} of the damage."},
+		"text": "Grand Concert ({key}) does not stop after the first song: it goes on for 3 more seconds and strikes 4 more times for {part%} of the damage."},
 	"double_espresso": {"name": "Double Espresso", "tier": Tier.GOLD, "hero": "nissim", "slot": 2, "count": 2.0, "every": 0.9, "part": 0.8, "wider": 0.25,
-		"text": "Coffee Break is {wider%} larger and is poured a second time, for {part%} of the damage."},
+		"text": "Coffee Break ({key}) is {wider%} larger and is poured a second time, for {part%} of the damage."},
 	"checkmate": {"name": "Checkmate", "tier": Tier.PRISMATIC, "hero": "nissim", "slot": 3, "count": 3.0, "spread": 44.0,
-		"text": "Master Plan fires {count} beams at once. Whoever is hit by one of them has nowhere to go."},
+		"text": "Master Plan ({key}) fires {count} beams at once. Whoever is hit by one of them has nowhere to go."},
 	"full_belly": {"name": "Full Belly", "tier": Tier.GOLD, "hero": "rogo", "slot": 1, "share": 0.09, "reach": 3.6, "wait": 2.5,
-		"text": "{wait} seconds after Iron Belly it bursts and deals {share%} of your health as magic damage to everybody around you."},
+		"text": "{wait} seconds after Iron Belly ({key}) it bursts and deals {share%} of your health as magic damage to everybody around you."},
 	"meteor": {"name": "Meteor", "tier": Tier.PRISMATIC, "hero": "rogo", "slot": 3, "further": 0.6, "wider": 0.25, "pull": 0.35,
-		"text": "Cataclysmic Crush reaches {further%} further, is {wider%} larger and pulls everybody into its middle."},
+		"text": "Cataclysmic Crush ({key}) reaches {further%} further, is {wider%} larger and pulls everybody into its middle."},
 	"mirror_mirror": {"name": "Mirror, Mirror", "tier": Tier.GOLD, "hero": "edgy", "slot": 1, "back": 0.3, "time": 3.5,
-		"text": "For {time} seconds after Mirror Sheen, {back%} of the damage you take goes back to whoever dealt it."},
+		"text": "For {time} seconds after Mirror Sheen ({key}), {back%} of the damage you take goes back to whoever dealt it."},
 	"everybody_is_invited": {"name": "Everybody Is Invited", "tier": Tier.PRISMATIC, "hero": "edgy", "slot": 3, "part": 0.5, "reach": 7.0,
-		"text": "Dazzling Pavilion shelters your friends as well: everybody within {reach} m gets {part%} of the shield."},
+		"text": "Dazzling Pavilion ({key}) shelters your friends as well: everybody within {reach} m gets {part%} of the shield."},
 	"rolls_back": {"name": "It Rolls Back", "tier": Tier.GOLD, "hero": "duckduck", "slot": 0, "part": 0.7,
-		"text": "Jachnun Roll turns around at its end, rolls back to you and hits a second time for {part%} of the damage."},
+		"text": "Jachnun Roll ({key}) turns around at its end, rolls back to you and hits a second time for {part%} of the damage."},
 	"reply_all": {"name": "Reply All", "tier": Tier.PRISMATIC, "hero": "duckduck", "slot": 3,
-		"text": "Report is not only heard in front of you: it hits everybody around you."},
+		"text": "Report ({key}) is not only heard in front of you: it hits everybody around you."},
 
 	# --- Quests ---------------------------------------------------------------------------------
 	"long_migration": {"name": "The Long Migration", "tier": Tier.SILVER, "goal": 600.0, "stats": {"hp": 60}, "prize": {"ms_pct": 0.15, "hp": 340},
@@ -192,17 +199,33 @@ static func display_name(id: String) -> String:
 	return String(AUGMENTS.get(id, {}).get("name", id))
 
 
+## The keys of the abilities the card is about: "R", "Q, W and E", or nothing.
+static func keys(id: String) -> String:
+	var entry: Dictionary = AUGMENTS.get(id, {})
+	var slots: Array = [entry["slot"]] if entry.has("slot") else entry.get("about", [])
+	var names: Array = slots.map(func(slot: int) -> String: return Keys.label("ability_" + "qwer"[slot]))
+	if names.size() < 2:
+		return "".join(names)
+	return ", ".join(names.slice(0, -1)) + " and " + String(names[-1])
+
+
+## The name with the ability it is about: "Two of a Pack (Q)".
+static func title(id: String) -> String:
+	var about: String = keys(id)
+	return display_name(id) if about.is_empty() else "%s (%s)" % [display_name(id), about.replace(" and ", ", ")]
+
+
 static func color(id: String) -> Color:
 	return TIER_COLORS[tier(id)]
 
 
 static func text(id: String) -> String:
-	return Wording.fill(String(AUGMENTS[id]["text"]), AUGMENTS[id])
+	return Wording.fill(String(AUGMENTS[id]["text"]), AUGMENTS[id], {"key": keys(id)})
 
 
 static func describe(id: String) -> String:
 	return "[b][color=#%s]%s[/color][/b]  [color=#9aa4b2](%s)[/color]\n%s" % [color(id).lightened(0.2).to_html(false),
-			display_name(id), TIER_NAMES[tier(id)], text(id)]
+			title(id), TIER_NAMES[tier(id)], text(id)]
 
 
 static func icon(id: String) -> Texture2D:

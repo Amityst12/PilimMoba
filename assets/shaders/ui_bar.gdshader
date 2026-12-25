@@ -6,6 +6,7 @@ uniform float value = 1.0;
 uniform float trail = 1.0;
 uniform float shield = 0.0;
 uniform float ticks = 0.0;      // Thin marks over the full width.
+uniform float parts = 0.0;      // Big parts: a strong line from top to bottom after each of them.
 uniform float low = 0.0;
 uniform float gain = 0.0;       // Flash after healing.
 uniform vec4 deep : source_color = vec4(0.03, 0.30, 0.10, 1.0);
@@ -41,7 +42,11 @@ void fragment() {
 	c = mix(c, vec3(0.80, 0.90, 1.0) * weave * (1.15 - 0.5 * UV.y), covered);
 	if (ticks > 0.5) {
 		float mark = abs(fract(x * ticks + 0.5) - 0.5) / ticks * size.x;
-		c *= 1.0 - 0.60 * (1.0 - smoothstep(0.4, 1.1, mark)) * step(UV.y, 0.55) * step(0.01, x);
+		c *= 1.0 - (parts > 0.0 ? 0.42 : 0.60) * (1.0 - smoothstep(0.4, 1.1, mark)) * step(UV.y, parts > 0.0 ? 0.42 : 0.55) * step(0.01, x);
+	}
+	if (parts > 0.0) {
+		float line = abs(fract(x * parts + 0.5) - 0.5) / parts * size.x;
+		c *= 1.0 - 0.92 * (1.0 - smoothstep(1.0, 1.9, line)) * step(0.5 / parts, x);
 	}
 	vec3 rim = vec3(0.83, 0.64, 0.31) * (1.05 - 0.75 * UV.y);
 	c = mix(c, rim, smoothstep(-1.9, -1.1, d));

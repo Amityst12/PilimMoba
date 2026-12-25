@@ -2,8 +2,8 @@ class_name SpiritHerd
 extends Node3D
 ## Stampede: small spirit elephants gallop beside the hero for as long as the spell lasts.
 
-const SIZE: float = 0.62
-const SPOTS: Array[Vector3] = [Vector3(-1.55, 0.0, 0.35), Vector3(1.55, 0.0, 0.75), Vector3(-0.35, 0.0, 2.15)]
+const SIZE: float = 0.74
+const SPOTS: Array[Vector3] = [Vector3(-2.05, 0.0, 0.45), Vector3(2.05, 0.0, 0.95), Vector3(-0.45, 0.0, 2.75)]
 
 var _hero: Champion
 var _material: StandardMaterial3D

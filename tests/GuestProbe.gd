@@ -77,9 +77,11 @@ func _host() -> void:
 	await _wait(1.0)
 	(guest.get_perk(&"hunting_season") as AugmentPerks.Quest).go_on(guest, 99.0)
 	guest.blink_to(Vector3(30.0 * Arena.team_sign(guest.team), 0.0, 3.0))
-	game.pilons.places[0] = guest.global_position + Vector3(2.0, 0.0, 0.0)
+	game.pilons.places[0] = guest.global_position + Vector3(3.1, 0.0, 0.0)  # Closer, and it runs from a stranger.
 	await _until(func() -> bool: return game.pilons.meals[0] == 1, 5.0)
 	_check(game.pilons.meals[0] == 1, "the guest cannot feed a pilon: %s" % game.pilons.meals)
+	var scare: Champion = game.champions.filter(func(c: Champion) -> bool: return c.team != guest.team)[0]
+	scare.blink_to(guest.global_position + Vector3(5.0, 0.0, 0.0))
 	game.play_sound_at("powerup", guest.global_position)
 	await _wait(0.4)
 	print("GUESTPROBE PILONS host ", Array(game.pilons.places).map(func(at: Vector3) -> String: return "%.1f/%.1f" % [at.x, at.z]))
@@ -130,6 +132,10 @@ func _guest() -> void:
 	game.fell.connect(func(_killer: int, rows: Array) -> void: _falls.append(rows))
 	_check(hero.look == 2 and hero.mastery > 0, "the look of the hero in the match")
 	_check(GameConst.swapped == (hero.team == GameConst.TEAM_RED) and GameConst.team_color(hero.team) == GameConst.COLOR_BLUE, "the own team is not blue")
+	# Enemies in their base are in the dark, on the screen of a guest as well.
+	var foes: Array = game.champions.filter(func(c: Champion) -> bool: return c.team != hero.team)
+	_check(await _until(func() -> bool: return foes.all(func(c: Champion) -> bool: return not c.visible and not game.sight.shows(c)), 3.0), "an enemy in the enemy base is seen")
+	_check(game.champions.all(func(c: Champion) -> bool: return c.team != hero.team or (c.visible and game.sight.shows(c))), "a friend is hidden")
 	# Cards.
 	_check(await _until(func() -> bool: return hero.augment_offer.size() == 3, 6.0), "no cards")
 	var hand: PackedStringArray = hero.augment_offer.duplicate()
@@ -174,19 +180,23 @@ func _guest() -> void:
 	_check(game.pilons.snacks == Pilons.SNACKS, "%d peanuts in the pocket" % game.pilons.snacks)
 	var sounds: Array[String] = []
 	Sfx.played.connect(func(sound: String) -> void: sounds.append(sound))
-	_check(await _until(func() -> bool: return game.pilons.nearest(hero.global_position, 4.0) == 0, 6.0), "no pilon: %s" % game.pilons.places)
+	_check(await _until(func() -> bool: return game.pilons.nearest(hero.global_position, 5.0) == 0, 6.0), "no pilon: %s" % game.pilons.places)
+	_check(not hero.can_shop(), "the shop and the cards look open on the bridge")
 	game.pilons.ask()
 	_check(await _until(func() -> bool: return game.pilons.meals[0] == 1 and game.pilons.snacks == Pilons.SNACKS - 1, 3.0), "it is not fed: %s, %d left" % [game.pilons.meals, game.pilons.snacks])
 	print("GUESTPROBE PILONS guest ", Array(game.pilons.places).map(func(at: Vector3) -> String: return "%.1f/%.1f" % [at.x, at.z]))
+	_check(await _until(func() -> bool: return foes.any(func(c: Champion) -> bool: return c.visible and game.sight.shows(c) and c.planar_distance_to_point(hero.global_position) < 9.0), 4.0), "an enemy close by stays hidden")
 	_check(game.has_node("World/SnowParticles") or Fx.is_headless(), "no snow falls here")
 	_check(await _until(func() -> bool: return game.rain.points.size() >= PeanutRain.FEWEST, 4.0) and game.rain.is_coming(), "no rain")
 	var purse: int = hero.gold
 	_check(await _until(func() -> bool: return game.rain.taken.has(1), 14.0), "nobody gets a peanut")
 	_check(await _until(func() -> bool: return hero.gold >= purse + PeanutRain.GOLD, 2.0), "no gold from the peanut: %d, now %d" % [purse, hero.gold])
 	_check(await _until(func() -> bool: return game.champions.any(func(c: Champion) -> bool: return game.is_nemesis(c)), 9.0), "no nemesis")
+	_check(await _until(func() -> bool: return hero.dead, 3.0) and hero.can_shop(), "the shop looks closed while down")
 	_check(_falls.size() >= GameConst.NEMESIS_FROM, "%d reports of a fall" % _falls.size())
 	# The end.
 	_check(await _until(func() -> bool: return game.phase == Game.Phase.ENDED, 9.0), "no end")
+	_check(await _until(func() -> bool: return game.champions.all(func(c: Champion) -> bool: return c.visible), 1.0), "still dark after the end")
 	# The play of the match: seen by this guest, shown by this guest, and the server does not interfere.
 	_check(game.replay.has_clip(), "no play of the match")
 	_check(await _until(func() -> bool: return game.replay.playing, 8.0), "the replay does not begin")

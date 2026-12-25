@@ -250,7 +250,7 @@ class Orbit extends Node3D:
 	func _process(delta: float) -> void:
 		_age += delta
 		left -= delta
-		global_basis = Basis(Vector3.UP, _age * spin).scaled(scale)
+		rotation.y = _age * spin - champion.visual.rotation.y  # Turns on its own, however the hero turns.
 		if not _ending and (left <= 0.0 or champion.dead or (shield_bound and _age > 0.5 and champion.shield <= 0.0)):
 			finish()
 
@@ -333,7 +333,7 @@ static func status(champion: Champion, flag: int) -> Node3D:
 	if flag >= GameConst.FLAG_BURNING:
 		return PerkFx.status(champion, flag)
 	if flag == GameConst.FLAG_STUNNED:
-		return orbit(champion, "sun", 4, 0.55, champion.bar_height - 0.25, 0.20, INF, 5.0, null, 0.0, false)
+		return orbit(champion, "sun", 4, 0.55, champion.bar_height / champion.build - 0.25, 0.20, INF, 5.0, null, 0.0, false)
 	var node := Node3D.new()
 	champion.visual.add_child(node)
 	if flag == GameConst.FLAG_ROOTED:
@@ -382,7 +382,7 @@ static func end_status(node: Node3D) -> void:
 static func buffalo_ready(champion: Champion, color: Color) -> Node3D:
 	var node := Node3D.new()
 	champion.visual.add_child(node)
-	var horns := spirit(node, "horns", Vector3(0.0, champion.bar_height - 0.38, -0.05), 0.01, color.lightened(0.35))
+	var horns := spirit(node, "horns", Vector3(0.0, champion.bar_height / champion.build - 0.38, -0.05), 0.01, color.lightened(0.35))
 	horns.create_tween().tween_property(horns, "scale", Vector3.ONE * 1.4, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var embers := CPUParticles3D.new()
 	embers.amount = amount(30)
@@ -537,7 +537,7 @@ static func shout_word(root: Node, word: String, from: Vector3, to: Vector3, col
 
 ## REPORT!: sound races through the fan, tears the ground open and blows the snow away.
 static func shout(root: Node, from: Vector3, dir: Vector3, reach: float, degrees: float, color: Color) -> void:
-	var mouth: Vector3 = from + dir * 1.0 + Vector3(0.0, 1.9, 0.0)
+	var mouth: Vector3 = from + (dir * 1.0 + Vector3(0.0, 1.9, 0.0)) * Champion.BUILD
 	fan(ground(root, from, reach, Ground.CRACKS, color, 0.14, 0.9, 0.8), dir, degrees)
 	for i: int in range(4):
 		_later(root, i * 0.10, func() -> void:
@@ -560,12 +560,12 @@ static func shout(root: Node, from: Vector3, dir: Vector3, reach: float, degrees
 		else:
 			blast.mesh = Fx._spark_mesh(color.lightened(0.3), 0.20, true)
 		root.add_child(blast)
-		blast.position = from + dir * 0.9 + Vector3(0.0, 0.5 if kind == 0 else 1.5, 0.0)
+		blast.position = from + (dir * 0.9 + Vector3(0.0, 0.5 if kind == 0 else 1.5, 0.0)) * Champion.BUILD
 		blast.emitting = true
 		Fx._auto_free(blast, 1.0)
 	Fx.star(root, mouth, color.lightened(0.5), 6.0, 0.35)
 	Fx.flash_light(root, from + dir * reach * 0.45 + Vector3(0.0, 1.0, 0.0), color, 11.0, reach * 1.5, 0.6)
-	shout_word(root, "REPORT!", mouth, from + dir * reach * 0.52 + Vector3(0.0, 2.7, 0.0), Color(0.95, 0.80, 1.0), 1.15)
+	shout_word(root, "REPORT!", mouth, from + dir * reach * 0.52 + Vector3(0.0, 3.3, 0.0), Color(0.95, 0.80, 1.0), 1.3)
 
 
 # --- Casts ----------------------------------------------------------------------------------------
@@ -586,14 +586,14 @@ static func cast(champion: Champion, ability: AbilityData) -> void:
 		champion.shield_color = color
 		champion.renew_bubble()
 	if ability.is_ultimate:
-		ground(root, pos, 2.7, Ground.RUNE, color, 0.25, 0.55, 0.5, 5.0)
-		wall(root, pos, 2.6, 2.6, color, 0.6)
-		motes(root, pos, color, 1.7, 22, 1.1)
-		Fx.star(root, pos + Vector3(0.0, 1.4, 0.0), color.lightened(0.3), 5.0, 0.4)
+		ground(root, pos, 3.4, Ground.RUNE, color, 0.25, 0.55, 0.5, 5.0)
+		wall(root, pos, 3.3, 3.6, color, 0.6)
+		motes(root, pos, color, 2.2, 22, 1.1, 2.4)
+		Fx.star(root, pos + Vector3(0.0, 2.1, 0.0), color.lightened(0.3), 6.5, 0.4)
 		Fx.flash_light(root, pos, color, 6.0, 9.0, 0.6)
 		Game.current.shake_camera_at(pos, 0.3)
 	elif not (ability is SelfBuffAbility):
-		ground(root, pos, 1.3, Ground.RUNE, color, 0.12, 0.10, 0.3, 4.0)
+		ground(root, pos, 1.8, Ground.RUNE, color, 0.12, 0.10, 0.3, 4.0)
 	match String(ability.id):
 		"pack_strike":
 			pack(champion, 2, Color(0.35, 0.62, 1.0), 0.95, 0.28)
@@ -601,24 +601,24 @@ static func cast(champion: Champion, ability: AbilityData) -> void:
 			pack(champion, 4, Color(1.0, 0.25, 0.22), 1.45, 0.48)
 		"beast_ward":
 			orbit(champion, "wolf", 3, 1.45, 0.25, 0.62, 3.0, -3.4, shell_material(Shell.SPIRIT, Color(0.3, 0.9, 1.0)))
-			wall(root, pos, 2.4, 1.5, color, 0.45)
+			wall(root, pos, 3.3, 2.1, color, 0.45)
 		"time_out":
-			ground(root, pos, 1.9, Ground.RUNE, Color(0.35, 0.8, 1.0), 0.2, 1.5, 0.5, 12.0)
+			ground(root, pos, 2.6, Ground.RUNE, Color(0.35, 0.8, 1.0), 0.2, 1.5, 0.5, 12.0)
 			overhead(champion, "hourglass", 0.95, 1.5)
 		"iron_belly":
 			orbit(champion, "ironplate", 6, 1.25, 0.55, 0.95, 3.0, 2.2, null, -PI * 0.5)
-			Fx.star(root, pos + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.5, 0.4), 3.4, 0.3)
-			wall(root, pos, 2.2, 1.2, Color(1.0, 0.3, 0.2), 0.4)
+			Fx.star(root, pos + Vector3(0.0, 1.5, 0.0), Color(1.0, 0.5, 0.4), 4.6, 0.3)
+			wall(root, pos, 3.0, 1.7, Color(1.0, 0.3, 0.2), 0.4)
 		"hot_snack_drop":
 			orbit(champion, "pastry", 5, 1.25, 1.0, 0.95, 3.0, 2.8)
 			motes(root, pos, Color(1.0, 0.72, 0.35), 0.9, 16)
 		"mirror_sheen":
 			orbit(champion, "mirror", 5, 1.35, 0.35, 0.62, 3.0, 2.4, null, -PI * 0.5)
-			Fx.star(root, pos + Vector3(0.0, 1.5, 0.0), Color(1.0, 0.9, 1.0), 4.0, 0.35)
+			Fx.star(root, pos + Vector3(0.0, 2.2, 0.0), Color(1.0, 0.9, 1.0), 5.2, 0.35)
 		"dazzling_pavilion":
-			orbit(champion, "mirror", 8, 2.35, 0.0, 1.05, 5.0, 0.5, null, -PI * 0.5)
-			erupt(root, pos, "crystal", 10, 3.0, 1.0, 0.6, tinted_material(PRISM), 0.85)
-			ground(root, pos, 2.9, Ground.RUNE, PRISM, 0.3, 2.2, 0.6, 8.0)
+			orbit(champion, "mirror", 8, 2.0, 0.0, 0.95, 5.0, 0.5, null, -PI * 0.5)
+			erupt(root, pos, "crystal", 10, 3.6, 1.2, 0.6, tinted_material(PRISM), 0.85)
+			ground(root, pos, 3.6, Ground.RUNE, PRISM, 0.3, 2.2, 0.6, 8.0)
 		"radiant_blessing":
 			overhead(champion, "sun", 1.3, (ability as BeamAbility).charge_time + 0.2, 3.2)
 		"master_plan":
@@ -628,7 +628,7 @@ static func cast(champion: Champion, ability: AbilityData) -> void:
 			motes(root, pos, Color(0.5, 1.0, 0.8), 0.8, 14)
 		"shoulder_warm_up":
 			_warm_up(champion, 3.0)
-			wall(root, pos, 1.9, 1.3, color, 0.4)
+			wall(root, pos, 2.6, 1.8, color, 0.4)
 			Fx.snow_puff(root, pos + Vector3(0.0, 0.2, 0.0), amount(10), 2.6, 0.7)
 		"midnight_feathers":
 			orbit(champion, "feather", 9, 1.25, 1.0, 1.15, 3.0, -3.4, null, 0.4)
@@ -642,7 +642,7 @@ static func cast(champion: Champion, ability: AbilityData) -> void:
 			air.radial_accel_max = -22.0
 			air.mesh = Fx._spark_mesh(color.lightened(0.45), 0.13, true)
 			root.add_child(air)
-			air.position = pos - champion.visual.global_basis.z * 1.1 + Vector3(0.0, 1.9, 0.0)
+			air.position = pos - champion.visual.global_basis.z * 1.1 + Vector3(0.0, 1.9 * champion.build, 0.0)
 			air.emitting = true
 			Fx._auto_free(air, 1.2)
 		"pop_slide":
@@ -650,7 +650,7 @@ static func cast(champion: Champion, ability: AbilityData) -> void:
 			ground(root, pos, 1.9, Ground.SOUND, color, 0.4, 0.0, 0.2)
 		"solar_orb", "rock_powerchord", "tactical_decree", "energy_drink_toss", "jachnun_roll":
 			var forward: Vector3 = -champion.visual.global_basis.z
-			Fx.star(root, pos + forward * 0.9 + Vector3(0.0, 1.1, 0.0), color.lightened(0.2), 2.6, 0.25)
+			Fx.star(root, pos + forward * 0.9 + Vector3(0.0, 1.1 * champion.build, 0.0), color.lightened(0.2), 3.4, 0.25)
 
 
 ## Called when a dash comes to a stop.
@@ -1002,7 +1002,7 @@ static func beam_charge(beam: BeamEffect) -> void:
 	gather.damping_max = 0.0
 	gather.mesh = Fx._spark_mesh(beam.tint, 0.12, true)
 	root.add_child(gather)
-	gather.position = pos + beam.direction * 0.8 + Vector3(0.0, 1.1, 0.0)
+	gather.position = pos + (beam.direction * 0.8 + Vector3(0.0, 1.1, 0.0)) * Champion.BUILD
 	gather.emitting = true
 	Fx._auto_free(gather, beam.charge + 0.6)
 
@@ -1021,7 +1021,7 @@ static func beam_fire(beam: BeamEffect) -> void:
 			wall(root, p, beam.width * 0.9, 1.6, beam.tint, 0.4)
 			motes(root, p, beam.tint.lightened(0.2), beam.width * 0.7, 10, 0.9, 2.2, 0.12))
 	var end: Vector3 = from + beam.direction * beam.length + Vector3(0.0, 1.0, 0.0)
-	Fx.star(root, from + beam.direction * 0.9 + Vector3(0.0, 1.1, 0.0), beam.tint.lightened(0.4), 6.5, 0.4)
+	Fx.star(root, from + (beam.direction * 0.9 + Vector3(0.0, 1.1, 0.0)) * Champion.BUILD, beam.tint.lightened(0.4), 6.5, 0.4)
 	Fx.star(root, end, beam.tint.lightened(0.3), 6.0, 0.4)
 	Fx.burst(root, end, beam.tint, amount(30), 11.0, 0.6, 0.2)
 	Fx.flash_light(root, from + beam.direction * beam.length * 0.5, beam.tint, 10.0, beam.length * 0.8, 0.5)

@@ -103,13 +103,14 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 
 ## 🎲 Modes
 
-- **Mayhem**: the bridge with **augments**. At levels 3, 7, 11 and 15 everybody picks one of three cards of the same tier. There are 69 of them: plain ones, wild ones, sixteen that belong to one hero alone and change one of his abilities, and quests that pay off when their goal is reached. Every card can be swapped for another one once.
+- **Mayhem**: the bridge with **augments**. At levels 3, 7, 11 and 15 everybody gets three cards of the same tier and picks one, before leaving the base or while down. There are 69 of them: plain ones, wild ones, sixteen that belong to one hero alone and change one of his abilities, and quests that pay off when their goal is reached. Every card can be swapped for another one once.
 - **Stampede**: everything faster, elephants everywhere, over in about eight minutes.
 - **ARAM**: the bridge without cards.
 
 ## 🌲 The Bridge
 
-- **Two towers and a Nexus** on each side. Until minute 10 towers are harder to break, from minute 13 on they take more damage every minute, so every match comes to an end.
+- **Two towers and a Nexus** on each side. Until minute 7 towers are harder to break, from minute 13 on they take more damage every minute, so every match comes to an end. Their shots get stronger from one to the next and ignore part of the armour: nobody survives long under a tower without minions.
+- **You see what your team sees**: around its heroes, minions and buildings. The rest of the bridge lies in the dark, on the map as well, and nobody can aim at an enemy there (`--no-fog` turns the light on for tests).
 - **Minions** meet in the middle every half minute. Every third wave, and later every wave, is led by a **war elephant** that draws the fire of the towers and breaks them.
 - **Health relics** lie beside the way and come back after a while. **Tall grass** hides whoever stands in it.
 - **The team that is behind** gets a little more gold, and ending a long streak pays well.

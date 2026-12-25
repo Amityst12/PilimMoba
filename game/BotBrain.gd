@@ -39,9 +39,11 @@ func think(delta: float, now: float) -> void:
 	if game == null or champion.dead:
 		return
 	_spend_skill_points()
-	_choose_card(now)
+	choose_card(now)
 	if champion.can_shop():
 		_shop()
+	if _card_time > 0.0:
+		return  # Out on the bridge it is too late for a card.
 
 	var enemy_champions: Array[Champion] = _enemy_champions_near(SIGHT_RANGE)
 	var enemy_tower: Tower = _nearest_enemy_tower(Tower.TOWER_RANGE + 6.0)
@@ -459,11 +461,12 @@ func _is_way_free(target: Entity) -> bool:
 	return true
 
 
-func _choose_card(now: float) -> void:
-	if champion.augment_offer.is_empty():
+## Called while it is down as well: that is the time to choose.
+func choose_card(now: float) -> void:
+	if champion.augment_offer.is_empty() or not champion.can_shop():
 		_card_time = 0.0
 	elif _card_time <= 0.0:
-		_card_time = now + randf_range(1.5, 5.0)
+		_card_time = now + randf_range(0.2, 0.9)
 	elif now >= _card_time:
 		_card_time = 0.0
 		champion.choose_augment(randi() % champion.augment_offer.size())

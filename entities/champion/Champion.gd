@@ -164,18 +164,28 @@ var _seen_items: PackedStringArray = []
 var _transparency: float = 0.0
 
 
+## Heroes tower over the minions: how much larger they are than their models, how much wider the circle is in which
+## they are hit, and how much more room they take up next to others.
+const BUILD: float = 1.5
+const GIRTH: float = 1.28
+const ELBOWS: float = 1.8
+
+
 func _ready() -> void:
 	data = ChampionDB.get_champion(StringName(champion_id))
 	if data == null:
 		data = ChampionDB.get_champion(ChampionDB.default_id())
-	radius = data.radius
-	body = data.radius * 1.32
+	build = BUILD
+	if visual:
+		visual.scale = Vector3.ONE * build
+	radius = data.radius * GIRTH
+	body = data.radius * ELBOWS
 	attack_projectile_style = data.attack_projectile_style
 	attack_projectile_speed = data.attack_projectile_speed
 	attack_windup_ratio = data.attack_windup
 	if data.attack_range > 2.5 and attack_projectile_style == &"":
 		attack_projectile_style = &"basic_ranged"
-	_plain_bar_height = bar_height
+	_plain_bar_height = bar_height * build * 0.98
 	nav_agent.radius = radius
 	nav_agent.avoidance_enabled = false
 	if visual and data.model_scene:
@@ -206,8 +216,8 @@ var _size_tween: Tween
 
 ## Growing and shrinking heroes: model, hit circle and health bar.
 func _apply_size() -> void:
-	radius = data.radius * body_size
-	body = data.radius * 1.32 * body_size
+	radius = data.radius * GIRTH * body_size
+	body = data.radius * ELBOWS * body_size
 	bar_height = _plain_bar_height * (0.25 + 0.75 * body_size)
 	var model: Node3D = visual.get_node_or_null("Model") as Node3D if visual else null
 	if model == null:
@@ -420,8 +430,7 @@ func _server_tick(delta: float, now: float) -> void:
 		if reveal_timer > 0.0:
 			reveal_timer -= delta
 		is_concealed = b_idx != -1 and reveal_timer <= 0.0
-	if not has_left_fountain and Game.current != null and not Game.current.is_in_fountain(self):
-		has_left_fountain = true
+	_watch_the_gate()
 	if spell_mark >= 0 and (now > _mark_until or Game.current.get_entity(spell_mark) == null or Game.current.get_entity(spell_mark).dead):
 		spell_mark = -1
 	if augment_offer.is_empty():
@@ -976,6 +985,7 @@ func worth() -> int:
 	return maxi(GameConst.KILL_GOLD - maxi(0, fall_streak - 1) * GameConst.WORTH_LESS_PER_FALL, GameConst.WORTH_LEAST)
 
 
+## Items are bought and augment cards are chosen before the hero leaves its base and whenever it is down.
 func can_shop() -> bool:
 	return dead or not has_left_fountain
 
@@ -1401,10 +1411,21 @@ func is_targetable_by(other_team: int) -> bool:
 	return not is_concealed or Game.current == null or Game.current.has_eyes_in_brush(other_team, current_brush_idx)
 
 
+## Whether this life has already begun for real. The host decides by it, a guest needs it for the shop and the cards.
+func _watch_the_gate() -> void:
+	if not has_left_fountain and Game.current != null and not Game.current.is_in_fountain(self):
+		has_left_fountain = true
+
+
 func _process(delta: float) -> void:
 	super._process(delta)
+	if not multiplayer.is_server() and Game.current != null and Game.current.is_playing():
+		if dead:
+			has_left_fountain = false
+		else:
+			_watch_the_gate()
 	_update_stealth_visuals()
-	if visual and Game.current and not Fx.is_headless():
+	if visual and visible and Game.current and not Fx.is_headless():
 		_update_dash_fx(delta)
 		_update_shield_fx(delta)
 		_update_status_fx()
@@ -1465,7 +1486,7 @@ func _update_shield_fx(delta: float) -> void:
 	if shield > 0.0 and not dead:
 		if _bubble == null:
 			var pavilion: bool = shield_style == "dazzling_pavilion"
-			_bubble = AbilityFx.bubble(visual, 2.7 if pavilion else 1.35, shield_color,
+			_bubble = AbilityFx.bubble(visual, 2.2 if pavilion else 1.3, shield_color,
 					AbilityFx.Shell.FACETS if pavilion else AbilityFx.Shell.BUBBLE)
 			var full: Vector3 = _bubble.scale
 			_bubble.scale = full * 0.3
@@ -1482,7 +1503,7 @@ func _update_shield_fx(delta: float) -> void:
 		tween.tween_property(popped, "scale", popped.scale * 1.35, 0.2).set_ease(Tween.EASE_OUT)
 		tween.parallel().tween_property(popped.material_override, "shader_parameter/fade", 0.0, 0.2).from(1.4)
 		tween.tween_callback(popped.queue_free)
-		Fx.shards(Game.current.local_fx_root(), display_position() + Vector3(0.0, 1.0, 0.0), shield_color.lightened(0.4), 9, 5.5, 0.13)
+		Fx.shards(Game.current.local_fx_root(), display_position() + Vector3(0.0, bar_height * 0.42, 0.0), shield_color.lightened(0.4), 9, 5.5, 0.17)
 	_seen_shield = shield
 
 

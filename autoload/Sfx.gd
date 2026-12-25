@@ -114,8 +114,8 @@ func _pick_player() -> AudioStreamPlayer:
 
 ## Plays a world sound, quieter the further it is from the camera.
 func play_at(sound: String, world_position: Vector3, volume_db: float = 0.0) -> void:
-	if not _enabled:
-		return
+	if not _enabled or (Game.current != null and Game.current.sight.hides(world_position)):
+		return  # What happens in the dark is not heard either.
 	var near: float = _nearness(world_position, HEARING_RANGE)
 	if near > 0.0:
 		play(sound, volume_db + linear_to_db(near), 0.05, _side_of(world_position))

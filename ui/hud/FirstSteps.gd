@@ -25,7 +25,7 @@ var _done: Label
 func setup(game: Game) -> void:
 	_game = game
 	_steps = [
-		["Choose a card", "At levels 3, 7, 11 and 15 you choose one of three. [b]1  2  3[/b] or a click.",
+		["Choose a card", "[b]1  2  3[/b] or a click, before you leave the base. The next ones come at levels 7, 11 and 15, while you are down.",
 			func() -> bool: return not _game.has_augments() or not _game.local_champion.augments.is_empty()],
 		["Walk and fight", "[b]Right click[/b] on the ground walks there, on an enemy attacks.",
 			func() -> bool: return _walked > 14.0],
