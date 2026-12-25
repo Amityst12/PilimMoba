@@ -102,11 +102,22 @@ func _host() -> void:
 	game.give_up.say(true)  # Nobody else is in the host's team, so that is enough.
 	_check(game.phase == Game.Phase.ENDED and game.winner_team == guest.team, "giving up does not end it")
 	await _wait(9.0)
+	var side: int = guest.team
 	NetworkManager.return_to_lobby()
 	await _wait(3.0)
+	NetworkManager.request_team(side)  # Both people in one team now: one asks, the other answers.
 	NetworkManager.start_match()
 	await _until(_playing, 40.0)
-	await _wait(9.0)
+	await _wait(5.0)
+	var second := Game.current
+	_check(second.local_champion.team == side, "the host is not in the team of the guest")
+	second.game_time = maxf(second.game_time, second.give_up.opens_at() + 1.0)
+	_check(await _until(func() -> bool: return int(second.give_up.vote.get("yes", 0)) == 1, 14.0), "nobody asks the host to give up: %s" % second.give_up.vote)
+	_check(int(second.give_up.vote.get("people", 0)) == 2 and not second.give_up.has_voted and second.phase == Game.Phase.PLAYING, "one of two decides: %s" % second.give_up.vote)
+	await _wait(1.5)
+	second.give_up.say(true)
+	_check(second.phase == Game.Phase.ENDED and second.winner_team != side and bool(second.report.get("gave_up", false)), "two of two do not end it")
+	await _wait(4.0)
 
 
 # --- The guest --------------------------------------------------------------------------------------
@@ -230,3 +241,11 @@ func _guest() -> void:
 	var second := Game.current
 	_check(second.champions.size() == 8 and second.local_champion.items.is_empty() and second.local_champion.kills == 0 and second.rivals.is_empty(), "the second match begins with leftovers")
 	_check(second.local_champion.augment_offer.size() == 3, "no cards in the second match")
+	# The host sits in the same team now.
+	_check(await _until(func() -> bool: return second.game_time >= second.give_up.opens_at(), 9.0), "the clock of the match does not reach a guest: %.1f" % second.game_time)
+	second.give_up.say(true)
+	_check(await _until(func() -> bool: return int(second.give_up.vote.get("yes", 0)) == 1 and int(second.give_up.vote.get("people", 0)) == 2, 3.0), "the vote of a guest: %s" % second.give_up.vote)
+	_check(second.give_up.has_voted, "whoever asks is asked again")
+	second.give_up.say(false)  # Too late to change it.
+	_check(await _until(func() -> bool: return second.phase == Game.Phase.ENDED, 9.0) and bool(second.report.get("gave_up", false)), "the match goes on: %s" % second.give_up.vote)
+	_check(second.winner_team != second.local_champion.team, "whoever gives up wins")
