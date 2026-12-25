@@ -184,6 +184,7 @@ const FORTIFIED_DAMAGE: float = 0.45
 const SIEGE_TIME: float = 780.0
 const SIEGE_PER_MINUTE: float = 0.15
 const CRACK_TIME: float = 1020.0
+const EARLY_SIEGE: float = 180.0  ## Without augments the fights are slower, so in classic ARAM the walls give in earlier.
 const CRACK_PER_WAVE: float = 0.2
 const BACKDOOR_MINION_RADIUS: float = 12.0
 

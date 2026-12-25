@@ -408,9 +408,15 @@ func rush() -> float:
 	return GameConst.RUSH if NetworkManager.match_mode == "stampede" else 1.0
 
 
+## The clock by which the walls give in. The first minutes stay protected in every mode.
+func siege_clock() -> float:
+	var time: float = game_time * rush()
+	return time + GameConst.EARLY_SIEGE * smoothstep(300.0, 600.0, time) if NetworkManager.match_mode == "aram" else time
+
+
 ## What is left of the damage that a tower or the Nexus takes at this time of the match.
 func siege_factor() -> float:
-	return GameConst.siege_factor(game_time * rush()) * (GameConst.RUSH_WALLS if rush() > 1.0 else 1.0)
+	return GameConst.siege_factor(siege_clock()) * (GameConst.RUSH_WALLS if rush() > 1.0 else 1.0)
 
 
 func has_augments() -> bool:
@@ -459,7 +465,7 @@ func _run_rules(delta: float) -> void:
 		_wave_number += 1
 		_next_wave_time += GameConst.WAVE_INTERVAL / rush()
 		_queue_wave()
-		if game_time * rush() >= GameConst.CRACK_TIME:
+		if siege_clock() >= GameConst.CRACK_TIME:
 			_crack_towers()
 		if _wave_number == 1:
 			announce("Minions have spawned!", Color(0.85, 0.9, 1.0), false, "minions")
@@ -490,7 +496,7 @@ func _run_rules(delta: float) -> void:
 
 
 func _crack_towers() -> void:
-	if game_time * rush() < GameConst.CRACK_TIME + GameConst.WAVE_INTERVAL:
+	if siege_clock() < GameConst.CRACK_TIME + GameConst.WAVE_INTERVAL:
 		announce("The cold is cracking the towers!", Color(0.65, 0.9, 1.0), true, "cold")
 	for structure: Entity in structures.duplicate():
 		if structure is Tower and not structure.dead and structure.is_vulnerable():
