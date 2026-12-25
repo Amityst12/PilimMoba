@@ -193,6 +193,53 @@ func _run() -> void:
 				await _save("units_front")
 				for u: Node3D in units:
 					u.get_parent().get_parent().queue_free()
+			"fall":
+				hud.visible = true
+				rig.set_process(true)
+				var fallen: Champion = game.local_champion
+				fallen.augment_offer = PackedStringArray()
+				fallen.augments = PackedStringArray(["cold_blood"])
+				var foes: Array = game.champions.filter(func(c: Champion) -> bool: return c.team != fallen.team)
+				fallen.health = 700.0
+				fallen.max_health = 1500.0
+				fallen.take_damage(120.0, GameConst.DamageType.PHYSICAL, foes[0])
+				for ability: AbilityData in (foes[0] as Champion).data.abilities:
+					fallen.take_damage(60.0 + 40.0 * randf(), GameConst.DamageType.MAGIC, foes[0], true, StringName(ability.style_id()))
+				fallen.take_damage(55.0, GameConst.DamageType.TRUE, foes[1], true, &"ignite")
+				fallen.take_damage(90.0, GameConst.DamageType.MAGIC, foes[1], true, &"thunder_echo")
+				fallen.take_damage(66.0, GameConst.DamageType.PHYSICAL, game.structures[0])
+				fallen.take_damage(9000.0, GameConst.DamageType.PHYSICAL, foes[1])
+				await _wait(1.6)
+				await _save("fall")
+			"shop":
+				hud.visible = true
+				rig.set_process(true)
+				var buyer: Champion = game.local_champion
+				buyer.has_left_fountain = false
+				buyer.blink_to(game.fountain_position(buyer.team))
+				buyer.order_stop()
+				buyer.level = 9
+				buyer.gold = 1650
+				buyer.items = PackedStringArray(["guardian_hammer", "iron_boots", "long_sword", "ruby_crystal"])
+				await _wait(0.4)
+				hud._toggle_shop()
+				await _wait(0.4)
+				await _save("shop_build")
+				hud._shop_modal._show_tab("all")
+				hud._select_shop_item("triple_tusk")
+				await _wait(0.3)
+				await _save("shop_all")
+				hud._shop_modal._show_tab("tank")
+				hud._select_shop_item("titan_plate")
+				await _wait(0.3)
+				await _save("shop_tank")
+				hud._shop_modal._show_tab("all")
+				hud._shop_modal._search.text = "heal"
+				hud._select_shop_item("ruby_crystal")
+				hud._shop_modal._pick_from_bag(1)
+				await _wait(0.3)
+				await _save("shop_search")
+				hud._toggle_shop()
 			"ui":
 				hud.visible = true
 				rig.set_process(true)
@@ -212,11 +259,21 @@ func _run() -> void:
 				await _save("ui_settings")
 				hud._open_settings()
 				game.winner_team = GameConst.TEAM_BLUE
+				var made_up: Dictionary = {}
+				for c: Champion in game.champions:
+					made_up[c.net_id] = [randi_range(6000, 42000), randi_range(9000, 38000), randi_range(300, 9000), randi_range(7000, 14000)]
+				var lead := PackedInt32Array([0])
+				for i: int in range(150):
+					lead.append(lead[-1] + randi_range(-260, 270) + (60 if i > 90 else -20))
+				game.report = {"heroes": made_up, "lead": lead, "step": 5.0, "towers": [[290, 1], [470, 2], [610, 2]]}
 				hud._on_phase_changed(Game.Phase.ENDED)
 				await _wait(0.9)
 				await _save("ui_victory_start")
 				await _wait(3.6)
 				await _save("ui_victory")
+				hud._game_over_modal._turn_to(hud._game_over_modal._graphs)
+				await _wait(0.8)
+				await _save("ui_graphs")
 				hud._game_over_modal.visible = false
 			"kits":
 				await _kits(game, rig)

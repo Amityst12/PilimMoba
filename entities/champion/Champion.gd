@@ -15,6 +15,8 @@ const EARLY: float = 0.35
 ## What a key casts: 0-3 the abilities, from here on the two spells, and then the six items.
 const SPELL_SLOT: int = 10
 const ITEM_SLOT: int = 20
+## Blows older than this do not belong to the fight any more (see note_blow).
+const FIGHT_MEMORY: float = 10.0
 
 # --- Replicated (spawn) ------------------------------------------------------------
 var champion_id: String = "arcanist"
@@ -86,6 +88,7 @@ var magic_pen: float = 0.0
 var magic_pen_pct: float = 0.0
 var tenacity: float = 0.0
 var heal_power: float = 0.0
+var heal_in: float = 0.0
 ## The next number that is shown belongs to a critical strike.
 var critting: bool = false
 var perks: Array[Perk] = []
@@ -94,6 +97,11 @@ var _mark_until: float = 0.0
 var _perk_memory: Dictionary = {}        # Perk id -> Perk. Sold and bought again, an item keeps its stacks.
 var damage_log: Dictionary = {}          # champion net_id -> game time of last damage
 var kill_streak: int = 0
+## Falls since the last kill or assist.
+var fall_streak: int = 0
+## What it was worth when it fell, and on what streak it was.
+var fell_worth: int = GameConst.KILL_GOLD
+var fell_streak: int = 0
 var multi_kill_count: int = 0
 var last_kill_time: float = -100.0
 var last_combat_time: float = -100.0
@@ -101,6 +109,11 @@ var last_damaged_time: float = -100.0
 var next_taunt_time: float = 0.0
 var damage_dealt: float = 0.0            # To champions, over the whole match.
 var damage_taken: float = 0.0
+var gold_earned: int = GameConst.STARTING_GOLD
+## Damage to heroes by its cause (see Entity.last_cause), over the whole match. Known to the server only.
+var dealt_by: Dictionary = {}
+## The blows of this fight: {"by": net id, "cause": cause, "type": kind of damage, "amount": sum, "time": last one}.
+var fight_log: Array[Dictionary] = []
 var healing_done: float = 0.0
 
 var _auto_acquired: bool = false
@@ -133,6 +146,7 @@ var _seen_flags: int = 0
 var _status_fx: Dictionary = {}
 var _auras: Dictionary = {}
 var _seen_augments: PackedStringArray = []
+var _seen_items: PackedStringArray = []
 var _transparency: float = 0.0
 
 
@@ -367,6 +381,7 @@ func _server_tick(delta: float, now: float) -> void:
 	if _gold_accumulator >= 1.0:
 		var whole: int = int(_gold_accumulator)
 		gold += whole
+		gold_earned += whole
 		_gold_accumulator -= float(whole)
 	if data.passive:
 		data.passive.on_tick(self, delta)
@@ -901,12 +916,13 @@ func _complete_recall() -> void:
 
 func add_gold(amount: int) -> void:
 	gold += amount
+	gold_earned += amount
 
 
 func add_xp(amount: float) -> void:
 	if level >= GameConst.MAX_LEVEL or amount <= 0.0:
 		return
-	xp += amount * 1.20
+	xp += amount * GameConst.ARAM_XP_FACTOR
 	while level < GameConst.MAX_LEVEL and xp >= GameConst.xp_to_next_level(level):
 		xp -= GameConst.xp_to_next_level(level)
 		_level_up()
@@ -924,6 +940,13 @@ func _level_up() -> void:
 		brain.on_level_up()
 
 
+## Gold for bringing this hero down.
+func worth() -> int:
+	if kill_streak >= GameConst.BOUNTY_FROM_STREAK:
+		return GameConst.KILL_GOLD + mini((kill_streak - GameConst.BOUNTY_FROM_STREAK + 1) * GameConst.BOUNTY_PER_KILL, GameConst.BOUNTY_MOST)
+	return maxi(GameConst.KILL_GOLD - maxi(0, fall_streak - 1) * GameConst.WORTH_LESS_PER_FALL, GameConst.WORTH_LEAST)
+
+
 func can_shop() -> bool:
 	return dead or not has_left_fountain
 
@@ -931,17 +954,16 @@ func can_shop() -> bool:
 func buy_item(item_id: String) -> String:
 	if not ItemDB.exists(item_id):
 		return "invalid"
-	if items.size() >= GameConst.INVENTORY_SIZE:
-		return "inventory_full"
 	if not can_shop():
 		return "not_in_base"
-	var price: int = ItemDB.cost(item_id)
+	var refusal: String = ItemDB.refusal(item_id, items)
+	if refusal != "":
+		return refusal
+	var price: int = ItemDB.price(item_id, items)
 	if gold < price:
 		return "not_enough_gold"
 	gold -= price
-	var inventory: PackedStringArray = items.duplicate()
-	inventory.append(item_id)
-	items = inventory
+	items = ItemDB.bag_after(item_id, items)
 	rebuild_perks()
 	return ""
 
@@ -1014,6 +1036,7 @@ func recalc_stats() -> void:
 	magic_pen_pct = plus.call("magic_pen_pct")
 	tenacity = minf(0.75, plus.call("tenacity"))
 	heal_power = plus.call("heal_power")
+	heal_in = plus.call("heal_in")
 	body_size = 1.0 + plus.call("size")
 	if statuses.has_blue_buff:
 		haste += 25.0
@@ -1088,6 +1111,25 @@ func pierce_magic_resist(value: float) -> float:
 	return maxf(0.0, value * (1.0 - magic_pen_pct) - magic_pen) if value > 0.0 else value
 
 
+## Keeps the blows of the last seconds, for the picture of how one fell.
+func note_blow(source: Entity, cause: StringName, damage_type: int, amount: float, now: float) -> void:
+	# A hero by its number, everything else by its kind (see DeathRecap.KINDS).
+	var by: int = 0
+	if source is Champion:
+		by = source.net_id
+	elif source is Minion:
+		by = -2 if (source as Minion).minion_type == Minion.MinionType.SIEGE else -1
+	elif is_instance_valid(source) and source.is_structure():
+		by = -3
+	fight_log = fight_log.filter(func(blow: Dictionary) -> bool: return now - float(blow["time"]) < FIGHT_MEMORY)
+	for blow: Dictionary in fight_log:
+		if blow["by"] == by and blow["cause"] == cause and blow["type"] == damage_type:
+			blow["amount"] += amount
+			blow["time"] = now
+			return
+	fight_log.append({"by": by, "cause": cause, "type": damage_type, "amount": amount, "time": now})
+
+
 ## Damage this hero has dealt: it drinks from it, and its perks answer.
 func dealt_damage(target: Entity, amount: float, damage_type: int, is_ability: bool, proc: bool) -> void:
 	if dead or target.is_structure():
@@ -1109,6 +1151,10 @@ func controlled(target: Entity, kind: int) -> void:
 
 func control_factor() -> float:
 	return 1.0 - tenacity
+
+
+func healing_factor() -> float:
+	return 1.0 + heal_in
 
 
 func _modify_incoming_damage(amount: float, source: Entity, damage_type: int) -> float:
@@ -1207,6 +1253,9 @@ func _extra_status_flags() -> int:
 
 func _on_death(_killer: Entity) -> void:
 	deaths += 1
+	fell_worth = worth()
+	fell_streak = kill_streak
+	fall_streak += 1
 	has_left_fountain = false
 	kill_streak = 0
 	var wait: float = GameConst.respawn_time(level)
@@ -1345,6 +1394,15 @@ func _update_shield_fx(delta: float) -> void:
 
 
 func _update_status_fx() -> void:
+	if items != _seen_items:
+		_seen_items = items.duplicate()
+		for id: String in _auras.keys():
+			if ItemDB.exists(id) and not items.has(id):
+				(_auras[id] as Node3D).queue_free()
+				_auras.erase(id)
+		for id: String in items:
+			if PerkFx.AURAS.has(id) and not _auras.has(id):
+				_auras[id] = PerkFx.aura(self, id)
 	if augments != _seen_augments:
 		_seen_augments = augments.duplicate()
 		for id: String in augments:

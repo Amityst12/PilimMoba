@@ -79,6 +79,8 @@ func _process(delta: float) -> void:
 	_plate.set_shader_parameter("hover", _hover)
 	_plate.set_shader_parameter("press", _press)
 	_plate.set_shader_parameter("off", 1.0 if disabled else 0.0)
+	if _caption:
+		_caption.self_modulate = Color(3.2, 3.4, 3.8, 0.55) if disabled else Color.WHITE
 	_plate.set_shader_parameter("mouse", get_local_mouse_position())
 	pivot_offset = size * 0.5
 	scale = Vector2.ONE * (1.0 + 0.018 * _hover - 0.028 * _press)

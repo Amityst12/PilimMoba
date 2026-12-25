@@ -23,6 +23,7 @@ var stasis: bool = false
 var steady: bool = false
 var weaken: float = 0.0
 var wound: float = 0.0
+var sunder: float = 0.0
 var shield: float = 0.0
 var empower: float = 0.0
 var slow_amount: float = 0.0
@@ -117,6 +118,14 @@ func count_tag(tag: StringName) -> int:
 	return n
 
 
+## What is left of the effect with this tag.
+func value_of(tag: StringName, kind: int) -> float:
+	for effect: ActiveEffect in _effects:
+		if effect.tag == tag and effect.kind == kind:
+			return effect.value
+	return 0.0
+
+
 func remove_tag(tag: StringName) -> void:
 	var before: int = _effects.size()
 	_effects = _effects.filter(func(e: ActiveEffect) -> bool: return e.tag != tag)
@@ -196,6 +205,7 @@ func _recompute() -> void:
 	steady = false
 	weaken = 0.0
 	wound = 0.0
+	sunder = 0.0
 	for effect: ActiveEffect in _effects:
 		match effect.kind:
 			GameConst.Status.SLOW:
@@ -226,6 +236,8 @@ func _recompute() -> void:
 				weaken = maxf(weaken, effect.value)
 			GameConst.Status.WOUND:
 				wound = maxf(wound, effect.value)
+			GameConst.Status.SUNDER:
+				sunder = maxf(sunder, effect.value)
 			GameConst.Status.STASIS:
 				stasis = true
 			GameConst.Status.STEADY:

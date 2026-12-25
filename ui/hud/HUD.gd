@@ -63,6 +63,7 @@ var _recall_container: Control
 var _recall_bar: VitalBar
 var _death_box: Control
 var _death_count: Label
+var _recap: DeathRecap
 var _notice_label: Label
 var _notice_tween: Tween
 
@@ -96,6 +97,7 @@ func _ready() -> void:
 		_game.local_champion_changed.connect(_on_local_champion_changed)
 		_game.announcement.connect(_on_announcement)
 		_game.kill_feed.connect(_on_kill_feed)
+		_game.fell.connect(func(killer: int, rows: Array) -> void: _recap.tell(killer, rows, _game))
 		_game.moment.connect(func(kind: String, champion: Champion) -> void:
 			if _announcement_tween:
 				_announcement_tween.kill()
@@ -105,6 +107,7 @@ func _ready() -> void:
 		_game.command_failed.connect(_on_command_failed)
 		_game.ping_received.connect(_on_ping_received)
 		_controller = _game.get_node_or_null("PlayerController") as PlayerController
+		add_child(Announcer.make(_game))
 	for i: int in range(24):
 		_circle.append(Vector2.from_angle(TAU * float(i) / 24.0))
 	_build_ui()
@@ -151,7 +154,9 @@ func _update_damage_vignette(delta: float) -> void:
 ## The world loses its colour while the player is dead.
 func _update_death(delta: float) -> void:
 	var dead: bool = _champion.dead and _game != null and _game.phase == Game.Phase.PLAYING
-	_death_box.visible = dead
+	_augments.visible = not _shop_modal.visible
+	_death_box.visible = dead and not (_augments.visible and _augments.is_open())
+	_recap.visible = _death_box.visible and not _shop_modal.visible
 	if dead:
 		_death_count.text = str(ceili(_champion.respawn_time_left()))
 	_grey = move_toward(_grey, 1.0 if dead else 0.0, delta * 1.6)
@@ -509,6 +514,13 @@ func _build_messages(parent: Control) -> void:
 	for text: Label in [UI.title("RESPAWN IN", 20, Color(1.0, 0.52, 0.42)), _death_count, UI.label("Press P to open the shop", 14, UITheme.TEXT)]:
 		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(text)
+	_recap = DeathRecap.new()
+	_recap.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_recap.offset_left = -440.0
+	_recap.offset_right = 440.0
+	_recap.offset_top = 66.0
+	_recap.offset_bottom = 206.0
+	parent.add_child(_recap)
 
 
 func _build_scoreboard(parent: Control) -> void:
@@ -933,7 +945,11 @@ func _on_kill_feed(entry: Dictionary) -> void:
 	line.add_child(UI.label(String(entry["killer"]), 13, tint.lightened(0.35), true))
 	if int(entry.get("assists", 0)) > 0:
 		line.add_child(UI.label("+%d" % int(entry["assists"]), 11, UITheme.TEXT_DIM))
-	line.add_child(Glyph.make("swords", 16, UITheme.ACCENT if mine else UITheme.TEXT))
+	var cause: String = entry.get("cause", "")
+	if cause.is_empty():
+		line.add_child(Glyph.make("swords", 16, UITheme.ACCENT if mine else UITheme.TEXT))
+	else:
+		line.add_child(UI.texture_rect(DeathRecap.picture_of(cause), Vector2(20, 20)))
 	var victim := UI.label(String(entry["victim"]), 13, GameConst.team_color(int(entry["victim_team"])).lightened(0.35), true)
 	victim.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	line.add_child(victim)
@@ -964,6 +980,11 @@ func _on_command_failed(slot: int, reason: String) -> void:
 		"not_learned": text = "Not learned yet"
 		"rooted": text = "You are rooted"
 		"silenced": text = "You are silenced"
+		"not_in_base": text = "You can shop at the fountain or while you are dead"
+		"not_enough_gold": text = "Not enough gold"
+		"inventory_full": text = "Your bag is full"
+		"already_owned": text = "You already have one"
+		"one_pair": text = "One pair of boots is enough"
 		"invalid": return
 	if slot >= Champion.ITEM_SLOT:
 		_item_slots[clampi(slot - Champion.ITEM_SLOT, 0, 5)].refuse()

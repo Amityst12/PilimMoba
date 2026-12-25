@@ -45,6 +45,7 @@ enum Status {
 	WOUND,         ## value = fraction of healing removed
 	STASIS,        ## frozen in time: cannot act and cannot be touched
 	STEADY,        ## immune to slows, roots, stuns and silences
+	SUNDER,        ## value = fraction of armor broken
 }
 
 # Replicated bitmask so clients can render status visuals.
@@ -97,16 +98,26 @@ const ARAM_MODE: bool = true
 const STARTING_GOLD: int = 1400
 const STARTING_LEVEL: int = 3
 const STARTING_SKILL_POINTS: int = 3
-const PASSIVE_GOLD_PER_SEC: float = 5.5
-const PASSIVE_XP_PER_SEC: float = 8.0
+const PASSIVE_GOLD_PER_SEC: float = 6.5
+const PASSIVE_XP_PER_SEC: float = 8.75
+## All XP is a fifth more than the numbers here say.
+const ARAM_XP_FACTOR: float = 1.2
 const MAX_LEVEL: int = 18
 const XP_SHARE_RADIUS: float = 16.0
 const KILL_GOLD: int = 300
+## A hero on a streak is worth more with every kill, one who keeps falling is worth less.
+const BOUNTY_FROM_STREAK: int = 3
+const BOUNTY_PER_KILL: int = 80
+const BOUNTY_MOST: int = 500
+const WORTH_LESS_PER_FALL: int = 50
+const WORTH_LEAST: int = 120
 const FIRST_BLOOD_BONUS: int = 100
 const ASSIST_GOLD_POOL: int = 150
 const ASSIST_WINDOW: float = 10.0
-const CHAMPION_KILL_XP_BASE: float = 140.0
-const CHAMPION_KILL_XP_PER_LEVEL: float = 35.0
+const CHAMPION_KILL_XP_BASE: float = 84.0
+const CHAMPION_KILL_XP_PER_LEVEL: float = 15.0
+## Who is behind learns more from bringing down somebody of a higher level.
+const CATCH_UP_PER_LEVEL: float = 0.15
 const TOWER_TEAM_GOLD: int = 150
 const INVENTORY_SIZE: int = 6
 const SELL_RATIO: float = 0.6
@@ -121,8 +132,8 @@ const WAVE_CASTER_COUNT: int = 3
 const WAVE_ROW_DELAY: float = 0.9
 ## A war elephant leads every third wave, later every second and in the end every single one, so matches come to an end.
 const ELEPHANT_FIRST_WAVE: int = 3
-const ELEPHANT_OFTEN_WAVE: int = 15
-const ELEPHANT_ALWAYS_WAVE: int = 26
+const ELEPHANT_OFTEN_WAVE: int = 20
+const ELEPHANT_ALWAYS_WAVE: int = 30
 const RESPAWN_BASE: float = 5.0
 const RESPAWN_PER_LEVEL: float = 1.6
 const RECALL_ENABLED: bool = false
@@ -139,12 +150,12 @@ const HEALTH_RELIC_RADIUS: float = 3.5
 const BACKDOOR_REDUCTION: float = 0.66
 ## Towers and Nexus are tougher at the beginning, so nobody loses in the first minutes. From SIEGE_TIME on they take more
 ## and more damage, and from CRACK_TIME on every wave cracks the foremost tower, so that no match goes on forever.
-const FORTIFIED_UNTIL: float = 150.0
-const FORTIFIED_GONE: float = 480.0
+const FORTIFIED_UNTIL: float = 180.0
+const FORTIFIED_GONE: float = 600.0
 const FORTIFIED_DAMAGE: float = 0.45
-const SIEGE_TIME: float = 600.0
+const SIEGE_TIME: float = 780.0
 const SIEGE_PER_MINUTE: float = 0.15
-const CRACK_TIME: float = 840.0
+const CRACK_TIME: float = 1020.0
 const CRACK_PER_WAVE: float = 0.2
 const BACKDOOR_MINION_RADIUS: float = 12.0
 
@@ -182,6 +193,11 @@ static func team_name(team: int) -> String:
 ## Total XP needed to go from `level` to `level + 1`.
 static func xp_to_next_level(level: int) -> float:
 	return 180.0 + 90.0 * float(level - 1)
+
+
+## How much XP a kill is worth to somebody of that level.
+static func catch_up(level: int, victim_level: int) -> float:
+	return clampf(1.0 + CATCH_UP_PER_LEVEL * float(victim_level - level), 0.5, 2.0)
 
 
 static func siege_factor(time: float) -> float:

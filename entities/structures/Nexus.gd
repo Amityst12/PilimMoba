@@ -8,7 +8,7 @@ func _ready() -> void:
 	mobile = false
 	radius = 2.4
 	bar_height = 6.2
-	max_health = 5000.0
+	max_health = 8500.0
 	armor = 20.0
 	magic_resist = 20.0
 	if multiplayer.is_server():

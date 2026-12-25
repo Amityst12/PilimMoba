@@ -104,6 +104,56 @@ static func play(kind: String, root: Node, pos: Vector3, params: Dictionary) -> 
 			Fx.star(root, pos, color, 1.4, 0.16)
 		"black_hole":
 			_black_hole(root, p, float(params.get("radius", 6.0)), color)
+		"used":
+			var owner: Champion = Game.current.get_entity(int(params.get("who_id", -1))) as Champion if Game.current else null
+			_show_item(root, owner.display_position() if owner else pos, String(params.get("item", "")))
+			AbilityFx.wall(root, p, 2.0, 1.4, color, 0.45)
+			AbilityFx.motes(root, p, color, 0.9, 18, 1.0, 2.4)
+			Fx.star(root, p + Vector3(0.0, 1.2, 0.0), color.lightened(0.3), 3.4, 0.28)
+			Fx.flash_light(root, p, color, 5.0, 6.0, 0.4)
+		"tusk":
+			Fx.star(root, p + Vector3(0.0, 1.0, 0.0), color.lightened(0.2), 3.2, 0.22)
+			Fx.burst(root, p + Vector3(0.0, 1.0, 0.0), color, AbilityFx.amount(16), 8.0, 0.3, 0.13)
+		"cleave":
+			AbilityFx.wall(root, p, float(params.get("radius", 2.8)), 0.55, color, 0.26, 0.35)
+			Fx.melee_slash(root, p + Vector3(0.0, 0.9, 0.0) + (params.get("dir", Vector3.ZERO) as Vector3) * 0.8, params.get("dir", Vector3.FORWARD), color)
+		"heart":
+			Fx.star(root, p + Vector3(0.0, 1.1, 0.0), color, 4.4, 0.3)
+			AbilityFx.wall(root, p, 2.2, 1.2, color, 0.4)
+			Fx.burst(root, p + Vector3(0.0, 1.0, 0.0), color, AbilityFx.amount(22), 7.0, 0.5, 0.16, -8.0)
+			Fx.flash_light(root, p, color, 5.0, 6.0, 0.3)
+		"frost_wave":
+			var wide: float = float(params.get("radius", 5.0))
+			AbilityFx.wall(root, p, wide, 1.5, color, 0.5)
+			AbilityFx.ground(root, p, wide, AbilityFx.Ground.CRACKS, color, 0.14, 0.9, 0.7)
+			Fx.shards(root, p + Vector3(0.0, 0.6, 0.0), color, AbilityFx.amount(36), 11.0, 0.24)
+			Fx.snow_puff(root, p + Vector3(0.0, 0.3, 0.0), AbilityFx.amount(26), 7.0, 1.0)
+			Fx.flash_light(root, p, color, 8.0, 9.0, 0.4)
+		"drum":
+			var far: float = float(params.get("radius", 8.0))
+			AbilityFx.wall(root, p, far, 1.0, color, 0.6)
+			AbilityFx.ground(root, p, far, AbilityFx.Ground.SOUND, Color(color, 0.7), 0.5, 0.15, 0.4)
+			Fx.pillar(root, p, color, 4.0, 0.5)
+		"lantern":
+			var round: float = float(params.get("radius", 4.0))
+			var wait: float = float(params.get("time", 1.5))
+			AbilityFx.ground(root, p, round, AbilityFx.Ground.RUNE, color, 0.3, wait, 0.5, 8.0)
+			AbilityFx.motes(root, p, color, round * 0.7, 30, wait, 1.6)
+			AbilityFx._later(root, wait, func() -> void:
+				Fx.pillar(root, p, color.lightened(0.3), 9.0, 0.7)
+				AbilityFx.wall(root, p, round, 2.4, color, 0.55)
+				AbilityFx.motes(root, p, color, round * 0.8, 46, 1.1, 3.0, 0.14)
+				Fx.star(root, p + Vector3(0.0, 1.2, 0.0), color.lightened(0.4), 6.0, 0.35)
+				Fx.flash_light(root, p, color, 9.0, 9.0, 0.5))
+		"tea":
+			var cook: Vector3 = params.get("from", pos)
+			if cook.distance_to(pos) > 1.0:
+				bolt(root, cook + Vector3(0.0, 1.1, 0.0), p + Vector3(0.0, 1.1, 0.0), color, 0.22, 0.10, 0.18)
+			AbilityFx.motes(root, p, color, 0.7, 12, 0.9, 2.0)
+		"mirror":
+			var who := Game.current.get_entity(int(params.get("who_id", -1))) as Champion if Game.current else null
+			var glass := AbilityFx.bubble(_holder(root, (who.display_position() if who else p) + Vector3(0.0, 1.0, 0.0), 0.3), 1.25, color, AbilityFx.Shell.FACETS)
+			glass.create_tween().tween_property(glass, "scale", glass.scale * 1.18, 0.28)
 		"raise":
 			Fx.pillar(root, p, color, 2.6, 0.7)
 			AbilityFx.ground(root, p, 1.0, AbilityFx.Ground.RUNE, color, 0.3, 0.4, 0.3, 5.0)
@@ -111,6 +161,26 @@ static func play(kind: String, root: Node, pos: Vector3, params: Dictionary) -> 
 		_:
 			return false
 	return true
+
+
+## The picture of an item rises over the hero who used it.
+static func _show_item(root: Node, at: Vector3, item: String) -> void:
+	if not ItemDB.exists(item):
+		return
+	var picture := Sprite3D.new()
+	picture.texture = ItemDB.icon(item)
+	picture.pixel_size = 0.9 / float(picture.texture.get_width())
+	picture.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	picture.no_depth_test = true
+	picture.render_priority = 5
+	root.add_child(picture)
+	picture.global_position = at + Vector3(0.0, 2.9, 0.0)
+	picture.scale = Vector3.ONE * 0.3
+	var tween: Tween = picture.create_tween()
+	tween.tween_property(picture, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(picture, "position:y", picture.position.y + 0.7, 0.9)
+	tween.tween_property(picture, "modulate:a", 0.0, 0.25)
+	tween.tween_callback(picture.queue_free)
 
 
 static func augment_gained(champion: Champion, augment: String) -> void:
@@ -200,8 +270,9 @@ static func _holder(root: Node, pos: Vector3, lifetime: float) -> Node3D:
 
 # --- What stays on a hero --------------------------------------------------------------------------
 
-## Augments that can be seen all the time: a storm, ducks, a drum.
-const AURAS: Dictionary = {"living_blizzard": true, "duck_parade": true, "war_drum": true, "phoenix_feather": true}
+## Augments and items that can be seen all the time: a storm, ducks, a drum, a ring of fire.
+const AURAS: Dictionary = {"living_blizzard": true, "duck_parade": true, "war_drum": true, "phoenix_feather": true,
+		"ember_cinder": true, "titan_plate": true}
 
 
 static func aura(champion: Champion, augment: String) -> Node3D:
@@ -214,7 +285,36 @@ static func aura(champion: Champion, augment: String) -> Node3D:
 			return Pulse.make(champion, Color(1.0, 0.62, 0.25), float(AugmentDB.AUGMENTS[augment]["reach"]))
 		"phoenix_feather":
 			return Embers.make(champion)
+		"ember_cinder", "titan_plate":
+			return FireRing.make(champion, float(ItemDB.get_item(augment)["reach"]), augment == "titan_plate")
 	return null
+
+
+## Embers that burn on the ground around the hero.
+class FireRing extends Node3D:
+	var hero: Champion
+	var _ring: MeshInstance3D
+	var _sparks: CPUParticles3D
+
+	static func make(champion: Champion, reach: float, strong: bool) -> FireRing:
+		var fire := FireRing.new()
+		fire.hero = champion
+		champion.add_child(fire)
+		fire._ring = Fx.ground_decal(fire, reach, Fx.SHAPE_RING, Color(1.0, 0.42, 0.12, 0.55 if strong else 0.32))
+		(fire._ring.material_override as ShaderMaterial).set_shader_parameter("edge_width", 0.07 if strong else 0.04)
+		fire._sparks = PerkFx.rising(fire, Color(1.0, 0.46, 0.12), 26 if strong else 11, 0.13 if strong else 0.09)
+		fire._sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+		fire._sparks.emission_ring_axis = Vector3.UP
+		fire._sparks.emission_ring_height = 0.1
+		fire._sparks.emission_ring_radius = reach
+		fire._sparks.emission_ring_inner_radius = reach * 0.8
+		fire._sparks.position.y = 0.15
+		return fire
+
+	func _process(_delta: float) -> void:
+		position = hero.display_position() - hero.global_position
+		visible = not hero.dead and hero.visual.visible
+		_sparks.emitting = visible
 
 
 ## A snowstorm that follows the hero around.

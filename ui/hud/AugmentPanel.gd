@@ -162,7 +162,7 @@ func _choose(index: int) -> void:
 
 func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo or _champion == null or get_viewport().gui_get_focus_owner() is LineEdit:
+	if not is_visible_in_tree() or key == null or not key.pressed or key.echo or _champion == null or get_viewport().gui_get_focus_owner() is LineEdit:
 		return
 	if key.physical_keycode == KEY_C and not key.ctrl_pressed and (waiting() or is_open()):
 		toggle()

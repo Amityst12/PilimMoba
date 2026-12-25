@@ -12,6 +12,8 @@ var _rays: ColorRect
 var _title: Label
 var _length: Label
 var _table := ScoreTable.new()
+var _graphs := MatchGraphs.new()
+var _pages: Array[Button] = []
 var _lower: VBoxContainer
 var _star := Control.new()
 var _stage := HeroStage.new()
@@ -60,6 +62,7 @@ func _init() -> void:
 	var plate := ForgedPanel.make(16, 16.0, 0.8)
 	plate.dress("plate", Color(0.02, 0.03, 0.06, 0.88))
 	plate.add_child(_table)
+	plate.add_child(_graphs)
 	_lower.add_child(plate)
 	var back := ForgedButton.make("RETURN TO LOBBY", func() -> void:
 		if NetworkManager.is_host():
@@ -68,10 +71,24 @@ func _init() -> void:
 			NetworkManager.leave()
 	, Vector2(260.0, 48.0), 18, true)
 	var foot := UI.hbox(18)
+	for page: Array in [["SCORES", _table], ["GRAPHS", _graphs]]:
+		var button := UI.button(page[0], func() -> void: _turn_to(page[1]))
+		button.toggle_mode = true
+		button.custom_minimum_size = Vector2(108.0, 40.0)
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		foot.add_child(button)
+		_pages.append(button)
 	foot.add_child(_length)
 	foot.add_child(UI.spacer())
 	foot.add_child(back)
 	_lower.add_child(foot)
+
+
+func _turn_to(page: Control) -> void:
+	_table.visible = page == _table
+	_graphs.visible = page == _graphs
+	_pages[0].set_pressed_no_signal(_table.visible)
+	_pages[1].set_pressed_no_signal(_graphs.visible)
 
 
 ## The best player of the match: the hero in 3D, then the name and the score.
@@ -144,6 +161,8 @@ func open(won: bool, champion: Champion, game: Game) -> void:
 	var seconds: int = int(game.game_time) if game else 0
 	_length.text = "Match time  %02d:%02d" % [seconds / 60, seconds % 60]
 	_table.refresh(game)
+	_graphs.refresh(game)
+	_turn_to(_table)
 	_show_star(game.mvp if game and is_instance_valid(game.mvp) else champion)
 	visible = true
 	_flakes.position = Vector2(size.x * 0.5, -20.0)

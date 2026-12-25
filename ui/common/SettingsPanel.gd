@@ -53,7 +53,9 @@ func _ready() -> void:
 		Settings.music_volume = v))
 	box.add_child(_slider_row("Effects Volume", Settings.sfx_volume, func(v: float) -> void:
 		Settings.sfx_volume = v))
-	box.add_child(_slider_row("Voices Volume", Settings.voice_volume, func(v: float) -> void:
+	box.add_child(_slider_row("Announcer Volume", Settings.announcer_volume, func(v: float) -> void:
+		Settings.announcer_volume = v))
+	box.add_child(_slider_row("Friends' Voices", Settings.voice_volume, func(v: float) -> void:
 		Settings.voice_volume = v))
 
 	box.add_child(HSeparator.new())

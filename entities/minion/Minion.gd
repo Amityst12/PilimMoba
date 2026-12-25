@@ -68,7 +68,7 @@ func _configure_stats() -> void:
 		attack_projectile_speed = 16.0
 		attack_windup_ratio = 0.35
 		gold_value = 16
-		xp_value = 32.0
+		xp_value = 27.0
 		bar_height = 1.7
 	elif minion_type == MinionType.SIEGE:
 		max_health = 1000.0 + 55.0 * scale_steps
@@ -82,7 +82,7 @@ func _configure_stats() -> void:
 		attack_projectile_style = &""
 		attack_windup_ratio = 0.3
 		gold_value = 60
-		xp_value = 100.0
+		xp_value = 84.0
 		bar_height = 2.9
 	else:
 		max_health = 450.0 + 20.0 * scale_steps
@@ -96,7 +96,7 @@ func _configure_stats() -> void:
 		attack_projectile_style = &""
 		attack_windup_ratio = 0.3
 		gold_value = 22
-		xp_value = 60.0
+		xp_value = 50.0
 		bar_height = 1.8
 	base_move_speed = 4.0
 	health = max_health

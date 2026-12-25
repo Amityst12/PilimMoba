@@ -5,7 +5,7 @@ extends Entity
 
 ## Wide enough that nobody can slip past along the railing (see Arena.LANE_HALF_WIDTH).
 const TOWER_RANGE: float = 10.0
-const CHAMPION_DAMAGE: float = 170.0
+const CHAMPION_DAMAGE: float = 205.0
 const WARMUP_BONUS_PER_SHOT: float = 0.35
 const MAX_WARMUP_SHOTS: int = 3
 
@@ -32,7 +32,7 @@ func _ready() -> void:
 	base_attack_speed = 0.83
 	armor = 45.0
 	magic_resist = 45.0
-	max_health = 3000.0 if tier == 1 else 3600.0
+	max_health = 4600.0 if tier == 1 else 6200.0
 	if multiplayer.is_server():
 		health = max_health
 	super._ready()

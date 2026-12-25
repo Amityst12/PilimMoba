@@ -323,6 +323,13 @@ func _is_chased(enemies: Array[Champion], reach: float, now: float) -> bool:
 	return now - champion.last_damaged_time < 1.5 and enemies.any(func(enemy: Champion) -> bool: return champion.edge_distance_to(enemy) < reach)
 
 
+## Presses the keys of the items that are good for this moment (see "when" in ItemDB).
+func _use_items(moment: String, point: Vector3) -> void:
+	for i: int in range(champion.items.size()):
+		if String(ItemDB.get_item(champion.items[i]).get("when", "")) == moment and champion.castable_wait(Champion.ITEM_SLOT + i) <= 0.0:
+			champion.try_cast(Champion.ITEM_SLOT + i, point, -1)
+
+
 func _cast_spell(id: String, now: float, point: Vector3, target_id: int = -1) -> bool:
 	var index: int = champion.spells.find(id)
 	if index < 0 or now < _spell_time or champion.spell_ends[index] > now:
@@ -344,7 +351,17 @@ func _save_lives(enemies: Array[Champion], now: float) -> void:
 		_cast_spell("cleanse", now, at)
 	if hit and hp < 0.45:
 		_cast_spell("barrier", now, at)
+	if hit and hp < 0.25 and _is_chased(enemies, 5.0, now):
+		_use_items("danger", at)
+	if hit and hp < 0.7 and _allied_champions_near(at, 8.0) > 0:
+		_use_items("friends", at)
+	if enemies.filter(func(enemy: Champion) -> bool: return champion.edge_distance_to(enemy) < 5.0).size() >= 2:
+		_use_items("crowd", at)
 	var friend: Champion = SpellDB._most_wounded(champion, 8.5)
+	if friend != null and friend.health_fraction() < 0.55 and now - friend.last_damaged_time < 1.5:
+		_use_items("heal", _predict(friend, 0.8))
+	elif hit and hp < 0.5:
+		_use_items("heal", at)
 	if (hit and hp < 0.35) or (friend != null and friend.health_fraction() < 0.28 and now - friend.last_damaged_time < 1.2):
 		_cast_spell("heal", now, at)
 	if hit and hp < 0.5:
@@ -361,6 +378,8 @@ func _use_fight_spells(target: Champion, now: float) -> void:
 		return
 	var gap: float = champion.edge_distance_to(target)
 	var low: float = target.health_fraction()
+	if gap > champion.attack_range and gap < champion.attack_range + 7.0:
+		_use_items("fight", target.global_position)
 	if low < 0.5 and low > 0.08 and gap < 5.8:
 		_cast_spell("ignite", now, target.global_position, target.net_id)
 	if low < 0.24 and gap > champion.attack_range + 0.8 and gap < champion.attack_range + 5.5 and not _is_under_enemy_tower(target.global_position):
@@ -490,31 +509,18 @@ func _spend_skill_points() -> void:
 			break
 
 
-func _next_item_id() -> String:
-	var owned: Dictionary = {}
-	for item_id: String in champion.items:
-		owned[item_id] = int(owned.get(item_id, 0)) + 1
-	for item_id: String in champion.data.bot_item_build:
-		if int(owned.get(item_id, 0)) > 0:
-			owned[item_id] = int(owned[item_id]) - 1
-			continue
-		return item_id
-	return ""
-
-
 func _next_item_cost() -> int:
-	var item_id: String = _next_item_id()
-	return ItemDB.cost(item_id) if item_id != "" else 999999
+	var goal: String = ItemDB.next_goal(champion.data.bot_item_build, champion.items)
+	return ItemDB.price(goal, champion.items) if goal != "" else 999999
 
 
+## Buys the next items of its build, or as many of their parts as the gold is enough for.
 func _shop() -> void:
-	for i: int in range(3):
-		if champion.items.size() >= GameConst.INVENTORY_SIZE:
-			return
-		var item_id: String = _next_item_id()
-		if item_id == "" or champion.gold < ItemDB.cost(item_id):
-			return
-		champion.buy_item(item_id)
+	for step: Variant in ItemDB.plan(champion.data.bot_item_build, champion.items, champion.gold):
+		if step is int:
+			champion.sell_item(step)
+		else:
+			champion.buy_item(step)
 
 
 # --- Helpers -------------------------------------------------------------------------------------------------

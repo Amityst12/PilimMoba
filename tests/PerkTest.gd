@@ -65,6 +65,8 @@ func _ready() -> void:
 		await _cards()
 	if only.is_empty() or only.has("abilities"):
 		await _abilities()
+	if only.is_empty() or only.has("shop"):
+		await _shop()
 	var plan: Array = []
 	for id: String in SpellDB.SPELLS:
 		plan.append(["spell", id])
@@ -138,6 +140,7 @@ func _reset(subject: String) -> void:
 		c.cooldown_ends = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 		c.ability_ranks = PackedInt32Array([5, 5, 5, 3])
 		c.level = 10
+		c.xp = 0.0  # Nobody rises in the middle of a test.
 		c.gold = 0
 		c.passive_stacks = 0
 		c.damage_log.clear()
@@ -169,6 +172,18 @@ func _put(c: Champion, at: Vector3) -> void:
 func _gain(c: Champion, id: String) -> Perk:
 	c.gain_augment(id)
 	return c.get_perk(StringName(id))
+
+
+## Puts an item into the bag of a hero, without paying.
+func _give(c: Champion, id: String) -> Perk:
+	c.items = PackedStringArray([id])
+	c.rebuild_perks()
+	c.health = c.max_health
+	return c.get_perk(StringName(id))
+
+
+func _press(c: Champion, at: Vector3 = Vector3.ZERO) -> String:
+	return c.try_cast(Champion.ITEM_SLOT, at, -1)
 
 
 ## The damage of one blow after everything that changes it.
@@ -233,7 +248,7 @@ func _plain_numbers(c: Champion, stats: Dictionary) -> void:
 		if key == "force":
 			var ap: bool = c.likes_ability_power()
 			_is(with["ap" if ap else "ad"] - without["ap" if ap else "ad"], wanted if ap else wanted * 0.6, key)
-		elif key.ends_with("_pct") and with.has(key.trim_suffix("_pct")):
+		elif key.ends_with("_pct") and not with.has(key):
 			var plain: String = key.trim_suffix("_pct")
 			_is(with[plain] / maxf(0.001, without[plain] + float(stats.get(plain, 0.0))), 1.0 + wanted, key)
 		elif with.has(key):
@@ -247,7 +262,7 @@ func _sheet(c: Champion) -> Dictionary:
 	return {"hp": c.max_health, "mana": c.max_mana, "ad": c.attack_damage, "ap": c.ability_power, "armor": c.armor, "mr": c.magic_resist,
 			"as": c.base_attack_speed / c.data.attack_speed, "ms": c.base_move_speed, "haste": c.haste, "crit": c.crit, "crit_damage": c.crit_damage,
 			"lifesteal": c.lifesteal, "omnivamp": c.omnivamp, "lethality": c.lethality, "armor_pen": c.armor_pen, "magic_pen": c.magic_pen,
-			"magic_pen_pct": c.magic_pen_pct, "tenacity": c.tenacity, "heal_power": c.heal_power, "size": c.body_size, "range": c.attack_range,
+			"magic_pen_pct": c.magic_pen_pct, "tenacity": c.tenacity, "heal_power": c.heal_power, "heal_in": c.heal_in, "size": c.body_size, "range": c.attack_range,
 			"hp_regen": c.health_regen, "mana_regen": c.mana_regen}
 
 
@@ -517,14 +532,14 @@ func _augment_ember_tusks() -> void:
 	_gain(hero, "ember_tusks")
 	_hit(hero, rival, 5.0)
 	await _seconds(3.6)
-	_is(_by_cause(rival, "ember_tusks"), GameConst.mitigate(15.0 + rival.max_health * 0.035, rival.magic_resist), "fire", 0.03)
+	_is(_by_cause(rival, "ember_tusks"), GameConst.mitigate(12.0 + rival.max_health * 0.024, rival.magic_resist), "fire", 0.03)
 
 
 func _augment_static_fur() -> void:
 	_gain(hero, "static_fur")
-	for i: int in range(3):
+	for i: int in range(4):
 		_hit(hero, rival, 5.0)
-	_check(_by_cause(rival, "static_fur") == 0.0, "not before the 4th hit")
+	_check(_by_cause(rival, "static_fur") == 0.0, "not before the 5th hit")
 	_hit(hero, rival, 5.0)
 	_check(_by_cause(rival, "static_fur") > 50.0 and _by_cause(second, "static_fur") > 50.0, "jumps to both rivals")
 
@@ -769,7 +784,7 @@ func _augment_duck_parade() -> void:
 	_gain(hero, "duck_parade")
 	_put(rival, Vector3(0.6, 0.0, 0.0))
 	await _seconds(1.3)
-	_check(_by_cause(rival, "duck_parade") > 100.0, "runs the rival over: %.0f" % _by_cause(rival, "duck_parade"))
+	_check(_by_cause(rival, "duck_parade") > 30.0, "runs the rival over: %.0f" % _by_cause(rival, "duck_parade"))
 	_check(_by_cause(second, "duck_parade") == 0.0, "nobody further away")
 
 
@@ -820,3 +835,308 @@ func _augment_elephant_on_ice() -> void:
 	_check(hero.statuses.stunned, "still stunned after 0.75 s")
 	await _seconds(0.12)
 	_check(not hero.statuses.stunned, "free after 0.87 s")
+
+
+# --- The shop -----------------------------------------------------------------------------------------
+
+func _shop() -> void:
+	await _reset("shop")
+	for id: String in ItemDB.ITEMS:
+		var sum: int = 0
+		for part: String in ItemDB.parts(id):
+			_check(ItemDB.exists(part), "%s is made of %s, which does not exist" % [id, part])
+			sum += ItemDB.cost(part)
+		_check(sum < ItemDB.cost(id) or sum == 0, "%s costs %d, its parts %d" % [id, ItemDB.cost(id), sum])
+	hero.has_left_fountain = false
+	hero.blink_to(game.fountain_position(hero.team))
+	hero.gold = 1000
+	_check(hero.buy_item("long_sword") == "" and hero.buy_item("ruby_crystal") == "" and hero.gold == 250, "two parts for 750, %d left" % hero.gold)
+	_check(ItemDB.price("war_hammer", hero.items) == 600, "one of two swords is paid: %d" % ItemDB.price("war_hammer", hero.items))
+	_check(hero.buy_item("war_hammer") == "not_enough_gold", "is not given away")
+	hero.gold = 600
+	_check(hero.buy_item("war_hammer") == "" and hero.items == PackedStringArray(["war_hammer", "ruby_crystal"]) and hero.gold == 0, "the hammer takes the place of the sword: %s" % [hero.items])
+	hero.gold = 5000
+	var left: int = 2900 - 950 - 400
+	_check(ItemDB.price("triple_tusk", hero.items) == left, "both parts count: %d, not %d" % [ItemDB.price("triple_tusk", hero.items), left])
+	_check(hero.buy_item("triple_tusk") == "" and hero.items == PackedStringArray(["triple_tusk"]) and hero.gold == 5000 - left, "parts are used up: %s" % [hero.items])
+	_check(hero.buy_item("triple_tusk") == "already_owned", "no second one")
+	hero.gold = 90000
+	_check(hero.buy_item("boots") == "" and hero.buy_item("iron_boots") == "" and hero.items.size() == 2, "boots become better boots")
+	_check(hero.buy_item("boots") == "one_pair" and hero.buy_item("mage_boots") == "one_pair", "one pair of boots")
+	for id: String in ["long_sword", "long_sword", "vampire_fang", "dagger"]:
+		_check(hero.buy_item(id) == "", "room for " + id)
+	_check(hero.buy_item("ruby_crystal") == "inventory_full", "six places")
+	_check(hero.buy_item("war_hammer") == "" and hero.items.size() == 5, "but room for what is made of the bag")
+	_check(hero.buy_item("blood_tusk") == "" and hero.items.size() == 4, "a hammer and a fang go into the tusk: %s" % [hero.items])
+	hero.gold = 0
+	_check(hero.sell_item(hero.items.find("blood_tusk")) == "" and hero.gold == int(2800 * GameConst.SELL_RATIO), "sells for %d" % hero.gold)
+	hero.has_left_fountain = true
+	_check(hero.buy_item("dagger") == "not_in_base", "not on the bridge")
+	# Every bot can finish its whole bag.
+	for c: Champion in game.champions:
+		await _reset("shop of " + c.champion_id)
+		c.has_left_fountain = false
+		var brain := BotBrain.new(c)
+		for i: int in range(40):
+			c.gold += 700
+			brain._shop()
+			_check(c.gold < 7000 or c.items.size() == 6, "%s sits on %d gold with %s" % [c.champion_id, c.gold, c.items])
+		var build: PackedStringArray = c.data.bot_item_build
+		for id: String in build:
+			_check(ItemDB.tier(id) == ItemDB.Tier.START or c.items.has(id), "%s never gets %s: %s" % [c.champion_id, id, c.items])
+
+
+# --- Items ----------------------------------------------------------------------------------------------
+
+func _item_guardian_horn() -> void:
+	_give(hero, "guardian_horn")
+	_is(_hit(rival, hero, 100.0), 89.0, "big blow")
+	_is(_hit(rival, hero, 10.0), 6.0, "small blow")
+
+
+func _item_blade_of_ruin() -> void:
+	var perk: Perk = _give(hero, "blade_of_ruin")
+	rival.health = 1000.0
+	_is(perk.on_attack(hero, rival), 65.0, "bite up close")
+	_is(_give(shooter, "blade_of_ruin").on_attack(shooter, rival), 40.0, "bite of a shooter")
+
+
+func _item_storm_bow() -> void:
+	_give(hero, "storm_bow")
+	hero.crit = 0.0
+	hero.deliver_attack(rival)
+	_is(_by_cause(second, "storm_bow"), GameConst.mitigate(hero.attack_damage * 0.35, second.armor), "bolt to the neighbour")
+	_check(_by_cause(rival, "storm_bow") == 0.0, "not to the target itself")
+
+
+func _item_blood_tusk() -> void:
+	_give(hero, "blood_tusk")
+	hero.last_combat_time = -100.0
+	hero.heal(100.0)
+	_is(hero.statuses.shield, 0.0, "shield without a fight")
+	hero.last_combat_time = game.game_time
+	hero.heal(100.0)
+	_is(hero.statuses.shield, 100.0, "shield")
+	hero.heal(1000.0)
+	_is(hero.statuses.shield, 220.0, "largest shield")
+
+
+func _item_night_runner() -> void:
+	_give(hero, "night_runner")
+	_check(_press(hero) == "" and _press(hero) == "cooldown", "works once")
+	_is(hero.statuses.haste_amount, 0.25, "speed")
+	await _seconds(0.3)
+	_check(hero.castable_wait(Champion.ITEM_SLOT) > 40.0, "shows its cooldown: %.0f" % hero.castable_wait(Champion.ITEM_SLOT))
+
+
+func _item_rusty_saw() -> void:
+	_give(hero, "rusty_saw")
+	_hit(hero, rival, 5.0, false)
+	rival.health = 500.0
+	rival.heal(100.0)
+	_is(rival.health, 560.0, "healing of the wounded")
+
+
+func _item_triple_tusk() -> void:
+	var perk: Perk = _give(hero, "triple_tusk")
+	_is(perk.on_attack(hero, rival), 0.0, "plain attack")
+	hero.try_cast(0, rival.global_position, rival.net_id)
+	_is(perk.on_attack(hero, rival), hero.attack_damage * 0.8, "attack after an ability")
+	_is(perk.on_attack(hero, rival), 0.0, "the attack after that")
+
+
+func _item_black_axe() -> void:
+	_give(hero, "black_axe")
+	for i: int in range(7):
+		_hit(hero, rival, 1.0, false, PHYSICAL)
+	_is(rival.statuses.sunder, 0.25, "broken armor")
+	_is(_hit(second, hero, 100.0, false, PHYSICAL), GameConst.mitigate(100.0, hero.armor), "damage to others")
+	_is(_hit(shooter, rival, 100.0, false, PHYSICAL), GameConst.mitigate(100.0, rival.armor * 0.75), "damage by a friend")
+	await _seconds(6.2)
+	_is(rival.statuses.sunder, 0.0, "broken armor later")
+
+
+func _item_elephant_cleaver() -> void:
+	_give(hero, "elephant_cleaver")
+	hero.deliver_attack(rival)
+	_is(_by_cause(second, "elephant_cleaver"), GameConst.mitigate(hero.attack_damage * 0.45, second.armor), "damage beside the target")
+	_check(_by_cause(rival, "elephant_cleaver") == 0.0, "the target itself is hit once")
+
+
+func _item_last_stand() -> void:
+	_give(hero, "last_stand")
+	hero.health = hero.max_health * 0.5
+	_hit(rival, hero, hero.max_health * 0.1)
+	_is(hero.statuses.shield, 0.0, "shield above 30 %")
+	_hit(rival, hero, hero.max_health * 0.15)
+	_is(hero.statuses.shield, 120.0 + hero.max_health * 0.2, "shield")
+	hero.statuses.clear()
+	_hit(rival, hero, 5.0)
+	_is(hero.statuses.shield, 0.0, "second shield")
+
+
+func _item_golden_egg() -> void:
+	_give(hero, "golden_egg")
+	hero.health = 1.0
+	_hit(rival, hero, 500.0)
+	_check(not hero.dead and hero.statuses.stasis, "becomes an egg")
+	await _seconds(3.3)
+	_check(not hero.statuses.stasis, "hatches")
+	_is(hero.health, hero.max_health * 0.4, "health", 0.12)
+	_kill(rival, hero)
+	_check(hero.dead, "only once")
+
+
+func _item_thunder_echo() -> void:
+	_give(mage, "thunder_echo")
+	_hit(mage, rival, 5.0, false)
+	_check(_by_cause(rival, "thunder_echo") == 0.0, "not with attacks")
+	_hit(mage, rival, 5.0)
+	var damage: float = GameConst.mitigate(110.0 + mage.ability_power * 0.12, rival.magic_resist)
+	_is(_by_cause(rival, "thunder_echo"), damage, "lightning")
+	_check(_by_cause(second, "thunder_echo") > damage * 0.8, "jumps on")
+	_hit(mage, rival, 5.0)
+	_is(_by_cause(rival, "thunder_echo"), damage, "not twice at once")
+
+
+func _item_ember_mask() -> void:
+	_give(mage, "ember_mask")
+	_hit(mage, rival, 5.0)
+	await _seconds(3.2)
+	_is(_by_cause(rival, "ember_mask"), GameConst.mitigate(rival.max_health * 0.03, rival.magic_resist), "fire", 0.03)
+
+
+func _item_crystal_heart() -> void:
+	_give(mage, "crystal_heart")
+	_hit(mage, rival, 5.0, false)
+	_is(rival.statuses.slow_amount, 0.0, "slow of an attack")
+	_hit(mage, rival, 5.0)
+	_is(rival.statuses.slow_amount, 0.25, "slow of an ability")
+
+
+func _item_leech_staff() -> void:
+	var perk: Perk = _give(mage, "leech_staff")
+	mage.last_combat_time = -100.0
+	await _seconds(0.1)
+	_is(_hit(mage, rival, 100.0), 100.0, "first hit")
+	mage.last_combat_time = game.game_time
+	await _seconds(2.6)
+	_check(perk.stacks == 2, "two steps after 2.6 seconds, not %d" % perk.stacks)
+	for i: int in range(6):
+		mage.last_combat_time = game.game_time
+		await _seconds(1.0)
+	_is(_hit(mage, rival, 100.0), 110.0, "damage in a long fight")
+	await _seconds(4.5)
+	_is(_hit(mage, rival, 100.0), 100.0, "damage after a rest")
+
+
+func _item_plague_book() -> void:
+	_give(mage, "plague_book")
+	_hit(mage, rival, 5.0)
+	rival.health = 500.0
+	rival.heal(100.0)
+	_is(rival.health, 560.0, "healing of the wounded")
+
+
+func _item_frozen_hourglass() -> void:
+	_give(mage, "frozen_hourglass")
+	_check(_press(mage) == "" and mage.statuses.stasis, "time stops")
+	_is(_hit(rival, mage, 500.0), 0.0, "damage to the frozen")
+	await _seconds(2.6)
+	_check(not mage.statuses.stasis and mage.can_control(), "goes on")
+
+
+func _item_ember_cinder() -> void:
+	_give(hero, "ember_cinder")
+	_put(rival, Vector3(0.5, 0.0, 0.0))
+	_causes.clear()
+	await _seconds(2.05)
+	_is(_by_cause(rival, "ember_cinder"), GameConst.mitigate(17.0 * 2.0, rival.magic_resist), "damage in 2 seconds", 0.30)
+
+
+func _item_titan_plate() -> void:
+	_give(hero, "titan_plate")
+	_put(rival, Vector3(0.5, 0.0, 0.0))
+	_causes.clear()
+	await _seconds(2.05)
+	_is(_by_cause(rival, "titan_plate"), GameConst.mitigate((26.0 + hero.max_health * 0.006) * 2.0, rival.magic_resist), "damage in 2 seconds", 0.30)
+	_check(_by_cause(second, "titan_plate") == 0.0, "nobody further away")
+
+
+func _item_thorn_mail() -> void:
+	_give(hero, "thorn_mail")
+	_hit(rival, hero, 50.0, true)
+	_check(_by_cause(rival, "thorn_mail") == 0.0, "not for abilities")
+	_hit(rival, hero, 50.0, false)
+	_is(_by_cause(rival, "thorn_mail"), GameConst.mitigate(18.0 + hero.armor * 0.12, rival.magic_resist), "thorns")
+	_is(rival.statuses.wound, 0.4, "wound")
+
+
+func _item_frozen_giant() -> void:
+	_give(hero, "frozen_giant")
+	_check(_press(hero) == "", "works")
+	_is(rival.statuses.slow_amount, 0.55, "slow")
+	_check(mage.statuses.slow_amount == 0.0, "friends stay fast")
+
+
+func _item_mirror_shell() -> void:
+	_give(hero, "mirror_shell")
+	await _seconds(0.1)
+	var whole: float = roundf(hero.max_health * 0.15)
+	_is(_hit(rival, hero, 100.0, true, TRUE), 100.0, "true damage")
+	hero.magic_resist = 0.0
+	_is(_hit(rival, hero, 100.0, true, MAGIC), 0.0, "magic damage")
+	_is(_hit(rival, hero, whole, true, MAGIC), 100.0, "what the mirror lets through", 0.03)
+	await _seconds(12.2)
+	hero.magic_resist = 0.0
+	_is(_hit(rival, hero, 100.0, true, MAGIC), 0.0, "magic damage after a while")
+
+
+func _item_mammoth_heart() -> void:
+	var perk: Perk = _give(hero, "mammoth_heart")
+	var most: float = hero.max_health
+	_is(perk.on_attack(hero, rival), (most + 14.0) * 0.045, "extra damage")
+	_is(hero.max_health, most + 14.0, "health for good")
+	_is(perk.on_attack(hero, rival), 0.0, "extra damage at once again")
+
+
+func _item_iron_boots() -> void:
+	_give(hero, "iron_boots")
+	_is(_hit(rival, hero, 100.0, false), 90.0, "basic attack")
+	_is(_hit(rival, hero, 100.0, true), 100.0, "ability")
+
+
+func _item_village_drum() -> void:
+	_give(hero, "village_drum")
+	_put(mage, Vector3(-5.0, 0.0, 2.0))
+	_check(_press(hero) == "", "works")
+	_is(hero.statuses.shield, 270.0, "own shield")
+	_is(mage.statuses.shield, 270.0, "shield of the friend")
+	_check(shooter.statuses.shield == 0.0 and rival.statuses.shield == 0.0, "nobody else")
+
+
+func _item_mercy_lantern() -> void:
+	_give(hero, "mercy_lantern")
+	_put(mage, Vector3(2.0, 0.0, 2.0))
+	mage.health = 200.0
+	_check(_press(hero, Vector3(2.0, 0.0, 1.0)) == "", "works")
+	await _seconds(1.0)
+	_check(mage.health < 230.0, "takes a moment")
+	await _seconds(0.7)
+	_is(mage.health, 200.0 + 240.0 * 1.16, "health of the friend", 0.06)
+	_is(_by_cause(rival, "mercy_lantern"), GameConst.mitigate(140.0, rival.magic_resist), "damage to the rival")
+
+
+func _item_tea_censer() -> void:
+	_give(hero, "tea_censer")
+	_put(mage, Vector3(-4.0, 0.0, 2.0))
+	mage.health = 300.0
+	_check(hero.try_cast(0, rival.global_position, rival.net_id) == "", "casts")
+	_is(mage.health, 300.0 + 75.0 * 1.12, "health of the friend", 0.03)
+	_is(mage.statuses.attack_speed_bonus, 0.25, "attack speed of the friend")
+
+
+func _item_clear_boots() -> void:
+	_give(hero, "clear_boots")
+	hero.try_cast(Champion.SPELL_SLOT, Vector3(4.0, 0.0, 0.0), -1)
+	_is(hero.castable_wait(Champion.SPELL_SLOT), 110.0 * 0.88, "cooldown of Flash", 0.02)

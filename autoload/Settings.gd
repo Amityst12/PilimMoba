@@ -41,6 +41,7 @@ var master_volume: float = 0.8
 var sfx_volume: float = 0.9
 var music_volume: float = 0.6
 var voice_volume: float = 0.9
+var announcer_volume: float = 0.85
 var resolution_idx: int = 0
 var window_mode_idx: int = 0
 var fullscreen: bool:
@@ -84,6 +85,7 @@ func load_settings() -> void:
 		last_mode = "mayhem"
 	master_volume = config.get_value("audio", "master", master_volume)
 	sfx_volume = config.get_value("audio", "sfx", sfx_volume)
+	announcer_volume = config.get_value("audio", "announcer", announcer_volume)
 	music_volume = config.get_value("audio", "music", music_volume)
 	voice_volume = config.get_value("audio", "voice", voice_volume)
 	resolution_idx = config.get_value("video", "resolution_idx", resolution_idx)
@@ -107,6 +109,7 @@ func save_settings() -> void:
 	config.set_value("network", "port", port)
 	config.set_value("audio", "master", master_volume)
 	config.set_value("audio", "sfx", sfx_volume)
+	config.set_value("audio", "announcer", announcer_volume)
 	config.set_value("audio", "music", music_volume)
 	config.set_value("audio", "voice", voice_volume)
 	config.set_value("video", "resolution_idx", resolution_idx)

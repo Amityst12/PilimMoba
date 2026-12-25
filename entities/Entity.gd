@@ -321,15 +321,18 @@ func take_damage(amount: float, damage_type: int, source: Entity, is_ability: bo
 		dealt *= 1.0 - source.statuses.weaken
 	match damage_type:
 		GameConst.DamageType.PHYSICAL:
-			dealt = GameConst.mitigate(dealt, hero.pierce_armor(armor) if hero else armor)
+			var plate: float = armor * (1.0 - statuses.sunder)
+			dealt = GameConst.mitigate(dealt, hero.pierce_armor(plate) if hero else plate)
 		GameConst.DamageType.MAGIC:
 			dealt = GameConst.mitigate(dealt, hero.pierce_magic_resist(magic_resist) if hero else magic_resist)
+	hit_by_ability = is_ability
 	dealt = _modify_incoming_damage(dealt, source, damage_type)
 	if dealt <= 0.0:
 		return 0.0
 	last_cause = cause
 	var through: float = statuses.absorb_damage(dealt)
 	shield = statuses.shield
+	overkill = maxf(0.0, through - health)
 	health = maxf(0.0, health - through)
 	_on_took_damage(dealt, source, damage_type, is_ability)
 	damaged.emit(dealt, source)
@@ -376,7 +379,7 @@ func _tick_burns(delta: float) -> void:
 func heal(amount: float) -> float:
 	if not multiplayer.is_server() or dead or amount <= 0.0:
 		return 0.0
-	amount *= 1.0 - statuses.wound
+	amount *= (1.0 - statuses.wound) * healing_factor()
 	var before: float = health
 	health = minf(max_health, health + amount)
 	_on_healed(amount, amount - (health - before))
@@ -385,8 +388,11 @@ func heal(amount: float) -> float:
 	return health - before
 
 
-## The cause of the last damage it took (see take_damage).
+## The cause of the last damage it took (see take_damage), and whether it came from an ability.
 var last_cause: StringName = &""
+var hit_by_ability: bool = false
+## The part of it that was more than the health left.
+var overkill: float = 0.0
 
 
 func _on_healed(_amount: float, _over: float) -> void:
@@ -395,6 +401,11 @@ func _on_healed(_amount: float, _over: float) -> void:
 
 func is_controlled() -> bool:
 	return statuses.stunned or statuses.rooted or statuses.silenced or statuses.slow_amount > 0.0
+
+
+## How well healing and shields work on this unit.
+func healing_factor() -> float:
+	return 1.0
 
 
 ## Part of a crowd control that gets through to this unit, from 0 to 1.
@@ -416,6 +427,8 @@ func apply_status(kind: int, value: float, duration: float, source: Entity = nul
 		duration *= control_factor()
 		if source is Champion and source != self:
 			(source as Champion).controlled(self, kind)
+	if kind == GameConst.Status.SHIELD:
+		value *= healing_factor()
 	statuses.add(kind, value, duration, source.net_id if source else 0, tag)
 	shield = statuses.shield
 	status_flags = statuses.flags() | _extra_status_flags()

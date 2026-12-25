@@ -10,6 +10,10 @@ signal local_champion_changed(champion: Champion)
 signal phase_changed(phase: int)
 signal announcement(text: String, color: Color, big: bool)
 signal kill_feed(entry: Dictionary)
+## A line for the voice of the arena (see Announcer).
+signal spoken(line: String)
+## The own hero has fallen: by whom, and what hit it (see DeathRecap.tell).
+signal fell(killer: int, rows: Array)
 signal moment(kind: String, champion: Champion)
 signal command_failed(slot: int, reason: String)
 signal augment_chosen(champion: Champion, augment: String)
@@ -43,6 +47,11 @@ var phase: Phase = Phase.LOADING
 var game_time: float = 0.0
 var winner_team: int = GameConst.TEAM_NONE
 var mvp: Champion  # Best of the match; the server decides when it ends.
+## What the graphs of the end screen show (see _make_report and MatchGraphs). Comes with the end of the match.
+var report: Dictionary = {}
+const LEAD_STEP: float = 5.0
+var _lead_log: PackedInt32Array = [0]
+var _tower_log: Array = []
 var entities: Dictionary = {}
 var champions: Array[Champion] = []
 var minions: Array[Minion] = []
@@ -414,7 +423,7 @@ func _run_rules(delta: float) -> void:
 		if game_time >= GameConst.CRACK_TIME:
 			_crack_towers()
 		if _wave_number == 1:
-			announce("Minions have spawned!", Color(0.85, 0.9, 1.0), false)
+			announce("Minions have spawned!", Color(0.85, 0.9, 1.0), false, "minions")
 	_process_spawn_queue()
 	for champion: Champion in champions:
 		if champion.dead and game_time >= champion.respawn_at:
@@ -433,6 +442,8 @@ func _run_rules(delta: float) -> void:
 		for champion: Champion in champions:
 			if not champion.dead:
 				champion.add_xp(GameConst.PASSIVE_XP_PER_SEC)
+	if game_time >= float(_lead_log.size()) * LEAD_STEP:
+		_lead_log.append(_gold_lead())
 	_clock_timer -= delta
 	if _clock_timer <= 0.0:
 		_clock_timer = 0.5
@@ -441,7 +452,7 @@ func _run_rules(delta: float) -> void:
 
 func _crack_towers() -> void:
 	if game_time < GameConst.CRACK_TIME + GameConst.WAVE_INTERVAL:
-		announce("The cold is cracking the towers!", Color(0.65, 0.9, 1.0), true)
+		announce("The cold is cracking the towers!", Color(0.65, 0.9, 1.0), true, "cold")
 	for structure: Entity in structures.duplicate():
 		if structure is Tower and not structure.dead and structure.is_vulnerable():
 			play_fx("impact", structure.global_position + Vector3(0.0, 1.5, 0.0), {"color": Color(0.6, 0.9, 1.0), "radius": 3.5})
@@ -459,7 +470,7 @@ static func has_war_elephant(wave: int) -> bool:
 func _queue_wave() -> void:
 	var led: bool = has_war_elephant(_wave_number)
 	if led and _wave_number == GameConst.ELEPHANT_FIRST_WAVE:
-		announce("The war elephants join the battle!", Color(1.0, 0.85, 0.55), true)
+		announce("The war elephants join the battle!", Color(1.0, 0.85, 0.55), true, "elephants")
 		_rpc_sound.rpc("elephant_call", Vector3.INF)
 	elif _wave_number == GameConst.ELEPHANT_ALWAYS_WAVE:
 		announce("Every wave is led by a war elephant now!", Color(1.0, 0.7, 0.4), true)
@@ -552,8 +563,11 @@ func on_damage_dealt(source: Entity, target: Entity, amount: float, damage_type:
 			_send_float_text((target as Champion).owner_peer_id, pos, "-" + text, Color(1.0, 0.32, 0.3), 40)
 	if target is Champion:
 		(target as Champion).damage_taken += amount
+		(target as Champion).note_blow(source, target.last_cause, damage_type, amount - target.overkill, game_time)
 	if source is Champion and target is Champion:
-		(source as Champion).damage_dealt += amount
+		var hero := source as Champion
+		hero.damage_dealt += amount
+		hero.dealt_by[target.last_cause] = float(hero.dealt_by.get(target.last_cause, 0.0)) + amount
 		for structure: Entity in structures:
 			if structure is Tower and structure.team == target.team:
 				(structure as Tower).notify_champion_attacked(source, target, game_time)
@@ -630,28 +644,34 @@ func _on_champion_killed(victim: Champion, killer: Entity) -> void:
 		if champion and champion != killer_champion and champion.team != victim.team:
 			assisters.append(champion)
 	victim.damage_log.clear()
+	_tell_fall(victim, killer_champion)
 
 	var kill_xp: float = GameConst.CHAMPION_KILL_XP_BASE + GameConst.CHAMPION_KILL_XP_PER_LEVEL * float(victim.level)
 	if killer_champion:
 		killer_champion.kills += 1
-		var gold: int = GameConst.KILL_GOLD
+		var gold: int = victim.fell_worth
+		killer_champion.fall_streak = 0
 		if not _first_blood_taken:
 			_first_blood_taken = true
 			gold += GameConst.FIRST_BLOOD_BONUS
-			announce("First Blood!", Color(1.0, 0.35, 0.3), true)
+			announce("First Blood!", Color(1.0, 0.35, 0.3), true, "first_blood")
 		killer_champion.add_gold(gold)
-		killer_champion.add_xp(kill_xp)
+		killer_champion.add_xp(kill_xp * GameConst.catch_up(killer_champion.level, victim.level))
 		if killer_champion.owner_peer_id != 0:
 			_send_float_text(killer_champion.owner_peer_id, victim.global_position + Vector3(0.0, 3.0, 0.0),
 					"+%dg" % gold, GameConst.COLOR_GOLD, 48)
-		if not _announce_streak(killer_champion) and _is_wiped_out(victim.team):
-			_rpc_moment.rpc("ace", killer_champion.net_id)
+		if not _announce_streak(killer_champion):
+			if _is_wiped_out(victim.team):
+				_rpc_moment.rpc("ace", killer_champion.net_id)
+			elif victim.fell_streak >= GameConst.BOUNTY_FROM_STREAK:
+				announce("%s ended the streak of %s:  +%d gold" % [killer_champion.player_name, victim.player_name, gold], GameConst.COLOR_GOLD, true, "shutdown")
 	if not assisters.is_empty():
 		var assist_gold: int = int(float(GameConst.ASSIST_GOLD_POOL) / float(assisters.size()))
 		for champion: Champion in assisters:
 			champion.assists += 1
 			champion.add_gold(assist_gold)
-			champion.add_xp(kill_xp * 0.4)
+			champion.add_xp(kill_xp * 0.4 * GameConst.catch_up(champion.level, victim.level))
+			champion.fall_streak = maxi(0, champion.fall_streak - 1)
 	for champion: Champion in (assisters if killer_champion == null else assisters + ([killer_champion] as Array[Champion])):
 		for perk: Perk in champion.perks:
 			perk.on_takedown(champion, victim, champion == killer_champion)
@@ -664,8 +684,37 @@ func _on_champion_killed(victim: Champion, killer: Entity) -> void:
 		"victim_team": victim.team,
 		"victim_champion": victim.champion_id,
 		"assists": assisters.size(),
+		"cause": String(victim.last_cause),
+		"killer_id": killer_champion.net_id if killer_champion else 0,
+		"victim_id": victim.net_id,
 	}
 	_rpc_kill_feed.rpc(entry)
+
+
+## Tells a player what brought the hero down.
+func _tell_fall(victim: Champion, killer: Champion) -> void:
+	var rows: Dictionary = {}
+	for blow: Dictionary in victim.fight_log:
+		var by: int = blow["by"]
+		if not rows.has(by):
+			rows[by] = []
+		(rows[by] as Array).append([String(blow["cause"]), int(blow["type"]), snappedf(blow["amount"], 0.1)])
+	victim.fight_log.clear()
+	if victim.owner_peer_id == 0:
+		return
+	var list: Array = []
+	for by: int in rows:
+		list.append([by, rows[by]])
+	var killer_id: int = killer.net_id if killer else (int(list[-1][0]) if not list.is_empty() else 0)
+	if victim.owner_peer_id == multiplayer.get_unique_id():
+		_rpc_fell(killer_id, list)
+	else:
+		_rpc_fell.rpc_id(victim.owner_peer_id, killer_id, list)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_fell(killer: int, rows: Array) -> void:
+	fell.emit(killer, rows)
 
 
 func _most_recent_damager(victim: Champion) -> Champion:
@@ -702,22 +751,23 @@ func _announce_streak(champion: Champion) -> bool:
 	var color: Color = GameConst.team_color(champion.team).lightened(0.3)
 	match champion.multi_kill_count:
 		2:
-			announce("%s: Double Kill!" % champion.player_name, color, true)
+			announce("%s: Double Kill!" % champion.player_name, color, true, "double")
 			return false
 		3, 4, 5:
 			_rpc_moment.rpc(["triple", "quadra", "penta"][champion.multi_kill_count - 3], champion.net_id)
 			return true
 	match champion.kill_streak:
 		3:
-			announce("%s is on a killing spree!" % champion.player_name, color, false)
+			announce("%s is on a killing spree!" % champion.player_name, color, false, "spree")
 		5:
-			announce("%s is unstoppable!" % champion.player_name, color, false)
+			announce("%s is unstoppable!" % champion.player_name, color, false, "unstoppable")
 		7:
-			announce("%s is legendary!" % champion.player_name, color, true)
+			announce("%s is legendary!" % champion.player_name, color, true, "legendary")
 	return false
 
 
 func _on_tower_destroyed(tower: Tower, killer: Entity) -> void:
+	_tower_log.append([roundi(game_time), tower.team])
 	for champion: Champion in champions:
 		if champion.team != tower.team:
 			champion.add_gold(GameConst.TOWER_TEAM_GOLD)
@@ -750,7 +800,23 @@ func end_match(winner: int) -> void:
 	_end_elapsed = 0.0
 	_spawn_queue.clear()
 	var best: Champion = _pick_mvp(winner)
-	_rpc_match_over.rpc(winner, game_time, best.net_id if best else 0)
+	_rpc_match_over.rpc(winner, game_time, best.net_id if best else 0, _make_report())
+
+
+## How much more gold blue has earned than red.
+func _gold_lead() -> int:
+	var lead: int = 0
+	for champion: Champion in champions:
+		lead += champion.gold_earned if champion.team == GameConst.TEAM_BLUE else -champion.gold_earned
+	return lead
+
+
+func _make_report() -> Dictionary:
+	_lead_log.append(_gold_lead())
+	var heroes: Dictionary = {}
+	for champion: Champion in champions:
+		heroes[champion.net_id] = [roundi(champion.damage_dealt), roundi(champion.damage_taken), roundi(champion.healing_done), champion.gold_earned]
+	return {"heroes": heroes, "lead": _lead_log, "step": LEAD_STEP, "towers": _tower_log}
 
 
 ## Who did the most. Winners get a small head start, and the first one in the list wins a tie.
@@ -997,9 +1063,9 @@ func play_fx(kind: String, pos: Vector3, params: Dictionary = {}) -> void:
 		_rpc_fx.rpc(kind, pos, params)
 
 
-func announce(text: String, color: Color, big: bool) -> void:
+func announce(text: String, color: Color, big: bool, line: String = "") -> void:
 	if multiplayer.is_server():
-		_rpc_announce.rpc(text, color, big)
+		_rpc_announce.rpc(text, color, big, line)
 
 
 func shake_camera_at(pos: Vector3, strength: float) -> void:
@@ -1067,8 +1133,10 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 			Sfx.play_own(who, "ram", "impact", pos)
 		"dash":
 			Sfx.play_at("dash", pos, -4.0)
-		"zap", "bell", "phoenix", "quack", "black_hole", "snow_hit", "raise":
-			Sfx.play_own("perk", kind, "impact", pos, -9.0 if kind in ["zap", "quack"] else -3.0)
+		"zap", "bell", "phoenix", "quack", "black_hole", "snow_hit", "raise", "tusk", "cleave", "heart", "frost_wave":
+			Sfx.play_own("perk", kind, "impact", pos, -9.0 if kind in ["zap", "quack", "tusk", "cleave"] else -3.0)
+		"used", "drum", "lantern", "tea", "mirror":
+			Sfx.play_own("perk", kind, "buff", pos, -10.0 if kind in ["tea", "mirror"] else -4.0)
 		"heal":
 			Sfx.play_at("heal", pos, -6.0)
 		"buff":
@@ -1144,7 +1212,9 @@ func _rpc_float_text(pos: Vector3, text: String, color: Color, size: int) -> voi
 
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_announce(text: String, color: Color, big: bool) -> void:
+func _rpc_announce(text: String, color: Color, big: bool, line: String) -> void:
+	if not line.is_empty():
+		spoken.emit(line)
 	announcement.emit(text, color, big)
 	if big:
 		Sfx.play("announce")
@@ -1175,6 +1245,7 @@ func _rpc_kill_feed(entry: Dictionary) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _rpc_structure_destroyed(team: int, _kind: String) -> void:
+	spoken.emit("tower_lost" if team == local_team() else "tower_won")
 	if team == local_team():
 		announcement.emit("Your turret has been destroyed!", GameConst.COLOR_RED, false)
 	else:
@@ -1182,7 +1253,8 @@ func _rpc_structure_destroyed(team: int, _kind: String) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_match_over(winner: int, time: float, best_id: int) -> void:
+func _rpc_match_over(winner: int, time: float, best_id: int, numbers: Dictionary) -> void:
+	report = numbers
 	phase = Phase.ENDED
 	winner_team = winner
 	mvp = get_entity(best_id) as Champion

@@ -46,6 +46,14 @@ func _draw() -> void:
 			draw_line(c + Vector2(-r * 0.82, r * 0.18), c + Vector2(r * 0.82, r * 0.18), color, maxf(1.6, r * 0.20), true)
 			draw_line(c + Vector2(0.0, r * 0.18), c + Vector2(0.0, r * 0.80), color, maxf(1.6, r * 0.20), true)
 			draw_line(c + Vector2(0.0, -r * 0.45), c + Vector2(0.0, -r * 0.95), color, maxf(1.6, r * 0.20), true)
+		"tower":
+			var wall := PackedVector2Array()
+			for at: Vector2 in [Vector2(-0.62, 0.95), Vector2(-0.46, -0.30), Vector2(-0.70, -0.42), Vector2(-0.70, -0.92), Vector2(-0.38, -0.92), Vector2(-0.38, -0.66),
+					Vector2(-0.16, -0.66), Vector2(-0.16, -0.92), Vector2(0.16, -0.92), Vector2(0.16, -0.66), Vector2(0.38, -0.66), Vector2(0.38, -0.92),
+					Vector2(0.70, -0.92), Vector2(0.70, -0.42), Vector2(0.46, -0.30), Vector2(0.62, 0.95)]:
+				wall.append(c + at * r)
+			draw_colored_polygon(wall, color)
+			draw_rect(Rect2(c + Vector2(-0.14, 0.40) * r, Vector2(0.28, 0.55) * r), Color(0.02, 0.03, 0.05))
 		"close":
 			draw_line(c - Vector2(r, r) * 0.55, c + Vector2(r, r) * 0.55, color, maxf(1.8, r * 0.20), true)
 			draw_line(c + Vector2(-r, r) * 0.55, c + Vector2(r, -r) * 0.55, color, maxf(1.8, r * 0.20), true)
