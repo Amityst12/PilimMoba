@@ -399,7 +399,7 @@ func _select_preview(champion_id: StringName) -> void:
 	for i: int in range(data.abilities.size()):
 		var ability: AbilityData = data.abilities[i]
 		if ability:
-			_add_kit_slot("QWER"[i], ability.icon, ability.color, ability.display_name, ability.description)
+			_add_kit_slot(Keys.label("ability_" + "qwer"[i]), ability.icon, ability.color, ability.display_name, ability.description)
 	if data.passive:
 		_show_ability_desc("Passive   %s" % data.passive.display_name, data.passive.description, UITheme.ICE)
 

@@ -2,6 +2,7 @@ extends Node
 ## Persistent user preferences (stored in user://settings.cfg) and global UI theme setup.
 
 signal quality_changed
+signal keys_changed
 
 ## Graphics presets. AUTO picks HIGH on a dedicated graphics card and LOW on an integrated one.
 enum Quality { AUTO, LOW, MEDIUM, HIGH }
@@ -55,12 +56,15 @@ var graphics_quality: int = Quality.AUTO
 var show_fps: bool = false
 var camera_locked: bool = true
 var screen_shake: bool = true
+var quick_cast: bool = false  ## Abilities go off when the key goes down, without aiming first.
+var keys: Dictionary = {}     ## action -> physical key, only what differs from the usual keys (Keys)
 var _quality_override: int = -1
 
 
 func _ready() -> void:
 	DisplayServer.window_set_title.call_deferred(ProjectSettings.get_setting("application/config/name"))  # Without "(DEBUG)".
 	load_settings()
+	Keys.apply(keys)
 	_apply_launch_overrides()
 	if player_name.strip_edges().is_empty():
 		var system_name: String = OS.get_environment("USERNAME")
@@ -103,6 +107,8 @@ func load_settings() -> void:
 	show_fps = config.get_value("video", "show_fps", show_fps)
 	camera_locked = config.get_value("game", "camera_locked", camera_locked)
 	screen_shake = config.get_value("game", "screen_shake", screen_shake)
+	quick_cast = config.get_value("game", "quick_cast", quick_cast)
+	keys = config.get_value("game", "keys", keys)
 
 
 func save_settings() -> void:
@@ -131,6 +137,8 @@ func save_settings() -> void:
 		config.set_value("video", "quality", graphics_quality)
 	config.set_value("game", "camera_locked", camera_locked)
 	config.set_value("game", "screen_shake", screen_shake)
+	config.set_value("game", "quick_cast", quick_cast)
+	config.set_value("game", "keys", keys)
 	config.save(SETTINGS_PATH)
 
 
@@ -175,6 +183,13 @@ func set_quality(value: int) -> void:
 	_quality_override = -1
 	graphics_quality = value
 	quality_changed.emit()
+
+
+func set_keys(chosen: Dictionary) -> void:
+	keys = chosen
+	Keys.apply(keys)
+	save_settings()
+	keys_changed.emit()
 
 
 func look_of(hero: StringName) -> int:

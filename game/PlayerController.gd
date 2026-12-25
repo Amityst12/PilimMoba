@@ -410,6 +410,8 @@ func begin_aim(slot: int) -> void:
 		return
 	mode = Mode.AIMING
 	aiming_slot = slot
+	if Settings.quick_cast and not Input.is_key_pressed(KEY_SHIFT):
+		_cast_aimed(champion)
 
 
 func cancel_aim() -> void:

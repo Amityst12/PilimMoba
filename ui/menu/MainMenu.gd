@@ -14,7 +14,6 @@ var _address_edit: LineEdit
 var _port_edit: LineEdit
 var _status: Label
 var _modal: Control
-var _controls: Control
 var _hero: StringName = &""
 var _hero_name: Label
 var _hero_title: Label
@@ -93,7 +92,7 @@ func _build_ui() -> void:
 	_enter(ForgedButton.make("JOIN", _on_join, Vector2(100.0, 48.0), 17), Rect2(LEFT + 252.0, 418.0, 100.0, 48.0))
 
 	var small: Array = [[["YOUR MATCHES", _on_history], ["VOICES", _on_voices]],
-		[["SETTINGS", _on_settings], ["CONTROLS", _toggle_controls], ["QUIT", func() -> void: get_tree().quit()]]]
+		[["SETTINGS", _on_settings], ["CONTROLS", _on_controls], ["QUIT", func() -> void: get_tree().quit()]]]
 	for row: int in range(small.size()):
 		var part: float = (WIDE + 6.0) / float(small[row].size()) - 6.0
 		for i: int in range(small[row].size()):
@@ -116,7 +115,6 @@ func _build_ui() -> void:
 		text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_root.add_child(text)
 	_present(_hero)
-	_build_controls()
 
 
 func _field(value: String, hint: String, longest: int) -> LineEdit:
@@ -146,29 +144,8 @@ func _present(id: StringName) -> void:
 	_stagger = 0.0
 
 
-func _build_controls() -> void:
-	_controls = ForgedPanel.make(20, 16.0, 0.6)
-	_controls.position = Vector2(LEFT + WIDE + 28.0, 274.0)
-	_controls.custom_minimum_size = Vector2(380.0, 0.0)
-	_controls.visible = false
-	_root.add_child(_controls)
-	var box := UI.vbox(7)
-	_controls.add_child(box)
-	box.add_child(UI.gild(UI.title("CONTROLS", 20), 28.0))
-	for line: Array in [
-		["Right click", "Move, or attack a target"], ["Q W E R", "Hold to aim, let go to cast"], ["Ctrl + Q W E R", "Upgrade an ability"],
-		["A", "Attack on the way"], ["S", "Stop"], ["T", "Dance; hold it for stickers"], ["P", "Shop"], ["Tab", "Score"], ["Y  /  Space", "Lock or centre the camera"], ["G", "Signal; hold it for more signals"],
-	]:
-		var row := UI.hbox(10)
-		var key := UI.label(line[0], 14, UITheme.ACCENT, true)
-		key.custom_minimum_size.x = 142.0
-		row.add_child(key)
-		row.add_child(UI.label(line[1], 14))
-		box.add_child(row)
-
-
-func _toggle_controls() -> void:
-	_controls.visible = not _controls.visible
+func _on_controls() -> void:
+	_open(KeysPanel.new())
 
 
 ## A click on a champion makes him show a move and puts his name on the screen.
@@ -179,17 +156,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _stage != null:
-		_controls.visible = false
 		var id: StringName = _stage.champion_at(event.position)
 		if id != &"":
 			Sfx.play("cast", -6.0)
 			_stage.gesture(id)
 			_present(id)
 	elif event.is_action_pressed("ui_cancel"):
-		if _controls.visible:
-			_controls.visible = false
-		else:
-			_on_settings()
+		_on_settings()
 
 
 func _save_name() -> String:

@@ -11,8 +11,8 @@ const MAP_Z: float = Arena.BASE_HALF_Z + 1.5
 ## The arena from above (tools/make_map_art.py), and how many metres of it the picture shows.
 const MAP_ART: Texture2D = preload("res://assets/ui/minimap.webp")
 const MAP_ART_SPAN := Vector2(144.0, 81.0)
-const KEYS: Array[String] = ["Q", "W", "E", "R"]
-const SPELL_KEYS: Array[String] = ["D", "F"]
+const KEYS: Array[String] = ["ability_q", "ability_w", "ability_e", "ability_r"]
+const SPELL_KEYS: Array[String] = ["spell_1", "spell_2"]
 const STATS: Array = [
 	["ad", "Attack Damage", Color(1.0, 0.62, 0.45)], ["ap", "Ability Power", Color(0.66, 0.72, 1.0)],
 	["armor", "Armor", Color(1.0, 0.84, 0.45)], ["mr", "Magic Resist", Color(0.50, 0.92, 0.90)],
@@ -90,6 +90,7 @@ var _announcement_band: ShaderMaterial
 var _announcement_tween: Tween
 var _announcement_waiting: Array = []
 var _kill_feed_box: VBoxContainer
+var _chat: ChatBox
 var _game_over_modal: EndScreen
 var _moments: MomentBanner
 var _settings_modal: Control
@@ -117,8 +118,19 @@ func _ready() -> void:
 	for i: int in range(24):
 		_circle.append(Vector2.from_angle(TAU * float(i) / 24.0))
 	_build_ui()
+	Settings.keys_changed.connect(_name_keys)
 	_radial.setup(_game, _controller)
 	_build_damage_vignette()
+
+
+## Writes the chosen keys on the skill bar.
+func _name_keys() -> void:
+	for i: int in range(_slots.size()):
+		_slots[i].corner.text = Keys.label(KEYS[i])
+	for i: int in range(_spell_slots.size()):
+		_spell_slots[i].corner.text = Keys.label(SPELL_KEYS[i])
+	_shop_button.text = "SHOP  " + Keys.label("shop")
+	_items_seen = []
 
 
 ## Dark square for slots without an item.
@@ -184,10 +196,13 @@ func _on_local_champion_changed(champ: Champion) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_P or event.keycode == KEY_B and Input.is_key_pressed(KEY_CTRL):
+		if event.is_action_pressed("chat"):
+			_chat.open()
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("shop") or event.keycode == KEY_B and Input.is_key_pressed(KEY_CTRL):
 			_toggle_shop()
 			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_TAB:
+		elif event.is_action_pressed("scoreboard"):
 			_scoreboard_modal.visible = not _scoreboard_modal.visible
 			if _scoreboard_modal.visible:
 				_refresh_scoreboard()
@@ -258,6 +273,9 @@ func _build_ui() -> void:
 	var speaker := SpeakerCard.new()
 	root.add_child(speaker)
 	_chrome.append(speaker)
+	_chat = ChatBox.new()
+	root.add_child(_chat)
+	_chrome.append(_chat)
 	_radial = RadialMenu.new()
 	root.add_child(_radial)
 	_augments = AugmentPanel.new()
@@ -407,7 +425,7 @@ func _build_hotbar(parent: Control) -> void:
 	var x: float = 271.0
 	for i: int in range(4):
 		var side: float = 66.0 if i == 3 else 56.0
-		var slot := AbilitySlot.make(side, KEYS[i], 3 if i == 3 else 5)
+		var slot := AbilitySlot.make(side, Keys.label(KEYS[i]), 3 if i == 3 else 5)
 		_place(dock, slot, Rect2(x, 80.0 - side, side, side + 9.0))
 		slot.learn_pressed.connect(func() -> void:
 			if _game:
@@ -416,7 +434,7 @@ func _build_hotbar(parent: Control) -> void:
 		_slots.append(slot)
 		x += side + 11.0
 	for i: int in range(2):
-		var spell_slot := AbilitySlot.make(44.0, SPELL_KEYS[i])
+		var spell_slot := AbilitySlot.make(44.0, Keys.label(SPELL_KEYS[i]))
 		_place(dock, spell_slot, Rect2(554.0 + 50.0 * i, 36, 44, 44))
 		_spell_slots.append(spell_slot)
 	_hp_bar = VitalBar.make(20.0, 13, Color(0.02, 0.26, 0.09), Color(0.22, 0.86, 0.34))
@@ -434,7 +452,7 @@ func _build_hotbar(parent: Control) -> void:
 	purse.add_child(UI.texture_rect(ItemDB.icon("gold"), Vector2(20, 20)))
 	_gold_label = UI.label("0", 15, GameConst.COLOR_GOLD, true)
 	purse.add_child(_gold_label)
-	_shop_button = UI.button("SHOP  P", _toggle_shop)
+	_shop_button = UI.button("SHOP  " + Keys.label("shop"), _toggle_shop)
 	_shop_button.add_theme_font_size_override("font_size", 11)
 	for look: String in ["normal", "hover", "pressed"]:
 		var style := UITheme.shared().get_stylebox(look, "Button").duplicate() as StyleBoxFlat
@@ -835,7 +853,7 @@ func _update_inventory(delta: float) -> void:
 		if changed:
 			var id: String = _champion.items[i] if i < _champion.items.size() else ""
 			_item_slots[i].show_icon(empty_slot() if id.is_empty() else ItemDB.icon(id), UITheme.ACCENT, "" if id.is_empty() else ItemDB.stats_bbcode(id))
-			_item_slots[i].corner.text = str(i + 1) if ItemDB.is_active(id) else ""
+			_item_slots[i].corner.text = Keys.label("item_%d" % (i + 1)) if ItemDB.is_active(id) else ""
 		var at: int = _champion.augments.size() + i
 		_show_badge(_item_slots[i], _champion.badges[at] if at < _champion.badges.size() else 0, delta)
 	_items_seen = _champion.items.duplicate()

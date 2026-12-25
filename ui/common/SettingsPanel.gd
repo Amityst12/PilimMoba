@@ -62,7 +62,9 @@ func _ready() -> void:
 
 	# --- Gameplay ---
 	box.add_child(UI.label("GAMEPLAY", 13, UITheme.ACCENT, true))
-	box.add_child(_toggle_row("Camera locked to champion (Y)", Settings.camera_locked, func(v: bool) -> void:
+	box.add_child(_toggle_row("Quick cast (hold Shift to aim)", Settings.quick_cast, func(v: bool) -> void:
+		Settings.quick_cast = v))
+	box.add_child(_toggle_row("Camera locked to champion (%s)" % Keys.label("camera_lock"), Settings.camera_locked, func(v: bool) -> void:
 		Settings.camera_locked = v
 		if Game.current and Game.current.camera_rig:
 			Game.current.camera_rig.locked = v))
@@ -86,7 +88,22 @@ func _ready() -> void:
 		closed.emit()
 		queue_free()
 	, Vector2(0.0, 36.0), 16, true)
-	box.add_child(close)
+	var controls := ForgedButton.make("CONTROLS", _on_controls, Vector2(150.0, 36.0), 14)
+	var last := UI.hbox(8)
+	close.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	last.add_child(controls)
+	last.add_child(close)
+	box.add_child(last)
+
+
+## The page of keys takes the place of this one until it is closed.
+func _on_controls() -> void:
+	var page := KeysPanel.new()
+	get_parent().add_child(page)
+	visible = false
+	page.closed.connect(func() -> void:
+		page.queue_free()
+		visible = true)
 
 
 func _dropdown_row(text: String, items: Array[String], selected_idx: int, on_select: Callable) -> Control:

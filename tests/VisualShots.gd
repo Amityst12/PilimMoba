@@ -44,6 +44,27 @@ func _run() -> void:
 		await _wait(3.4)
 		await _save("menu")
 		await _measure("menu", 1.5)
+	if "keys" in shot_list:
+		(get_tree().current_scene as Node).call("_on_controls")
+		await _wait(0.4)
+		await _save("keys")
+		var page := get_tree().root.find_children("*", "KeysPanel", true, false)
+		if not page.is_empty():
+			page[0]._on_pick("ability_r")
+			await _wait(0.2)
+			await _save("keys_waiting")
+			for key: Key in [KEY_W, KEY_X]:  # The second time R is pressed on, W already has it.
+				var press := InputEventKey.new()
+				press.physical_keycode = key
+				press.pressed = true
+				Input.parse_input_event(press)
+				await _wait(0.1)
+				print("KEYS w=%s r=%s changed %s" % [Keys.label("ability_w"), Keys.label("ability_r"), Settings.keys])
+				page[0]._on_pick("ability_r")
+			Settings.set_keys({})
+			print("KEYS back w=%s r=%s" % [Keys.label("ability_w"), Keys.label("ability_r")])
+			page[0].closed.emit()
+		await _wait(0.3)
 	if "history" in shot_list:
 		await _history()
 	if "booth" in shot_list:
@@ -1058,6 +1079,12 @@ func _wheel(game: Game, hud: HUD, rig: CameraRig) -> void:
 		wheel.set_process(true)
 		wheel._close()
 		await _wait(0.3)
+	for words: Array in [["Yossi", GameConst.TEAM_BLUE, "all in at the next elephant?"], ["Dana", GameConst.TEAM_RED, "we can read this, you know"], ["Shots", GameConst.TEAM_BLUE, "\u05d9\u05d0\u05dc\u05dc\u05d4, \u05db\u05d5\u05dc\u05dd \u05d1\u05d9\u05d7\u05d3!"]]:
+		NetworkManager.chat_received.emit(words[0], words[1], words[2])
+	hud._chat.open()
+	await _wait(0.4)
+	await _save("wheel_chat")
+	hud._chat.close()
 
 
 ## Numbers of a critical strike, of a kill and of a last hit.
