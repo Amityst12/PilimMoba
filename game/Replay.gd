@@ -27,7 +27,7 @@ var recording: bool = false
 var _game: Game
 var _clock: float = 0.0
 var _next: float = 0.0
-var _frames: Array[Array] = []  # [time, {net_id: row of Champion.snapshot()}]
+var _frames: Array[Array] = []  # [time, {net_id: row of Champion.snapshot()}, the minions]
 var _calls: Array[Array] = []  # [time, method, arguments]
 var _mark: Dictionary = {}
 
@@ -38,8 +38,26 @@ var _hold: float = 0.0
 var _speed: float = 1.0
 var _kills: Array = []  # [time, net_id of the victim]
 var _ghosts: Dictionary = {}
+var _herd: Dictionary = {}  # net_id -> Extra
 var _hidden: Array[Entity] = []
 var _before: Dictionary = {}
+
+
+## A minion of the film: only its body. The real one is long gone.
+class Extra extends Node3D:
+	var model: MinionModel
+	var swings: int = -1
+
+	func _init(kind: int, team: int) -> void:
+		model = MinionModel.build(kind, team)
+		add_child(model)
+
+	func fall() -> void:
+		model.walking = false
+		var tween := create_tween().set_parallel()
+		tween.tween_property(self, "position:y", -1.2, 0.6).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tween.tween_property(self, "scale", Vector3.ONE * 0.4, 0.6)
+		tween.chain().tween_callback(queue_free)
 
 
 ## How great a kill is, so that the best one can be told from the others.
@@ -69,7 +87,7 @@ func _process(delta: float) -> void:
 		_clock += delta
 		if _clock >= _next:
 			_next = _clock + STEP
-			_frames.append([_clock, _picture()])
+			_frames.append([_clock, _picture(), _picture_of_minions()])
 			while float(_frames[0][0]) < _clock - KEEP:
 				_frames.pop_front()
 			while not _calls.is_empty() and float(_calls[0][0]) < _clock - KEEP:
@@ -83,6 +101,19 @@ func _picture() -> Dictionary:
 	for champion: Champion in _game.champions:
 		if is_instance_valid(champion) and champion.visual != null:
 			all[champion.net_id] = champion.snapshot()
+	return all
+
+
+const MARKS: int = 7
+
+
+## Seven numbers for each of them: who, x, z, where they look, how often they have struck, kind and team.
+func _picture_of_minions() -> PackedFloat32Array:
+	var all := PackedFloat32Array()
+	for minion: Minion in _game.minions:
+		if is_instance_valid(minion) and not minion.dead and minion.visual != null:
+			var at: Vector3 = minion.display_position()
+			all.append_array(PackedFloat32Array([minion.net_id, at.x, at.z, minion.visual.rotation.y, minion.attack_seq, minion.minion_type, minion.team]))
 	return all
 
 
@@ -201,14 +232,49 @@ func _place() -> void:
 		if (a[1] as Dictionary).has(champion.net_id):
 			var from: Array = a[1][champion.net_id]
 			champion.pose(from, b[1].get(champion.net_id, from), part)
+	_place_minions(a[2], b[2], part)
+
+
+func _place_minions(now: PackedFloat32Array, then: PackedFloat32Array, part: float) -> void:
+	var next: Dictionary = {}
+	for i: int in range(0, then.size(), MARKS):
+		next[int(then[i])] = i
+	var here: Dictionary = {}
+	for i: int in range(0, now.size(), MARKS):
+		var id: int = int(now[i])
+		here[id] = true
+		var extra: Extra = _herd.get(id)
+		if extra == null:
+			extra = Extra.new(int(now[i + 5]), int(now[i + 6]))
+			_herd[id] = extra
+			add_child(extra)
+		var from := Vector3(now[i + 1], 0.0, now[i + 2])
+		var to: Vector3 = from
+		extra.rotation.y = now[i + 3]
+		if next.has(id):
+			var j: int = next[id]
+			to = Vector3(then[j + 1], 0.0, then[j + 2])
+			extra.rotation.y = lerp_angle(now[i + 3], then[j + 3], part)
+		extra.position = from.lerp(to, part)
+		extra.model.walking = from.distance_squared_to(to) > 0.0009
+		if extra.swings >= 0 and extra.swings != int(now[i + 4]):
+			extra.model.trigger_attack()
+		extra.swings = int(now[i + 4])
+	for id: int in _herd.keys():
+		if not here.has(id):
+			(_herd[id] as Extra).fall()
+			_herd.erase(id)
 
 
 func _again(method: StringName, arguments: Array) -> void:
 	match method:
 		&"_spawn_projectile", &"_spawn_effect":
 			var data: Dictionary = (arguments[0] as Dictionary).duplicate()
-			if data.has("homing") and not _game.get_entity(int(data["homing"])) is Champion:
-				return  # At a minion, and the minions have gone home.
+			var target: int = int(data.get("homing", -1))
+			if _herd.has(target):
+				data["aim"] = (_herd[target] as Extra).position + Vector3(0.0, 0.7, 0.0)
+			elif target >= 0 and _game.get_entity(target) == null:
+				return
 			data["ghost"] = true
 			var ghost: Node = _game.call(method, data)
 			ghost.name = "Ghost%d" % int(data["id"])
@@ -234,10 +300,10 @@ func stop() -> void:
 	if not playing:
 		return
 	Engine.time_scale = _speed
-	for ghost: Variant in _ghosts.values():
-		if is_instance_valid(ghost):
-			(ghost as Node).queue_free()
+	for child: Node in get_children():
+		child.queue_free()
 	_ghosts.clear()
+	_herd.clear()
 	for entity: Variant in _hidden:
 		if is_instance_valid(entity):
 			(entity as Entity).visible = true

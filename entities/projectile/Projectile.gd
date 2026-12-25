@@ -50,7 +50,7 @@ func setup(data: Dictionary) -> void:
 	team = int(data.get("team", 0))
 	homing_id = int(data.get("homing", -1))
 	tint = data.get("color", GameConst.team_color(team))
-	_last_target_point = position + direction * max_range
+	_last_target_point = data.get("aim", position + direction * max_range)
 
 
 func _ready() -> void:

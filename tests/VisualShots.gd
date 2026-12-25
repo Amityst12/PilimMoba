@@ -564,23 +564,8 @@ func _fill_lobby() -> void:
 
 ## The three tiers of the augment cards, and the HUD of a hero who owns some.
 ## The crest over the head of a dancer, the sign of a nemesis over the head and in the score.
-## A fight that the hero wins, the end of the match, and then the play of the match as every player sees it.
-func _film_again(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
-	hud.visible = true
-	rig.set_process(true)
-	game.replay.recording = true
-	var hero: Champion = game.local_champion
-	hero.augment_offer = PackedStringArray()
-	hero.level = 12
-	hero.ability_ranks = PackedInt32Array([4, 3, 3, 2])
-	hero.mana = hero.max_mana
-	var foes: Array = game.champions.filter(func(other: Champion) -> bool: return other.team != hero.team)
-	var i: int = 0
-	for champion: Champion in game.champions:
-		champion.brain = null
-		champion.order_stop()
-		champion.global_position = Vector3(-5.5, 0.0, 0.5) if champion == hero else Vector3(-9.0 if champion.team == hero.team else 1.0, 0.0, -2.5 + 2.4 * (i % 3))
-		i += 1
+## The hero brings two foes down with everything there is.
+func _win_a_fight(hero: Champion, foes: Array) -> void:
 	for foe: Champion in foes:
 		foe.health = foe.max_health * 0.4
 	await _wait(2.4)
@@ -598,6 +583,39 @@ func _film_again(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 			if slot == 3 or round_of > 0:
 				(alive[0] as Champion).take_damage(9000.0, GameConst.DamageType.TRUE, hero)
 	await _wait(1.6)
+
+
+## A fight that the hero wins, the end of the match, and then the play of the match as every player sees it.
+func _film_again(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
+	hud.visible = true
+	rig.set_process(true)
+	game.replay.recording = true
+	var hero: Champion = game.local_champion
+	hero.augment_offer = PackedStringArray()
+	hero.level = 12
+	hero.ability_ranks = PackedInt32Array([4, 3, 3, 2])
+	hero.mana = hero.max_mana
+	var foes: Array = game.champions.filter(func(other: Champion) -> bool: return other.team != hero.team)
+	var i: int = 0
+	for champion: Champion in game.champions:
+		champion.brain = null
+		champion.order_stop()
+		champion.global_position = Vector3(-5.5, 0.0, 0.5) if champion == hero else Vector3(-9.0 if champion.team == hero.team else 1.0, 0.0, -2.5 + 2.4 * (i % 3))
+		i += 1
+	if NetworkManager.launch_options.has("brawl"):  # Everybody fights for real: what a film of a match looks like.
+		for champion: Champion in game.champions:
+			champion.level = 11
+			champion.ability_ranks = PackedInt32Array([5, 3, 1, 2])
+			champion.brain = BotBrain.new(champion)
+		for second: int in range(70):
+			await _wait(1.0)
+			for champion: Champion in game.champions:
+				if champion.dead and champion.respawn_at - game.game_time > 2.0:
+					champion.respawn_at = game.game_time + 2.0
+				if not champion.dead and absf(champion.global_position.x) > 22.0:
+					champion.global_position = Vector3(8.0 * signf(champion.global_position.x), 0.0, randf_range(-3.0, 3.0))
+	else:
+		await _win_a_fight(hero, foes)
 	print("[SHOTS] clip %s: %s, %d pictures, %d calls" % [game.replay.has_clip(), game.replay.clip.get("words", ""),
 			(game.replay.clip.get("frames", []) as Array).size(), (game.replay.clip.get("calls", []) as Array).size()])
 	for structure: Entity in game.structures:

@@ -101,7 +101,7 @@ func _draw() -> void:
 	var vp_size: Vector2 = get_viewport_rect().size
 
 	for entity: Entity in _game.entities.values():
-		if entity == null or entity.dead or not entity.is_inside_tree():
+		if entity == null or entity.dead or not entity.is_inside_tree() or not entity.visible:
 			continue
 
 		# Bush stealth check: if enemy and concealed, do not draw overhead bar!

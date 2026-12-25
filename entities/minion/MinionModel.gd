@@ -16,6 +16,7 @@ var _strike_speed: float = 2.6
 var _strike: float = 0.0
 var _caster: bool = false
 var _siege: bool = false
+var walking: bool = false  ## Said from outside, where there is no entity: in the replay.
 var _entity: Entity
 
 
@@ -68,7 +69,7 @@ func _process(delta: float) -> void:
 		return
 	if _entity == null:
 		_entity = get_parent().get_parent() as Entity
-	var moving: bool = _entity != null and not _entity.dead and _entity.net_velocity.length_squared() > 0.5
+	var moving: bool = walking or (_entity != null and not _entity.dead and _entity.net_velocity.length_squared() > 0.5)
 	_walk = move_toward(_walk, 1.0 if moving else 0.0, delta * 6.0)
 	_time += delta * (lerpf(1.6, 8.5, _walk) if _siege else lerpf(2.2, 11.0, _walk))
 	var swing: float = sin(_time)
