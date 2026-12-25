@@ -120,10 +120,20 @@ func _follow(game: Game, _my_team: int) -> void:
 		heroes.append({"hero": champion.champion_id, "team": champion.team, "k": champion.kills, "d": champion.deaths, "a": champion.assists,
 				"cs": champion.creep_score, "level": champion.level, "items": champion.items.size(), "bag": Array(champion.items), "spells": Array(champion.spells), "gold": champion.gold,
 				"dealt": roundi(champion.damage_dealt), "taken": roundi(champion.damage_taken), "healed": roundi(champion.healing_done),
-				"by": _rounded(champion.dealt_by), "augments": Array(champion.augments), "alive": seen["alive"], "fight": seen["fight"], "home": seen["home"], "low": seen["low"], "still": seen["still"]})
+				"deeds": champion.deeds, "quests": _quests_of(champion), "by": _rounded(champion.dealt_by), "augments": Array(champion.augments), "alive": seen["alive"], "fight": seen["fight"], "home": seen["home"], "low": seen["low"], "still": seen["still"]})
 	print("BOTMATCH " + JSON.stringify({"seed": int(NetworkManager.launch_options.get("seed", "1")), "winner": game.winner_team, "time": roundi(game.game_time),
 			"blue": _kills(game, GameConst.TEAM_BLUE), "red": _kills(game, GameConst.TEAM_RED), "towers": _towers, "lead": _lead_at, "cards": _cards, "levels": _levels, "swings": Entity.swings, "whiffs": Entity.whiffs,
 			"inside": _share("inside", "seen"), "reach": _share("reach", "reach_n"), "side": _share("side", "side_n"), "heroes": heroes}))
+
+
+## id -> the second in which the goal was reached, or minus the part of the way that was done.
+static func _quests_of(champion: Champion) -> Dictionary:
+	var list: Dictionary = {}
+	for perk: Perk in champion.perks:
+		if perk is AugmentPerks.Quest:
+			var quest := perk as AugmentPerks.Quest
+			list[String(perk.id)] = roundi(quest.done_at) if quest.done else -snappedf(quest.way / quest.goal(), 0.01)
+	return list
 
 
 static func _rounded(by: Dictionary) -> Dictionary:

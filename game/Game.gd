@@ -58,6 +58,7 @@ var again: PackedStringArray = []    ## Who wants one more match.
 
 signal peanuts_changed
 signal again_changed
+var _want_more: Dictionary = {}
 const LEAD_STEP: float = 5.0
 var _lead_log: PackedInt32Array = [0]
 var _tower_log: Array = []
@@ -748,6 +749,7 @@ func _settle_score(killer: Champion, victim: Champion) -> void:
 	var row: Dictionary = _grudges.get_or_add(victim.net_id, {})
 	row[killer.net_id] = int(row.get(killer.net_id, 0)) + 1
 	if int(row[killer.net_id]) == GameConst.NEMESIS_FROM:
+		killer.did("nemesis")
 		announce("%s is now the nemesis of %s" % [killer.player_name, victim.player_name], Color(1.0, 0.30, 0.26), true, "nemesis")
 		_rpc_rivals.rpc(killer.net_id, victim.net_id, true)
 
@@ -1472,6 +1474,12 @@ func cmd_again() -> void:
 	if not who.is_empty() and not again.has(who):
 		again.append(who)
 		_rpc_again.rpc(again)
+	# A server without a player has nobody who could press the button for all.
+	if NetworkManager.dedicated:
+		_want_more[peer] = true
+		var people: Array = NetworkManager.players.keys().filter(func(id: int) -> bool: return not bool(NetworkManager.players[id]["bot"]))
+		if people.all(func(id: int) -> bool: return _want_more.has(id)):
+			NetworkManager.return_to_lobby()
 
 
 @rpc("authority", "call_local", "reliable")

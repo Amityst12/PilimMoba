@@ -39,21 +39,25 @@ Pilim MOBA supports seamless online and local multiplayer:
 
 ## 🎮 Controls & Hotkeys
 
-| Action | Input | Description |
+Every key can be changed: **CONTROLS** in the main menu, or the settings during a match. These are the usual ones:
+
+| Action | Key | |
 | :--- | :--- | :--- |
-| **Move / Attack** | `Right Click` | Smart click-to-move pathfinding or basic attack target |
-| **Attack-Move** | `A + Left Click` | Attack-move towards destination |
-| **Stop Movement** | `S` | Immediately halt movement and combat |
-| **Dance and Taunt** | `T` | Your hero dances on the spot and says his taunt |
-| **Recall** | `B` | 8-second channel to return to base fountain |
-| **Abilities (Q, W, E, R)** | `Q`, `W`, `E`, `R` | Hold to aim indicator, release to cast. `Right Click` while aiming cancels |
-| **Rank Up Ability** | `Ctrl + Q/W/E/R` | Level up abilities when skill points are available (or click `+` on HUD) |
-| **Item Shop** | `P` | Open/close base item shop |
-| **Scoreboard** | `Tab` | View player stats, KDA, items, and CS |
-| **Smart Pings** | `G` / `V` / `Alt + Click` | Alert, Danger, On My Way, and Assist pings with 3D beacons and minimap radar |
-| **Camera Lock** | `Y` | Toggle camera lock to your champion |
-| **Center Camera** | `Space` | Snap camera back to your champion |
-| **Settings / Menu** | `Escape` | In-game pause & settings (audio, 16:9 resolutions, display modes) |
+| **Move / Attack** | `Right Click` | Walks there, or attacks whoever is under the cursor |
+| **Attack on the way** | `A` | Walks to the cursor and attacks whatever it meets |
+| **Stop** | `S` | |
+| **Abilities** | `Q` `W` `E` `R` | Hold to aim, let go to cast, `Right Click` cancels. With **quick cast** in the settings they fire at once, and `Shift` still aims |
+| **Learn an ability** | `Ctrl + Q/W/E/R` | Or the `+` above it |
+| **Hero spells** | `D` `F` | Flash, Snowball, Ghost, Heal, Barrier, Ignite, Exhaust or Cleanse: two of them are chosen in the lobby |
+| **Items** | `1` to `6` | Uses an item that has something to use |
+| **Shop** | `P` | Open to everybody at the fountain and after a fall. Ready-made builds for every hero |
+| **Augments** | `1` `2` `3`, `C` | Chooses a card, `C` hides and shows them |
+| **Signals** | `G` | A tap calls the team, held it opens a wheel with six signals. `V` warns of danger |
+| **Dance and stickers** | `T` | A tap lets the hero dance, held it opens a wheel with eight stickers |
+| **Chat** | `Enter` | |
+| **Score** | `Tab` | |
+| **Camera** | `Y`, `Space` | Locks it to the hero, or jumps back to him |
+| **Menu** | `Escape` | |
 
 ---
 
@@ -88,18 +92,29 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 
 ---
 
-## 🌲 Map & Arena Features
+## 🎲 Modes
 
-- **Neutral Jungle Camps**:
-  - **Blue Buff Golem**: Slaying grants *Crest of Insight* (+MP5 & 20% Cooldown Reduction).
-  - **Red Buff Bramble**: Slaying grants *Crest of Cinders* (Basic attacks apply true damage burn & slow).
-  - **Rift Behemoth (Epic River Boss)**: 4,200 HP epic monster granting team-wide +15% AD, +20% AP, and 300 gold.
-- **Tall Grass / Bushes**: Conceals champions from enemy vision. Stepping into the same brush or attacking reveals stealth.
-- **Structures**: Defensive Turrets with attack prioritization and Nexus structures.
-- **Minion Waves**: Two rows of melee and caster minions that meet across the whole bridge. Every third wave (later every wave) is led by a **War Elephant** that draws the fire of towers and breaks them.
-- **Soft Collision**: Units make room for each other. Minions step aside for a walking hero, heroes walk around each other.
-- **Siege Time**: From minute 10 on towers and Nexus take more damage every minute, so matches come to an end.
-- **Adaptive 16:9 Display**: Strict 16:9 aspect ratio preservation across all screen sizes with static resolution presets (720p, 768p, 900p, 1080p, 2K).
+- **Mayhem**: the bridge with **augments**. At levels 3, 7, 11 and 15 everybody picks one of three cards of the same tier. There are 69 of them: plain ones, wild ones, sixteen that belong to one hero alone and change one of his abilities, and quests that pay off when their goal is reached. Every card can be swapped for another one once.
+- **Stampede**: everything faster, elephants everywhere, over in about eight minutes.
+- **ARAM**: the bridge without cards.
+
+## 🌲 The Bridge
+
+- **Two towers and a Nexus** on each side. Until minute 10 towers are harder to break, from minute 13 on they take more damage every minute, so every match comes to an end.
+- **Minions** meet in the middle every half minute. Every third wave, and later every wave, is led by a **war elephant** that draws the fire of the towers and breaks them.
+- **Health relics** lie beside the way and come back after a while. **Tall grass** hides whoever stands in it.
+- **The team that is behind** gets a little more gold, and ending a long streak pays well.
+- **Three falls in a row** to the same hero make that hero your **nemesis**. Getting even is announced to everybody and brings 150 gold.
+- **Whoever loses the connection** can come back into the running match and gets the own hero back. Friends who are late can take over a bot.
+
+## 🏆 Your Record
+
+Everything here stays on your computer and gives no advantage in a match. All heroes are free from the start.
+
+- **Mastery 1 to 10** for every hero, shown in the lobby, on the loading screen and when you dance.
+- **26 trophies** and a collection of all augments you have tried and won with.
+- **Four looks** for every hero.
+- **At the end of a match** everybody gets a title for what they did best, and has one **peanut** to give to whoever deserves it. Then there are graphs, your progress, and ONE MORE MATCH.
 
 ---
 

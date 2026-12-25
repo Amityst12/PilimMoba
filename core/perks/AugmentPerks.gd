@@ -508,6 +508,7 @@ class MirrorMirror extends Perk:
 class Quest extends Perk:
 	var way: float = 0.0
 	var done: bool = false
+	var done_at: float = 0.0
 
 	func goal() -> float:
 		return n("goal")
@@ -518,6 +519,7 @@ class Quest extends Perk:
 		way += amount
 		if way >= goal():
 			done = true
+			done_at = now()
 			c.recalc_stats()
 			Game.current.on_quest_done(c, String(id))
 
