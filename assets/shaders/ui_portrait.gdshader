@@ -19,9 +19,9 @@ void fragment() {
 	float r = length(p);
 	float outer = diameter * 0.5 - 1.0;
 	float face = outer - 2.5 - (ring > 0.0 ? ring + 2.0 : 0.0);
-	vec3 c = texture(TEXTURE, p / (face * 2.0) + 0.5).rgb;
+	vec3 c = texture(TEXTURE, p / (face * 2.0) + 0.5, -0.7).rgb;
 	c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(0.42, 0.46, 0.56), grey);
-	c *= 1.0 - 0.55 * smoothstep(face - 9.0, face, r);
+	c *= 1.0 - 0.55 * smoothstep(face - min(9.0, face * 0.3), face, r);
 	float shine = 0.72 - 0.50 * (p.y / max(r, 0.001)) - 0.12 * (p.x / max(r, 0.001));
 	if (ring > 0.0) {
 		float turn = fract(atan(p.x, -p.y) / TAU + 1.0);

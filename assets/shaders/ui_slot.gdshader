@@ -39,7 +39,7 @@ void fragment() {
 	vec2 slope = vec2(dFdx(d), dFdy(d));
 	slope /= max(length(slope), 0.0001);
 	vec2 uv = p / inner;
-	vec3 c = texture(TEXTURE, uv * (0.97 - 0.07 * hover + 0.05 * press) + 0.5).rgb;
+	vec3 c = texture(TEXTURE, uv * (0.97 - 0.07 * hover + 0.05 * press) + 0.5, -0.7).rgb;
 	float grey = dot(c, vec3(0.30, 0.59, 0.11));
 	c = mix(c, vec3(grey) * vec3(0.30, 0.34, 0.42), locked);
 	c = mix(c, vec3(grey) * vec3(0.25, 0.42, 1.0), dry * (1.0 - locked) * 0.8);

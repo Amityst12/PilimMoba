@@ -13,6 +13,8 @@ var _material := ShaderMaterial.new()
 static func make(diameter: float, ring: float = 0.0, rim: Color = UITheme.GOLD, level: bool = true) -> HeroBadge:
 	var badge := HeroBadge.new()
 	badge.custom_minimum_size = Vector2(diameter, diameter)
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER  # A box would pull the circle into an egg.
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge._material.shader = SHADER
 	badge._material.set_shader_parameter("diameter", diameter)

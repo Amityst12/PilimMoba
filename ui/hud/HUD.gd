@@ -39,8 +39,6 @@ var _line_label: Label  ## Frames per second and the delay of the connection.
 var _line_wait: float = 0.0
 var _blue_score_label: Label
 var _red_score_label: Label
-var _faces: Dictionary = {}          # Champion -> HeroBadge
-var _face_rows: Dictionary = {}      # team -> HBoxContainer
 var _kda_label: Label
 var _cs_label: Label
 
@@ -334,34 +332,30 @@ func _place(parent: Control, child: Control, rect: Rect2) -> void:
 	parent.add_child(child)
 
 
+## Small on purpose: who plays, and who is down, stands in the table behind the Tab key.
 func _build_score_plate(parent: Control) -> void:
-	var plate := ForgedPanel.make(0, 16.0, 0.0, Color(0.25, 0.65, 1.0, 0.20))
+	var plate := ForgedPanel.make(0, 12.0, 0.0, Color(0.25, 0.65, 1.0, 0.20))
 	plate.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	plate.offset_left = -262.0
-	plate.offset_right = 262.0
+	plate.offset_left = -92.0
+	plate.offset_right = 92.0
 	plate.offset_top = -10.0
-	plate.offset_bottom = 46.0
+	plate.offset_bottom = 34.0
 	parent.add_child(plate)
-	var row := UI.hbox(10)
+	var row := UI.hbox(6)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	var inset := UI.margin(0)
 	inset.add_theme_constant_override("margin_top", 10)
 	inset.add_child(row)
 	plate.add_child(inset)
-	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
-		var faces := UI.hbox(3)
-		faces.custom_minimum_size.x = 172
-		faces.alignment = BoxContainer.ALIGNMENT_END if team == GameConst.TEAM_BLUE else BoxContainer.ALIGNMENT_BEGIN
-		_face_rows[team] = faces
-	_blue_score_label = UI.title("0", 27, GameConst.team_color(GameConst.TEAM_BLUE).lightened(0.35))
-	_red_score_label = UI.title("0", 27, GameConst.team_color(GameConst.TEAM_RED).lightened(0.30))
+	_blue_score_label = UI.title("0", 22, GameConst.team_color(GameConst.TEAM_BLUE).lightened(0.35))
+	_red_score_label = UI.title("0", 22, GameConst.team_color(GameConst.TEAM_RED).lightened(0.30))
 	for score: Label in [_blue_score_label, _red_score_label]:
-		score.custom_minimum_size.x = 32
+		score.custom_minimum_size.x = 38
 		score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_clock_label = UI.label("00:00", 15, UITheme.TEXT, true)
-	_clock_label.custom_minimum_size.x = 48
+	_clock_label = UI.label("00:00", 14, UITheme.TEXT, true)
+	_clock_label.custom_minimum_size.x = 46
 	_clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for part: Control in [_face_rows[GameConst.TEAM_BLUE], _blue_score_label, _clock_label, _red_score_label, _face_rows[GameConst.TEAM_RED]]:
+	for part: Control in [_blue_score_label, _clock_label, _red_score_label]:
 		row.add_child(part)
 
 	var mine := ForgedPanel.make(0, 10.0, 0.0)
@@ -828,15 +822,6 @@ func _update_scores() -> void:
 	var kills: Dictionary = {GameConst.TEAM_BLUE: 0, GameConst.TEAM_RED: 0}
 	for champion: Champion in _game.champions:
 		kills[champion.team] = int(kills.get(champion.team, 0)) + champion.kills
-		if not _faces.has(champion) and _face_rows.has(champion.team):
-			var badge := HeroBadge.make(32.0, 0.0, GameConst.team_color(champion.team).lightened(0.15), false)
-			(_face_rows[champion.team] as HBoxContainer).add_child(badge)
-			_faces[champion] = badge
-		(_faces[champion] as HeroBadge).show_champion(champion)
-	for champion: Variant in _faces.keys():
-		if not is_instance_valid(champion):
-			(_faces[champion] as HeroBadge).queue_free()
-			_faces.erase(champion)
 	_blue_score_label.text = str(kills[GameConst.TEAM_BLUE])
 	_red_score_label.text = str(kills[GameConst.TEAM_RED])
 

@@ -53,7 +53,7 @@ func _row(champion: Champion, tint: Color, game: Game) -> Control:
 	var row := UI.panel(style)
 	var line := UI.hbox(8)
 	row.add_child(line)
-	var badge := HeroBadge.make(36.0, 0.0, tint)
+	var badge := HeroBadge.make(44.0, 0.0, tint)
 	badge.show_champion(champion)
 	line.add_child(badge)
 	var middle := UI.vbox(3)
