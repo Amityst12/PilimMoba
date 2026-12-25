@@ -21,6 +21,7 @@ const FIGHT_MEMORY: float = 10.0
 # --- Replicated (spawn) ------------------------------------------------------------
 var champion_id: String = "arcanist"
 var player_name: String = "Champion"
+var look: int = 0
 
 # --- Replicated (on change) -------------------------------------------------------
 var owner_peer_id: int = 0
@@ -171,6 +172,8 @@ func _ready() -> void:
 	if visual and data.model_scene:
 		var model: Node3D = data.model_scene.instantiate() as Node3D
 		model.name = "Model"
+		if model is RiggedChampionModel:
+			(model as RiggedChampionModel).look = look
 		visual.add_child(model)
 		_model_scale = model.scale
 	_apply_size()

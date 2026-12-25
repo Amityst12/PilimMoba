@@ -188,6 +188,7 @@ func _spawn(id: StringName, at: Vector3, turn: float) -> RiggedChampionModel:
 	holder.position = at
 	holder.rotation.y = PI + turn
 	var model := ChampionDB.get_champion(id).model_scene.instantiate() as RiggedChampionModel
+	model.look = Settings.look_of(id)
 	holder.add_child(model)
 	# Soft shade where the feet press the snow.
 	var press := MeshInstance3D.new()
@@ -219,7 +220,7 @@ func show_team(hero: StringName) -> void:
 
 ## One champion alone in the middle; the one before leaves in a flash of snow.
 func show_champion(id: StringName) -> void:
-	if _models.has(id) and _models.size() == 1:
+	if _models.has(id) and _models.size() == 1 and (_models[id] as RiggedChampionModel).look == Settings.look_of(id):
 		return
 	for other: Variant in _models.keys():
 		(_models[other] as Node3D).get_parent().queue_free()

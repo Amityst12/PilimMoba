@@ -39,6 +39,7 @@ var port: int = GameConst.DEFAULT_PORT
 var last_champion: String = "erez"
 var last_spells: PackedStringArray = SpellDB.DEFAULT
 var last_mode: String = "mayhem"
+var looks: Dictionary = {}  ## hero -> the look the player likes on it (SkinDB)
 var master_volume: float = 0.8
 var sfx_volume: float = 0.9
 var music_volume: float = 0.6
@@ -87,6 +88,7 @@ func load_settings() -> void:
 		last_champion = String(ChampionDB.default_id())
 	last_spells = SpellDB.checked(PackedStringArray(config.get_value("player", "spells", last_spells)))
 	last_mode = config.get_value("game", "mode", last_mode)
+	looks = config.get_value("player", "looks", looks)
 	if not GameConst.MODES.has(last_mode):
 		last_mode = "mayhem"
 	master_volume = config.get_value("audio", "master", master_volume)
@@ -112,6 +114,7 @@ func save_settings() -> void:
 	config.set_value("player", "champion", last_champion)
 	config.set_value("player", "spells", last_spells)
 	config.set_value("game", "mode", last_mode)
+	config.set_value("player", "looks", looks)
 	config.set_value("network", "address", last_address)
 	config.set_value("network", "port", port)
 	config.set_value("audio", "master", master_volume)
@@ -172,6 +175,10 @@ func set_quality(value: int) -> void:
 	_quality_override = -1
 	graphics_quality = value
 	quality_changed.emit()
+
+
+func look_of(hero: StringName) -> int:
+	return SkinDB.checked(String(hero), int(looks.get(String(hero), 0)))
 
 
 func _apply_launch_overrides() -> void:

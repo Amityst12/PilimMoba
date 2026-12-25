@@ -79,12 +79,13 @@ func _part(mesh: Mesh, material: Material, height: float) -> MeshInstance3D:
 
 
 ## Puts a hero on the plinth and returns the model, ready to be posed. Call it from inside the tree.
-func show_hero(data: ChampionData, tint: Color) -> RiggedChampionModel:
+func show_hero(data: ChampionData, tint: Color, look: int = 0) -> RiggedChampionModel:
 	if _model:
 		_model.queue_free()
 	_model = data.model_scene.instantiate() as RiggedChampionModel
 	if _model == null:
 		return null
+	_model.look = look
 	_pivot.add_child(_model)
 	for rim: DirectionalLight3D in _rims:
 		rim.light_color = tint.lightened(0.5)

@@ -185,6 +185,7 @@ func _spawn_champion(data: Dictionary) -> Node:
 	champion.owner_peer_id = int(data["owner"])
 	champion.is_bot = bool(data["bot"])
 	champion.spells = data.get("spells", SpellDB.DEFAULT)
+	champion.look = int(data.get("look", 0))
 	champion.position = data["pos"]
 	champion.net_position = data["pos"]
 	return _guarded(champion)
@@ -369,7 +370,7 @@ func _begin_match() -> void:
 		champion_spawner.spawn({
 			"id": info["hero"], "team": team, "champion": String(info["champion"]), "name": String(info["name"]),
 			"owner": 0 if bool(info["bot"]) else id, "bot": bool(info["bot"]),
-			"spells": SpellDB.checked(info.get("spells", SpellDB.DEFAULT)),
+			"spells": SpellDB.checked(info.get("spells", SpellDB.DEFAULT)), "look": SkinDB.checked(String(info["champion"]), int(info.get("look", 0))),
 			"pos": Arena.fountain_position(team) + offset,
 		})
 

@@ -42,6 +42,7 @@ var _spell_book: ForgedPanel
 var _spell_marks: Dictionary = {}     # spell id -> AbilitySlot in the book
 var _spell_text: RichTextLabel
 var _spell_index: int = 0
+var _looks: LookPicker
 var _mode_chips: Dictionary = {}      # mode id -> ForgedButton
 
 
@@ -197,6 +198,10 @@ func _build_center() -> void:
 		(spec[0] as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_place(spec[0], spec[1])
 
+	_looks = LookPicker.new()
+	_looks.chosen.connect(_take_look)
+	_place(_looks, Rect2(Vector2(828.0, 446.0), _looks.size))
+
 	# Role filter and search.
 	var tools := UI.hbox(4)
 	tools.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -314,7 +319,7 @@ func _build_modes() -> void:
 	var row := UI.hbox(6)
 	_place(row, Rect2(118.0, 12.0, 306.0, 32.0))
 	for id: String in GameConst.MODES:
-		var chip := ForgedButton.make(String(GameConst.MODES[id]["name"]).to_upper(), func() -> void: NetworkManager.request_mode(id), Vector2(126.0, 32.0), 11)
+		var chip := ForgedButton.make(String(GameConst.MODES[id]["name"]).to_upper(), func() -> void: NetworkManager.request_mode(id), Vector2(110.0, 32.0), 10)
 		chip.tooltip_text = GameConst.MODES[id]["text"]
 		row.add_child(chip)
 		_mode_chips[id] = chip
@@ -376,6 +381,7 @@ func _select_preview(champion_id: StringName) -> void:
 		return
 	if _stage:
 		_stage.show_champion(champion_id)
+	_looks.show_hero(String(champion_id), Settings.look_of(champion_id))
 	_name.text = data.display_name.to_upper()
 	_title.text = "%s   -   %s   -   %s" % [data.title, data.role, ["Easy to play", "Medium", "Hard to play"][clampi(data.difficulty - 1, 0, 2)]]
 	_name.pivot_offset = _name.size * 0.5
@@ -426,6 +432,15 @@ func _filter_grid() -> void:
 
 
 # --- Teams ------------------------------------------------------------------------------------
+
+func _take_look(look: int) -> void:
+	Settings.looks[String(_selected_preview_id)] = look
+	Settings.save_settings()
+	if _stage:
+		_stage.show_champion(_selected_preview_id)
+	if String(NetworkManager.local_player().get("champion", "")) == String(_selected_preview_id):
+		NetworkManager.request_champion(String(_selected_preview_id))
+
 
 func _refresh() -> void:
 	for team: int in _rows:

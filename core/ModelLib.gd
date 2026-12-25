@@ -86,6 +86,27 @@ static func apply_character_materials(root: Node, team: int = 0) -> void:
 			mesh_node.set_surface_override_material(i, character_material(key, team))
 
 
+## A hero in other colours (SkinDB). Heroes with the same look share one material.
+static func dyed_material(id: String, rules: Array) -> Material:
+	id = "look_" + id
+	if not _materials.has(id):
+		var m := character_material("body").duplicate() as ShaderMaterial
+		var from: PackedVector4Array = []
+		var to: PackedVector4Array = []
+		var most: PackedFloat32Array = []
+		for i: int in range(SkinDB.MOST_RULES):
+			var r: Array = rules[mini(i, rules.size() - 1)]
+			from.append(Vector4(r[0], float(r[1]) / 360.0, float(r[2]) / 360.0, r[3]))
+			most.append(r[4])
+			to.append(Vector4(float(r[5]) / 360.0, r[6], r[7], r[8]))
+		m.set_shader_parameter("dye_from", from)
+		m.set_shader_parameter("dye_to", to)
+		m.set_shader_parameter("dye_most", most)
+		m.set_shader_parameter("dyes", rules.size())
+		_materials[id] = m
+	return _materials[id]
+
+
 ## The fine structure of living things follows the graphics preset.
 static func apply_quality() -> void:
 	var rich: bool = Settings.effective_quality() != Settings.Quality.LOW

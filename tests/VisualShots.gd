@@ -279,6 +279,8 @@ func _run() -> void:
 				hud._game_over_modal.visible = false
 			"kits":
 				await _kits(game, rig)
+			"looks":
+				await _all_looks()
 			"portraits":
 				await _portraits()
 			"poses":
@@ -887,6 +889,42 @@ func _poses(id: StringName) -> void:
 					await get_tree().process_frame
 				await RenderingServer.frame_post_draw
 				viewport.get_texture().get_image().save_png("%s/pose_%s_%d_%s.png" % [_dir, clip.validate_filename(), roundi(part * 100.0), view])
+	viewport.queue_free()
+
+
+## Every hero in every colour, on one sheet.
+func _all_looks() -> void:
+	var viewport: SubViewport = _studio()
+	viewport.size = Vector2i(300, 400)
+	var camera: Camera3D = viewport.find_children("*", "Camera3D", true, false)[0]
+	camera.fov = 26.0
+	var sheet := Image.create(300 * 8, 400 * 4, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color(0.36, 0.42, 0.55))
+	for column: int in range(ChampionDB.IDS.size()):
+		for look: int in range(SkinDB.PER_HERO):
+			var model := ChampionDB.get_champion(ChampionDB.IDS[column]).model_scene.instantiate() as RiggedChampionModel
+			model.look = look
+			viewport.add_child(model)
+			await get_tree().process_frame
+			model.set_process(false)
+			model.anim.play("idle")
+			model.anim.seek(0.35, true)
+			model.anim.pause()
+			await get_tree().process_frame
+			var skeleton := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+			var head: Vector3 = (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("head"))).origin
+			var target := Vector3(0.0, head.y * 0.70, 0.0)
+			camera.global_position = target + Vector3(-0.42, 0.10, -0.90).normalized() * head.y * 4.5
+			camera.look_at(target)
+			for i: int in range(3):
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var picture: Image = viewport.get_texture().get_image()
+			picture.convert(Image.FORMAT_RGBA8)
+			sheet.blend_rect(picture, Rect2i(0, 0, 300, 400), Vector2i(300 * column, 400 * look))
+			model.queue_free()
+			await get_tree().process_frame
+	sheet.save_png(_dir + "/looks.png")
 	viewport.queue_free()
 
 

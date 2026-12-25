@@ -139,7 +139,7 @@ func _show_star(champion: Champion) -> void:
 	_star_name.text = champion.player_name
 	_star_name.add_theme_color_override("font_color", tint)
 	_star_score.text = "%d / %d / %d" % [champion.kills, champion.deaths, champion.assists]
-	var model: RiggedChampionModel = _stage.show_hero(champion.data, GameConst.team_color(champion.team))
+	var model: RiggedChampionModel = _stage.show_hero(champion.data, GameConst.team_color(champion.team), champion.look)
 	if model:
 		model.dance()
 	var hero: String = String(champion.data.id)

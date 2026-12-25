@@ -13,10 +13,40 @@ uniform float rim = 1.0;
 uniform float glow = 0.55;
 uniform float relief = 1.0;
 uniform bool rich = true;  // Weave, grain and scratches; off on weak graphics chips.
+// Another look: up to six rules, each turns one colour of one material into another (core/SkinDB.gd).
+const int MOST_DYES = 6;
+uniform int dyes = 0;
+uniform vec4 dye_from[MOST_DYES];  // Materials (bits), hue, reach, least saturation.
+uniform vec4 dye_to[MOST_DYES];    // Hue, saturation, gain, gamma.
+uniform float dye_most[MOST_DYES]; // Most saturation.
 varying vec3 world_normal;
 varying float height;
 
+vec3 dyed(vec3 c, float kind) {
+	float high = max(c.r, max(c.g, c.b));
+	float d = high - min(c.r, min(c.g, c.b));
+	float saturation = high > 0.0 ? d / high : 0.0;
+	float hue = 0.0;
+	if (d > 0.0001) {
+		hue = fract((high == c.r ? (c.g - c.b) / d : (high == c.g ? 2.0 + (c.b - c.r) / d : 4.0 + (c.r - c.g) / d)) / 6.0);
+	}
+	int bit = 1 << int(clamp(kind * 5.0 + 0.01, 0.0, 5.0));
+	for (int i = 0; i < dyes; i++) {
+		vec4 from = dye_from[i];
+		if ((int(from.x) & bit) != 0 && saturation >= from.w && saturation <= dye_most[i] && abs(fract(hue - from.y + 0.5) - 0.5) <= from.z) {
+			vec4 to = dye_to[i];
+			float value = clamp(to.z * pow(high, to.w), 0.0, 1.0);
+			vec3 pure = clamp(abs(fract(vec3(to.x) + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+			return value * mix(vec3(1.0), pure, clamp(to.y * (1.12 - 0.22 * value), 0.0, 1.0));
+		}
+	}
+	return c;
+}
+
 void vertex() {
+	if (dyes > 0) {
+		COLOR.rgb = dyed(COLOR.rgb, COLOR.a);
+	}
 	world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	height = VERTEX.y;
 }

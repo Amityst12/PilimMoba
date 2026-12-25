@@ -163,7 +163,7 @@ func _choose(hero: String) -> void:
 	_hero = hero
 	var data: ChampionData = ChampionDB.get_champion(StringName(hero))
 	_name.text = data.display_name
-	_model = _stage.show_hero(data, data.color)
+	_model = _stage.show_hero(data, data.color, Settings.look_of(data.id))
 	for moment: String in _rows:
 		_show_shape(moment)
 	_refresh()
