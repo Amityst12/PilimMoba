@@ -37,7 +37,7 @@ func _ready() -> void:
 	base_attack_speed = 0.83
 	armor = 32.0
 	magic_resist = 32.0
-	max_health = 3800.0 if tier == 1 else 5000.0
+	max_health = 3500.0 if tier == 1 else 5000.0
 	if multiplayer.is_server():
 		health = max_health
 	super._ready()

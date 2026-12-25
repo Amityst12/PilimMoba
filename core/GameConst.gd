@@ -183,10 +183,10 @@ const BACKDOOR_REDUCTION: float = 0.66
 const FORTIFIED_UNTIL: float = 120.0
 const FORTIFIED_GONE: float = 420.0
 const FORTIFIED_DAMAGE: float = 0.6
-const SIEGE_TIME: float = 720.0
+const SIEGE_TIME: float = 600.0
 const SIEGE_PER_MINUTE: float = 0.2
-const CRACK_TIME: float = 900.0
-const EARLY_SIEGE: float = 180.0  ## Without augments the fights are slower, so in classic ARAM the walls give in earlier.
+const CRACK_TIME: float = 780.0
+const EARLY_SIEGE: float = 90.0  ## Without augments the fights are slower, so in classic ARAM the walls give in earlier.
 const CRACK_PER_WAVE: float = 0.25
 const BACKDOOR_MINION_RADIUS: float = 12.0
 

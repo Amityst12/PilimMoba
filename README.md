@@ -110,7 +110,7 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 
 ## 🌲 The Bridge
 
-- **Two towers and a Nexus** on each side. Until minute 7 towers are harder to break, from minute 12 on they take more damage every minute and from minute 15 on the cold cracks them, so every match comes to an end. Their shots get stronger from one to the next and ignore part of the armour: nobody survives long under a tower without minions.
+- **Two towers and a Nexus** on each side. Until minute 7 towers are harder to break, from minute 10 on they take more damage every minute and from minute 13 on the cold cracks them, so every match comes to an end. Their shots get stronger from one to the next and ignore part of the armour: nobody survives long under a tower without minions.
 - **You see what your team sees**: around its heroes, minions and buildings. The rest of the bridge lies in the dark, on the map as well, and nobody can aim at an enemy there (`--no-fog` turns the light on for tests).
 - **Minions** meet in the middle every half minute. Every third wave, and later every wave, is led by a **war elephant** that draws the fire of the towers and breaks them.
 - **Health relics** lie beside the way and come back after a while. **Tall grass** hides whoever stands in it.
