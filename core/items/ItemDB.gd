@@ -2,7 +2,7 @@ class_name ItemDB
 extends RefCounted
 ## Shop item table. Stats keys:
 ##   ad (attack damage), ap (ability power), hp (max health), mana, armor, mr (magic resist),
-##   as (attack speed fraction), ms (flat move speed), hp_regen, mana_regen, cdr (cooldown reduction fraction)
+##   as (attack speed fraction), ms (flat move speed), hp_regen, mana_regen, haste (ability haste)
 
 const ITEMS: Dictionary = {
 	"long_sword": {"name": "Long Sword", "cost": 350, "stats": {"ad": 12}},
@@ -15,8 +15,8 @@ const ITEMS: Dictionary = {
 	"boots": {"name": "Boots of Speed", "cost": 350, "stats": {"ms": 0.7}},
 	"blade_of_ruin": {"name": "Blade of Ruin", "cost": 1500, "stats": {"ad": 40, "as": 0.2}},
 	"storm_bow": {"name": "Storm Bow", "cost": 1350, "stats": {"ad": 20, "as": 0.35, "ms": 0.3}},
-	"archmage_staff": {"name": "Archmage Staff", "cost": 1500, "stats": {"ap": 75, "cdr": 0.1}},
-	"crystal_heart": {"name": "Crystal Heart", "cost": 1250, "stats": {"ap": 40, "mana": 400, "cdr": 0.1}},
+	"archmage_staff": {"name": "Archmage Staff", "cost": 1500, "stats": {"ap": 75, "haste": 11}},
+	"crystal_heart": {"name": "Crystal Heart", "cost": 1250, "stats": {"ap": 40, "mana": 400, "haste": 11}},
 	"titan_plate": {"name": "Titan Plate", "cost": 1400, "stats": {"hp": 450, "armor": 25}},
 	"spirit_cloak": {"name": "Spirit Cloak", "cost": 1200, "stats": {"hp": 300, "mr": 35, "hp_regen": 2.0}},
 }
@@ -30,10 +30,11 @@ const SHOP_ORDER: Array[String] = [
 const STAT_LABELS: Dictionary = {
 	"ad": "Attack Damage", "ap": "Ability Power", "hp": "Health", "mana": "Mana", "armor": "Armor",
 	"mr": "Magic Resist", "as": "Attack Speed", "ms": "Move Speed", "hp_regen": "Health Regen",
-	"mana_regen": "Mana Regen", "cdr": "Cooldown Reduction",
+	"mana_regen": "Mana Regen", "haste": "Ability Haste",
 }
 
 static var _icon_cache: Dictionary = {}
+static var _abilities: Dictionary = {}
 
 
 static func exists(item_id: String) -> bool:
@@ -52,6 +53,24 @@ static func display_name(item_id: String) -> String:
 	return String(get_item(item_id).get("name", item_id))
 
 
+## Whether the item does something when its key is pressed.
+static func is_active(item_id: String) -> bool:
+	return get_item(item_id).has("active")
+
+
+static func as_ability(item_id: String) -> AbilityData:
+	if not is_active(item_id):
+		return null
+	if not _abilities.has(item_id):
+		var ability := AbilityData.new()
+		ability.id = StringName(item_id)
+		ability.display_name = display_name(item_id)
+		ability.targeting = get_item(item_id).get("aim", AbilityData.Targeting.NONE)
+		ability.cast_range = get_item(item_id).get("range", 0.0)
+		_abilities[item_id] = ability
+	return _abilities[item_id]
+
+
 static func icon(item_id: String) -> Texture2D:
 	if _icon_cache.has(item_id):
 		return _icon_cache[item_id]
@@ -64,7 +83,7 @@ static func icon(item_id: String) -> Texture2D:
 static func format_stat(key: String, value: float) -> String:
 	var label: String = STAT_LABELS.get(key, key)
 	match key:
-		"as", "cdr":
+		"as":
 			return "+%d%% %s" % [roundi(value * 100.0), label]
 		"ms", "hp_regen", "mana_regen":
 			return "+%.1f %s" % [value, label]

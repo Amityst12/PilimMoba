@@ -19,6 +19,10 @@ var silenced: bool = false
 var has_blue_buff: bool = false
 var has_red_buff: bool = false
 var has_boss_buff: bool = false
+var stasis: bool = false
+var steady: bool = false
+var weaken: float = 0.0
+var wound: float = 0.0
 var shield: float = 0.0
 var empower: float = 0.0
 var slow_amount: float = 0.0
@@ -164,6 +168,14 @@ func flags() -> int:
 		f |= GameConst.FLAG_RED_BUFF
 	if has_boss_buff:
 		f |= GameConst.FLAG_BOSS_BUFF
+	if weaken > 0.0:
+		f |= GameConst.FLAG_WEAKENED
+	if wound > 0.0:
+		f |= GameConst.FLAG_WOUNDED
+	if stasis:
+		f |= GameConst.FLAG_STASIS
+	if steady:
+		f |= GameConst.FLAG_STEADY
 	return f
 
 
@@ -180,6 +192,10 @@ func _recompute() -> void:
 	var blue: bool = false
 	var red: bool = false
 	var boss: bool = false
+	stasis = false
+	steady = false
+	weaken = 0.0
+	wound = 0.0
 	for effect: ActiveEffect in _effects:
 		match effect.kind:
 			GameConst.Status.SLOW:
@@ -206,15 +222,23 @@ func _recompute() -> void:
 				red = true
 			GameConst.Status.BOSS_BUFF:
 				boss = true
+			GameConst.Status.WEAKEN:
+				weaken = maxf(weaken, effect.value)
+			GameConst.Status.WOUND:
+				wound = maxf(wound, effect.value)
+			GameConst.Status.STASIS:
+				stasis = true
+			GameConst.Status.STEADY:
+				steady = true
 	slow_amount = clampf(slow, 0.0, 0.9)
 	haste_amount = haste
 	move_multiplier = maxf(0.2, (1.0 + haste) * (1.0 - slow_amount))
 	attack_speed_bonus = attack_speed
 	shield = shield_total
 	empower = empower_total
-	stunned = is_stunned
+	stunned = is_stunned or stasis
 	rooted = is_rooted
-	untargetable = is_untargetable
+	untargetable = is_untargetable or stasis
 	silenced = is_silenced
 	has_blue_buff = blue
 	has_red_buff = red

@@ -65,6 +65,12 @@ func _run() -> void:
 			await _wait(1.6)
 		await _save("lobby")
 		await _measure("lobby", 1.5)
+		var lobby := get_tree().current_scene as Lobby
+		lobby._spell_book.visible = true
+		lobby._show_spell("snowball")
+		await _wait(0.3)
+		await _save("lobby_spells")
+		lobby._spell_book.visible = false
 	var patience: float = 20.0
 	while with_client and NetworkManager.players.size() < 2 and patience > 0.0:
 		await _wait(0.2)
@@ -310,6 +316,10 @@ func _run() -> void:
 			"edge":
 				await _look(rig, Vector3(6.0, 0.0, 8.0), 27.0)
 				await _save("edge")
+			"augments":
+				await _augments(game, hud)
+			"spells":
+				await _spells(game, rig, hud)
 			"flash":
 				# Heroes, minions and a tower, before and right after a hit.
 				_setup_combat(game)
@@ -444,6 +454,67 @@ func _fill_lobby() -> void:
 			NetworkManager.request_bot_champion(id, String(ChampionDB.IDS[index]))
 		index += 1
 	await _wait(0.2)
+
+
+## The three tiers of the augment cards, and the HUD of a hero who owns some.
+func _augments(game: Game, hud: CanvasLayer) -> void:
+	hud.visible = true
+	var hero: Champion = game.local_champion
+	var hands: Array = [["snowball_professor", "elephant_on_ice", "mosquito_bite"], ["wounded_elephant", "a_big_friend", "never_stops_growing"],
+			["duck_parade", "phoenix_feather", "colossus"], ["falling_stars", "living_blizzard", "black_hole"]]
+	for i: int in range(hands.size()):
+		hero.augment_offer = PackedStringArray(hands[i])
+		hero.augment_rerolls = PackedInt32Array([1, 1, 0])
+		await _wait(0.16)
+		if i == 2:
+			await _save("augments_arrive")
+		await _wait(1.0)
+		await _save("augments_%d" % i)
+		(hud as HUD)._augments._choose(i % 3)
+		await _wait(0.9)
+	await _save("augments_owned")
+	(hud as HUD)._scoreboard_modal.visible = true
+	(hud as HUD)._refresh_scoreboard()
+	await _wait(0.3)
+	await _save("augments_scores")
+	(hud as HUD)._scoreboard_modal.visible = false
+
+
+## Every hero spell, shortly after the key.
+func _spells(game: Game, rig: CameraRig, hud: CanvasLayer) -> void:
+	hud.visible = false
+	var hero: Champion = game.local_champion
+	var foe: Champion = null
+	for champion: Champion in game.champions:
+		champion.brain = null
+		champion.order_stop()
+		champion.max_health = 9000.0
+		champion.global_position = Vector3(-44.0 + 2.0 * champion.net_id, 0.0, 9.0)
+		if champion.team != hero.team:
+			foe = champion
+	for id: String in SpellDB.SPELLS:
+		hero.global_position = Vector3(-3.0, 0.0, 0.5)
+		foe.global_position = Vector3(2.6, 0.0, 0.5)
+		for body: Champion in [hero, foe]:
+			body.net_position = body.global_position
+			body.order_stop()
+			body.statuses.clear()
+			body.health = 4000.0
+		hero.spells = PackedStringArray([id, "flash"])
+		hero.spell_ends = PackedFloat32Array([0.0, 0.0])
+		await _look(rig, Vector3(0.0, 0.5, 0.5), 13.0)
+		var error: String = hero.try_cast(Champion.SPELL_SLOT, foe.global_position, foe.net_id)
+		if error != "":
+			print("SPELL %s refused: %s" % [id, error])
+		await _wait(0.10)
+		await _save("spell_%s_a" % id)
+		await _wait(0.28)
+		await _save("spell_%s_b" % id)
+		if id == "snowball":
+			hero.try_cast(Champion.SPELL_SLOT, foe.global_position, foe.net_id)
+			await _wait(0.2)
+			await _save("spell_ride")
+		await _wait(0.8)
 
 
 ## Every ability of every champion at three moments (640x360 each), for contact sheets.

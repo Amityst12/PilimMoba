@@ -79,7 +79,7 @@ func hit_target(caster: Champion, target: Entity, rank: int, damage: float, mult
 	if not is_instance_valid(target) or target.dead:
 		return
 	if damage > 0.0:
-		target.take_damage(damage * multiplier, damage_type, caster if is_instance_valid(caster) else null, true)
+		target.take_damage(damage * multiplier, damage_type, caster if is_instance_valid(caster) else null, true, StringName(style_id()))
 	if not target.dead and not target.is_structure():
 		target.apply_effects(target_effects, rank, caster if is_instance_valid(caster) else null)
 

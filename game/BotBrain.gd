@@ -18,6 +18,8 @@ var _brave_until: float = 0.0
 var _next_cast_time: float = 0.0
 var _lane_offset: float = randf_range(-5.5, 5.5)
 var _reaction_delay: float = randf_range(0.15, 0.4)
+var _spell_time: float = 0.0
+var _card_time: float = 0.0
 
 
 func _init(owner: Champion) -> void:
@@ -37,6 +39,7 @@ func think(delta: float, now: float) -> void:
 	if game == null or champion.dead:
 		return
 	_spend_skill_points()
+	_choose_card(now)
 	if champion.can_shop():
 		_shop()
 
@@ -63,6 +66,8 @@ func think(delta: float, now: float) -> void:
 		_retreat(enemy_champions, now)
 		return
 
+	_save_lives(enemy_champions, now)
+
 	# ARAM Health Relic priority when sustain is needed
 	if hp < 0.65:
 		var relic: HealthRelic = game.get_nearest_active_relic(champion.global_position)
@@ -88,11 +93,13 @@ func think(delta: float, now: float) -> void:
 				or (allied_minions_tanking and hp > 0.6)
 		if safe_to_dive and _should_fight(target, enemy_champions):
 			_use_abilities(target, enemy_champions, now)
+			_use_fight_spells(target, now)
 			if champion.order != Champion.Order.ATTACK or champion.order_target_id != target.net_id:
 				champion.order_attack(target)
 			return
 		# Poke from range without committing.
 		_use_poke_abilities(target, now)
+		_throw_snowball(target, now)
 
 	# --- Minions ----------------------------------------------------------------------------
 	var minion: Minion = _choose_minion_target(enemy_tower)
@@ -291,6 +298,10 @@ func _try_ability(slot: int, target: Entity, enemies: Array, now: float, committ
 			DashAbility.Mode.LEAP:
 				if not committed or distance > ability.cast_range:
 					return false
+			DashAbility.Mode.DASH when dash.strikes():
+				if not committed or distance > dash.dash_distance + dash.strike_radius or _is_under_enemy_tower(target.global_position):
+					return false
+				cast_point = _predict(target, distance / dash.travel_speed)
 			DashAbility.Mode.BLINK, DashAbility.Mode.DASH:
 				# Gap close only when the target is just out of attack range and low.
 				if not committed or target_hp > 0.5 or distance < champion.attack_range + 1.0 or distance > champion.attack_range + 6.0:
@@ -299,6 +310,104 @@ func _try_ability(slot: int, target: Entity, enemies: Array, now: float, committ
 		if distance > 7.0 or champion.health_fraction() > 0.85:
 			return false
 	return champion.try_cast(slot, cast_point, target.net_id) == ""
+
+
+# --- Hero spells ---------------------------------------------------------------------------------------------
+
+## A bot does not do the right thing at once: `chance` per look, four looks a second.
+func _hesitates(chance: float) -> bool:
+	return randf() < chance
+
+
+func _is_chased(enemies: Array[Champion], reach: float, now: float) -> bool:
+	return now - champion.last_damaged_time < 1.5 and enemies.any(func(enemy: Champion) -> bool: return champion.edge_distance_to(enemy) < reach)
+
+
+func _cast_spell(id: String, now: float, point: Vector3, target_id: int = -1) -> bool:
+	var index: int = champion.spells.find(id)
+	if index < 0 or now < _spell_time or champion.spell_ends[index] > now:
+		return false
+	if champion.try_cast(Champion.SPELL_SLOT + index, point, target_id) != "":
+		return false
+	_spell_time = now + randf_range(1.0, 2.5)
+	return true
+
+
+## Shields, healing and everything else that keeps the bot or a friend on their feet.
+func _save_lives(enemies: Array[Champion], now: float) -> void:
+	if enemies.is_empty() or now < _spell_time or not _hesitates(0.45):
+		return
+	var at: Vector3 = champion.global_position
+	var hp: float = champion.health_fraction()
+	var hit: bool = now - champion.last_damaged_time < 1.2
+	if hit and hp < 0.75 and (champion.statuses.stunned or champion.statuses.rooted or champion.statuses.slow_amount > 0.4):
+		_cast_spell("cleanse", now, at)
+	if hit and hp < 0.45:
+		_cast_spell("barrier", now, at)
+	var friend: Champion = SpellDB._most_wounded(champion, 8.5)
+	if (hit and hp < 0.35) or (friend != null and friend.health_fraction() < 0.28 and now - friend.last_damaged_time < 1.2):
+		_cast_spell("heal", now, at)
+	if hit and hp < 0.5:
+		var foe: Champion = _choose_champion_target(enemies)
+		if champion.edge_distance_to(foe) < 6.0:
+			_cast_spell("exhaust", now, foe.global_position, foe.net_id)
+
+
+func _use_fight_spells(target: Champion, now: float) -> void:
+	if champion.spell_mark >= 0:
+		_ride_snowball()
+		return
+	if now < _spell_time or not _hesitates(0.5):
+		return
+	var gap: float = champion.edge_distance_to(target)
+	var low: float = target.health_fraction()
+	if low < 0.5 and low > 0.08 and gap < 5.8:
+		_cast_spell("ignite", now, target.global_position, target.net_id)
+	if low < 0.24 and gap > champion.attack_range + 0.8 and gap < champion.attack_range + 5.5 and not _is_under_enemy_tower(target.global_position):
+		_cast_spell("flash", now, target.global_position)
+	if low < 0.45 and gap > champion.attack_range + 1.5:
+		_cast_spell("ghost", now, target.global_position)
+	_throw_snowball(target, now)
+
+
+func _throw_snowball(target: Champion, now: float) -> void:
+	if champion.spell_mark >= 0 or not _hesitates(0.35):
+		return
+	var gap: float = champion.planar_distance_to_point(target.global_position)
+	if gap > 3.0 and gap < 14.0 and _is_way_free(target):
+		_cast_spell("snowball", now, _predict(target, gap / 26.0))
+
+
+## Flies after the snowball if it stuck to a hero and the landing place is no trap.
+func _ride_snowball() -> void:
+	var prey := Game.current.get_entity(champion.spell_mark) as Champion
+	if prey == null or _is_under_enemy_tower(prey.global_position):
+		return
+	var brawler: bool = champion.attack_range < 3.5 and champion.health_fraction() > 0.4
+	if (brawler or prey.health_fraction() < 0.25) and _hesitates(0.5):
+		champion.try_cast(Champion.SPELL_SLOT + champion.spells.find("snowball"), prey.global_position, prey.net_id)
+
+
+## No minion stands between the bot and its target.
+func _is_way_free(target: Entity) -> bool:
+	var from := Vector2(champion.global_position.x, champion.global_position.z)
+	var to := Vector2(target.global_position.x, target.global_position.z)
+	for minion: Minion in Game.current.minions:
+		if minion.team != champion.team and not minion.dead:
+			var at := Vector2(minion.global_position.x, minion.global_position.z)
+			if at.distance_to(Geometry2D.get_closest_point_to_segment(at, from, to)) < 0.65 + minion.radius:
+				return false
+	return true
+
+
+func _choose_card(now: float) -> void:
+	if champion.augment_offer.is_empty():
+		_card_time = 0.0
+	elif _card_time <= 0.0:
+		_card_time = now + randf_range(1.5, 5.0)
+	elif now >= _card_time:
+		_card_time = 0.0
+		champion.choose_augment(randi() % champion.augment_offer.size())
 
 
 func _predict(target: Entity, lead_time: float) -> Vector3:
@@ -334,6 +443,11 @@ func _retreat(enemies: Array[Champion], now: float) -> void:
 			champion.order_stop()
 		champion.start_recall()
 		return
+	_save_lives(enemies, now)
+	if champion.health_fraction() < 0.3 and _is_chased(enemies, 5.0, now) and _hesitates(0.4):
+		var away: Vector3 = champion.flat_position() + (home - champion.flat_position()).normalized() * 9.0
+		if _cast_spell("flash", now, away) or _cast_spell("ghost", now, away):
+			return
 	# Escape with movement abilities when chased.
 	if not enemies.is_empty() and now >= _next_cast_time:
 		for slot: int in range(4):

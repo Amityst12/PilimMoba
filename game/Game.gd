@@ -12,6 +12,7 @@ signal announcement(text: String, color: Color, big: bool)
 signal kill_feed(entry: Dictionary)
 signal moment(kind: String, champion: Champion)
 signal command_failed(slot: int, reason: String)
+signal augment_chosen(champion: Champion, augment: String)
 signal ping_received(sender_name: String, sender_team: int, ping_type: int, world_pos: Vector3)
 
 enum Phase { LOADING, PLAYING, ENDED }
@@ -52,6 +53,7 @@ var local_champion: Champion
 var _next_net_id: int = 1
 var _load_elapsed: float = 0.0
 var _next_wave_time: float = GameConst.FIRST_WAVE_TIME
+var _augment_tiers: Array[int] = []
 var _wave_number: int = 0
 var _spawn_queue: Array[Dictionary] = []
 var _clock_timer: float = 0.0
@@ -158,6 +160,7 @@ func _spawn_champion(data: Dictionary) -> Node:
 	champion.player_name = String(data["name"])
 	champion.owner_peer_id = int(data["owner"])
 	champion.is_bot = bool(data["bot"])
+	champion.spells = data.get("spells", SpellDB.DEFAULT)
 	champion.position = data["pos"]
 	champion.net_position = data["pos"]
 	return champion
@@ -271,15 +274,22 @@ func spawn_beam(params: Dictionary) -> BeamEffect:
 	return effect_spawner.spawn(data) as BeamEffect
 
 
-func spawn_minion(minion_type: int, team: int, lane: float = randf_range(-3.0, 3.0)) -> Minion:
-	var minion := minion_spawner.spawn({
-		"id": _alloc_id(), "type": minion_type, "team": team, "wave": _wave_number,
-		"pos": Arena.minion_spawn_position(team) + Vector3(randf_range(-0.3, 0.3), 0.0, lane),
-	}) as Minion
+func spawn_minion(minion_type: int, team: int, lane: float = randf_range(-3.0, 3.0), at: Vector3 = Vector3.INF) -> Minion:
+	if at == Vector3.INF:
+		at = Arena.minion_spawn_position(team) + Vector3(randf_range(-0.3, 0.3), 0.0, lane)
+	var minion := minion_spawner.spawn({"id": _alloc_id(), "type": minion_type, "team": team, "wave": _wave_number, "pos": at}) as Minion
 	if minion:
 		minion.lane_offset = lane
 		minion.lane_waypoints = Arena.lane_waypoints(team)
 	return minion
+
+
+## A fallen minion stands up again on the other side. Not in the middle of the physics step in which it fell.
+func raise_minion(minion_type: int, team: int, at: Vector3) -> void:
+	play_fx("raise", at, {"color": GameConst.team_color(team)})
+	get_tree().create_timer(0.7, false).timeout.connect(func() -> void:
+		if phase == Phase.PLAYING:
+			spawn_minion(minion_type, team, clampf(at.z, -3.0, 3.0), at))
 
 
 # --- Match flow (server) ---------------------------------------------------------------------------
@@ -334,6 +344,7 @@ func _begin_match() -> void:
 		champion_spawner.spawn({
 			"id": _alloc_id(), "team": team, "champion": String(info["champion"]), "name": String(info["name"]),
 			"owner": 0 if bool(info["bot"]) else id, "bot": bool(info["bot"]),
+			"spells": SpellDB.checked(info.get("spells", SpellDB.DEFAULT)),
 			"pos": Arena.fountain_position(team) + offset,
 		})
 
@@ -345,11 +356,24 @@ func _begin_match() -> void:
 
 	_setup_aram_environment()
 
+	_augment_tiers.clear()
+	_next_wave_time = GameConst.FIRST_WAVE_TIME_MAYHEM if has_augments() else GameConst.FIRST_WAVE_TIME
 	phase = Phase.PLAYING
 	game_time = 0.0
 	_rpc_phase.rpc(Phase.PLAYING, 0.0)
 	announce("Welcome to the Mammoth Bridge", Color(1.0, 0.9, 0.6), true)
 	_rpc_sound.rpc("horn", Vector3.INF)
+
+
+func has_augments() -> bool:
+	return NetworkManager.match_mode == "mayhem"
+
+
+## Everybody gets cards of the same tier in the same round.
+func augment_tier(round_index: int) -> int:
+	while _augment_tiers.size() <= round_index:
+		_augment_tiers.append(AugmentDB.draw_tier(_augment_tiers.size()))
+	return _augment_tiers[round_index]
 
 
 func _setup_aram_environment() -> void:
@@ -520,7 +544,10 @@ func on_damage_dealt(source: Entity, target: Entity, amount: float, damage_type:
 		var text: String = str(roundi(amount))
 		var source_owner: int = (source as Champion).owner_peer_id if source is Champion else 0
 		if source_owner != 0:
-			_send_float_text(source_owner, pos, text, GameConst.damage_type_color(damage_type), 46 if is_ability else 38)
+			if (source as Champion).critting:
+				_send_float_text(source_owner, pos, text + "!", Color(1.0, 0.66, 0.16), 60)
+			else:
+				_send_float_text(source_owner, pos, text, GameConst.damage_type_color(damage_type), 46 if is_ability else 38)
 		if target is Champion and (target as Champion).owner_peer_id != 0 and (target as Champion).owner_peer_id != source_owner:
 			_send_float_text((target as Champion).owner_peer_id, pos, "-" + text, Color(1.0, 0.32, 0.3), 40)
 	if target is Champion:
@@ -571,6 +598,10 @@ func _on_minion_killed(minion: Minion, killer: Entity) -> void:
 			_send_float_text(killer_champion.owner_peer_id, minion.global_position + Vector3(0.0, 2.2, 0.0),
 					"+%dg" % minion.gold_value, GameConst.COLOR_GOLD, 36)
 			_send_sound(killer_champion.owner_peer_id, "gold", minion.global_position)
+	for champion: Champion in champions:
+		if champion.team != minion.team and not champion.dead and champion.planar_distance_to_point(minion.global_position) <= GameConst.XP_SHARE_RADIUS:
+			for perk: Perk in champion.perks:
+				perk.on_minion_death(champion, minion, champion == killer_champion)
 	_grant_shared_xp(minion.team, minion.global_position, minion.xp_value)
 
 
@@ -621,6 +652,9 @@ func _on_champion_killed(victim: Champion, killer: Entity) -> void:
 			champion.assists += 1
 			champion.add_gold(assist_gold)
 			champion.add_xp(kill_xp * 0.4)
+	for champion: Champion in (assisters if killer_champion == null else assisters + ([killer_champion] as Array[Champion])):
+		for perk: Perk in champion.perks:
+			perk.on_takedown(champion, victim, champion == killer_champion)
 	var killer_name: String = killer_champion.player_name if killer_champion else (killer.get_display_name() if killer else "Fountain")
 	var entry: Dictionary = {
 		"killer": killer_name,
@@ -687,6 +721,8 @@ func _on_tower_destroyed(tower: Tower, killer: Entity) -> void:
 	for champion: Champion in champions:
 		if champion.team != tower.team:
 			champion.add_gold(GameConst.TOWER_TEAM_GOLD)
+			for perk: Perk in champion.perks:
+				perk.on_tower(champion)
 	play_fx("explosion", tower.global_position, {"color": GameConst.team_color(tower.team), "radius": 5.0, "who": "tower"})
 	_rpc_structure_destroyed.rpc(tower.team, "tower")
 	var killer_champion := killer as Champion
@@ -744,7 +780,7 @@ func cleanup_networked_entities() -> void:
 func find_enemies_in_radius(team: int, point: Vector3, search_radius: float, include_structures: bool = false) -> Array[Entity]:
 	var result: Array[Entity] = []
 	for entity: Entity in entities.values():
-		if entity.team == team or not entity.is_targetable_by(team):
+		if entity.team == team or not entity.can_be_hit_by(team):
 			continue
 		if entity.is_structure() and not include_structures:
 			continue
@@ -758,13 +794,19 @@ func find_enemies_on_segment(team: int, from: Vector3, to: Vector3, half_width: 
 	var a := Vector2(from.x, from.z)
 	var b := Vector2(to.x, to.z)
 	for entity: Entity in entities.values():
-		if entity.team == team or entity.is_structure() or not entity.is_targetable_by(team):
+		if entity.team == team or entity.is_structure() or not entity.can_be_hit_by(team):
 			continue
 		var p := Vector2(entity.global_position.x, entity.global_position.z)
 		var closest: Vector2 = Geometry2D.get_closest_point_to_segment(p, a, b)
 		if closest.distance_to(p) <= half_width + entity.radius:
 			result.append(entity)
 	return result
+
+
+## A hero in the bushes is seen by the enemy team as long as one of its heroes stands in the same bushes.
+func has_eyes_in_brush(team: int, brush: int) -> bool:
+	return champions.any(func(champion: Champion) -> bool:
+		return champion.team == team and not champion.dead and champion.current_brush_idx == brush)
 
 
 func clamp_to_map(point: Vector3) -> Vector3:
@@ -874,6 +916,21 @@ func cmd_level_ability(slot: int) -> void:
 	var champion: Champion = _commanding_champion()
 	if champion and champion.level_ability(slot):
 		_send_sound(champion.owner_peer_id, "level_ability", champion.global_position)
+
+
+## Takes the augment card number `index` that lies in front of the player.
+@rpc("any_peer", "call_local", "reliable")
+func cmd_augment(index: int) -> void:
+	var champion: Champion = _commanding_champion()
+	if champion:
+		champion.choose_augment(index)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func cmd_reroll(index: int) -> void:
+	var champion: Champion = _commanding_champion()
+	if champion:
+		champion.reroll_augment(index)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -991,7 +1048,7 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 		"blink":
 			Sfx.play_at("blink", pos)
 		"levelup":
-			if local_champion and local_champion.planar_distance_to_point(pos) < 1.0:
+			if not bool(params.get("quiet", false)) and local_champion and local_champion.planar_distance_to_point(pos) < 1.0:
 				Sfx.play("levelup")
 		"death":
 			if bool(params.get("champion", false)):
@@ -1010,12 +1067,51 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 			Sfx.play_own(who, "ram", "impact", pos)
 		"dash":
 			Sfx.play_at("dash", pos, -4.0)
+		"zap", "bell", "phoenix", "quack", "black_hole", "snow_hit", "raise":
+			Sfx.play_own("perk", kind, "impact", pos, -9.0 if kind in ["zap", "quack"] else -3.0)
 		"heal":
 			Sfx.play_at("heal", pos, -6.0)
 		"buff":
 			Sfx.play_at("buff", pos, -6.0)
 		"sparkle":
 			Sfx.play_own(who, "swing", "shoot", pos, -15.0 if who == "minion" else -10.0)
+
+
+func on_spell_cast(champion: Champion, spell: String, from: Vector3, to: Vector3) -> void:
+	_rpc_spell.rpc(champion.net_id, spell, from, to)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_spell(champion_id: int, spell: String, from: Vector3, to: Vector3) -> void:
+	var champion := get_entity(champion_id) as Champion
+	if champion:
+		PerkFx.spell(champion, spell, from, to)
+		Sfx.play_own("spell", spell, "blink" if spell == "flash" else "buff", from, -2.0)
+
+
+func on_shield_look(champion: Champion, style: String, color: Color) -> void:
+	_rpc_shield_look.rpc(champion.net_id, style, color)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_shield_look(champion_id: int, style: String, color: Color) -> void:
+	var champion := get_entity(champion_id) as Champion
+	if champion:
+		champion.shield_style = style
+		champion.shield_color = color
+		champion.renew_bubble()
+
+
+func on_augment_chosen(champion: Champion, augment: String) -> void:
+	_rpc_augment_chosen.rpc(champion.net_id, augment)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_augment_chosen(champion_id: int, augment: String) -> void:
+	var champion := get_entity(champion_id) as Champion
+	if champion and AugmentDB.exists(augment):
+		PerkFx.augment_gained(champion, augment)
+		augment_chosen.emit(champion, augment)
 
 
 ## Plays the sound and the matching animation of an ability on every client.

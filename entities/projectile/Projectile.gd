@@ -126,7 +126,7 @@ func _check_hits(from: Vector3, to: Vector3, game: Game) -> void:
 	var seg_len_sq: float = maxf(segment.length_squared(), 0.000001)
 	var candidates: Array = []
 	for entity: Entity in game.all_entities():
-		if entity.team == team or hit_ids.has(entity.net_id) or not entity.is_targetable_by(team):
+		if entity.team == team or hit_ids.has(entity.net_id) or not entity.can_be_hit_by(team):
 			continue
 		if entity.is_structure() and not hits_structures:
 			continue

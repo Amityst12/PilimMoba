@@ -38,6 +38,8 @@ var _quit_after: float = -1.0
 var _screenshot_times: Array[float] = []
 var _screenshot_dir: String = ""
 var _run_time: float = 0.0
+## One of GameConst.MODES.
+var match_mode: String = "mayhem"
 
 
 func _ready() -> void:
@@ -63,6 +65,7 @@ func host(port: int, player_name: String, as_dedicated: bool = false) -> Error:
 	mode = Mode.HOST
 	dedicated = as_dedicated
 	host_port = port
+	match_mode = Settings.last_mode
 	players.clear()
 	in_match = false
 	if not dedicated:
@@ -94,6 +97,7 @@ func start_practice(player_name: String) -> void:
 	close_connection()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	mode = Mode.OFFLINE
+	match_mode = Settings.last_mode
 	players.clear()
 	in_match = false
 	players[1] = _make_player(1, sanitize_name(player_name, 1), GameConst.TEAM_BLUE, Settings.last_champion, false)
@@ -121,6 +125,14 @@ func close_connection() -> void:
 	in_match = false
 	dedicated = false
 	_connect_elapsed = -1.0
+
+
+## A run of one of the test tools, started from the command line.
+func is_test() -> bool:
+	for tool: String in ["visual-shots", "autotest", "bot-match", "pair-probe", "ui-audit", "perk-test"]:
+		if launch_options.has(tool):
+			return true
+	return false
 
 
 func is_host() -> bool:
@@ -191,6 +203,16 @@ func request_champion(champion_id: String) -> void:
 	Settings.last_champion = champion_id
 	Settings.save_settings()
 	_rpc_request_champion.rpc_id(1, champion_id)
+
+
+func request_spells(spells: PackedStringArray) -> void:
+	Settings.last_spells = SpellDB.checked(spells)
+	Settings.save_settings()
+	_rpc_request_spells.rpc_id(1, Settings.last_spells)
+
+
+func request_mode(new_mode: String) -> void:
+	_rpc_request_mode.rpc_id(1, new_mode)
 
 
 func request_add_bot(team: int) -> void:
@@ -324,12 +346,15 @@ func _rpc_rejected(reason: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_lobby_state(state: Dictionary, match_running: bool) -> void:
+func _rpc_lobby_state(state: Dictionary, match_running: bool, new_mode: String) -> void:
+	match_mode = new_mode
 	var was_empty: bool = players.is_empty()
 	players = state
 	in_match = match_running
 	if was_empty and not in_match:
 		_change_scene(LOBBY_SCENE)
+		_rpc_request_champion.rpc_id(1, Settings.last_champion)
+		_rpc_request_spells.rpc_id(1, Settings.last_spells)
 	lobby_changed.emit()
 
 
@@ -353,6 +378,24 @@ func _rpc_request_champion(champion_id: String) -> void:
 		return
 	players[id]["champion"] = champion_id
 	_broadcast_lobby()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_request_spells(spells: PackedStringArray) -> void:
+	var id: int = _sender()
+	if not multiplayer.is_server() or in_match or not players.has(id):
+		return
+	players[id]["spells"] = SpellDB.checked(spells)
+	_broadcast_lobby()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_request_mode(new_mode: String) -> void:
+	if multiplayer.is_server() and _sender() == 1 and not in_match and GameConst.MODES.has(new_mode):
+		match_mode = new_mode
+		Settings.last_mode = new_mode
+		Settings.save_settings()
+		_broadcast_lobby()
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -445,7 +488,7 @@ func _rpc_return_to_lobby() -> void:
 func _broadcast_lobby() -> void:
 	lobby_changed.emit()
 	if mode == Mode.HOST:
-		_rpc_lobby_state.rpc(players, in_match)
+		_rpc_lobby_state.rpc(players, in_match, match_mode)
 
 
 func _system_chat(text: String) -> void:
@@ -456,7 +499,10 @@ func _system_chat(text: String) -> void:
 func _make_player(id: int, player_name: String, team: int, champion_id: String, is_bot: bool) -> Dictionary:
 	if not ChampionDB.has_champion(StringName(champion_id)):
 		champion_id = String(ChampionDB.default_id())
-	return {"id": id, "name": player_name, "team": team, "champion": champion_id, "bot": is_bot}
+	var spells: PackedStringArray = Settings.last_spells if id == 1 and not dedicated else SpellDB.DEFAULT
+	if is_bot:
+		spells = PackedStringArray(["flash", ["snowball", "heal", "barrier", "ignite", "exhaust", "ghost"].pick_random()])
+	return {"id": id, "name": player_name, "team": team, "champion": champion_id, "bot": is_bot, "spells": spells}
 
 
 func _add_bot(team: int) -> void:
@@ -538,7 +584,7 @@ func _parse_launch_options() -> void:
 			probe.name = "PairProbe"
 			add_child.call_deferred(probe)
 	if launch_options.has("autotest"):
-		var script: GDScript = load("res://tests/AutoTest.gd") as GDScript
+		var script: GDScript = load("res://tests/%s.gd" % ("PerkTest" if launch_options.has("perk-test") else "AutoTest")) as GDScript
 		if script:
 			var agent: Node = script.new()
 			agent.name = "AutoTest"

@@ -9,6 +9,7 @@ const BANNER: Shader = preload("res://assets/shaders/ui_banner.gdshader")
 const MINIMAP := Vector2(196.0, 196.0)
 const MAP_Z: float = Arena.BASE_HALF_Z + 1.5
 const KEYS: Array[String] = ["Q", "W", "E", "R"]
+const SPELL_KEYS: Array[String] = ["D", "F"]
 const STATS: Array = [
 	["ad", "Attack Damage", Color(1.0, 0.62, 0.45)], ["ap", "Ability Power", Color(0.66, 0.72, 1.0)],
 	["armor", "Armor", Color(1.0, 0.84, 0.45)], ["mr", "Magic Resist", Color(0.50, 0.92, 0.90)],
@@ -45,6 +46,11 @@ var _mana_bar: VitalBar
 var _stat_labels: Array[Label] = []
 var _passive: AbilitySlot
 var _slots: Array[AbilitySlot] = []
+var _spell_slots: Array[AbilitySlot] = []
+var _spells_seen: PackedStringArray = []
+var _augment_slots: Array[AbilitySlot] = []
+var _augments_seen: PackedStringArray = []
+var _augments: AugmentPanel
 var _item_slots: Array[AbilitySlot] = []
 var _items_seen: PackedStringArray = []
 var _gold_label: Label
@@ -240,6 +246,10 @@ func _build_ui() -> void:
 	var speaker := SpeakerCard.new()
 	root.add_child(speaker)
 	_chrome.append(speaker)
+	_augments = AugmentPanel.new()
+	_augments.setup(_game)
+	root.add_child(_augments)
+	_chrome.append(_augments)
 	_shop_modal = ShopPanel.new()
 	root.add_child(_shop_modal)
 	_build_scoreboard(root)
@@ -336,8 +346,8 @@ func _open_settings() -> void:
 func _build_hotbar(parent: Control) -> void:
 	var dock := Control.new()
 	dock.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	dock.offset_left = -351.0
-	dock.offset_right = 351.0
+	dock.offset_left = -404.0
+	dock.offset_right = 404.0
 	dock.offset_top = -138.0
 	dock.offset_bottom = -4.0
 	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -364,10 +374,16 @@ func _build_hotbar(parent: Control) -> void:
 		_stat_labels.append(value)
 		grid.add_child(cell)
 
+	for i: int in range(AugmentDB.LEVELS.size()):
+		var gem := AbilitySlot.make(30.0)
+		gem.visible = false
+		_place(dock, gem, Rect2(3.0 + 33.0 * i, 12, 30, 30))
+		_augment_slots.append(gem)
+
 	var bag := ForgedPanel.make(0, 10.0, 0.5)
-	_place(dock, bag, Rect2(552, 14, 150, 120))
+	_place(dock, bag, Rect2(658, 14, 150, 120))
 	_plate = ForgedPanel.make(0, 18.0, 0.9, Color(0.25, 0.65, 1.0, 0.30))
-	_place(dock, _plate, Rect2(140, 10, 416, 124))
+	_place(dock, _plate, Rect2(140, 10, 522, 124))
 	_portrait = HeroBadge.make(112.0, 6.0)
 	_place(dock, _portrait, Rect2(98, 16, 112, 112))
 	_portrait.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -385,18 +401,22 @@ func _build_hotbar(parent: Control) -> void:
 		)
 		_slots.append(slot)
 		x += side + 11.0
+	for i: int in range(2):
+		var spell_slot := AbilitySlot.make(44.0, SPELL_KEYS[i])
+		_place(dock, spell_slot, Rect2(554.0 + 50.0 * i, 36, 44, 44))
+		_spell_slots.append(spell_slot)
 	_hp_bar = VitalBar.make(20.0, 13, Color(0.02, 0.26, 0.09), Color(0.22, 0.86, 0.34))
-	_place(dock, _hp_bar, Rect2(216, 92, 330, 20))
+	_place(dock, _hp_bar, Rect2(216, 92, 436, 20))
 	_mana_bar = VitalBar.make(14.0, 11, Color(0.02, 0.10, 0.42), Color(0.18, 0.56, 1.0))
-	_place(dock, _mana_bar, Rect2(216, 113, 330, 14))
+	_place(dock, _mana_bar, Rect2(216, 113, 436, 14))
 
 	for i: int in range(6):
 		var slot := AbilitySlot.make(36.0)
 		slot.show_icon(empty_slot(), UITheme.ACCENT, "")
-		_place(dock, slot, Rect2(566.0 + float(i % 3) * 42.0, 23.0 + float(i / 3) * 41.0, 36, 36))
+		_place(dock, slot, Rect2(672.0 + float(i % 3) * 42.0, 23.0 + float(i / 3) * 41.0, 36, 36))
 		_item_slots.append(slot)
 	var purse := UI.hbox(4)
-	_place(dock, purse, Rect2(564, 104, 66, 24))
+	_place(dock, purse, Rect2(670, 104, 66, 24))
 	purse.add_child(UI.texture_rect(ItemDB.icon("gold"), Vector2(20, 20)))
 	_gold_label = UI.label("0", 15, GameConst.COLOR_GOLD, true)
 	purse.add_child(_gold_label)
@@ -406,7 +426,7 @@ func _build_hotbar(parent: Control) -> void:
 		var style := UITheme.shared().get_stylebox(look, "Button").duplicate() as StyleBoxFlat
 		style.set_content_margin_all(2)
 		_shop_button.add_theme_stylebox_override(look, style)
-	_place(dock, _shop_button, Rect2(632, 104, 60, 23))
+	_place(dock, _shop_button, Rect2(738, 104, 60, 23))
 
 	_recall_container = Control.new()
 	_recall_container.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -752,13 +772,37 @@ func _update_abilities(delta: float) -> void:
 		if ability == null:
 			continue
 		var rank: int = _champion.ability_ranks[i]
-		var price: float = ability.get_mana_cost(maxi(rank, 1))
+		var price: float = _champion.mana_cost(i)
 		slot.cost.text = str(roundi(price)) if price > 0.0 else ""
 		slot.show_rank(rank)
 		slot.show_state(_champion.get_cooldown_remaining(i), rank > 0, _champion.mana >= price,
 				_controller != null and _controller.aiming_slot == i, _champion.can_level_ability(i), delta)
 		if refresh_tips:
 			slot.tooltip_text = ability.build_tooltip(_champion, rank)
+	var spells_changed: bool = _spells_seen != _champion.spells
+	_spells_seen = _champion.spells.duplicate()
+	for i: int in range(mini(_spell_slots.size(), _champion.spells.size())):
+		var id: String = _champion.spells[i]
+		if spells_changed or refresh_tips:
+			_spell_slots[i].show_icon(SpellDB.icon(id), SpellDB.color(id), SpellDB.describe(id, _champion.level))
+		var riding: bool = id == "snowball" and _champion.spell_mark >= 0
+		_spell_slots[i].show_state(_champion.castable_wait(Champion.SPELL_SLOT + i), true, true,
+				riding or (_controller != null and _controller.aiming_slot == Champion.SPELL_SLOT + i), false, delta)
+	var gained: bool = _augments_seen != _champion.augments
+	_augments_seen = _champion.augments.duplicate()
+	for i: int in range(_augment_slots.size()):
+		var gem: AbilitySlot = _augment_slots[i]
+		gem.visible = i < _champion.augments.size()
+		if gem.visible:
+			if gained:
+				gem.show_icon(AugmentDB.icon(_champion.augments[i]), AugmentDB.color(_champion.augments[i]), AugmentDB.describe(_champion.augments[i]))
+			_show_badge(gem, _champion.badges[i] if i < _champion.badges.size() else 0, delta)
+
+
+## A number of stacks on the picture, or the seconds until it works again.
+func _show_badge(slot: AbilitySlot, badge: int, delta: float) -> void:
+	slot.show_state(float(maxi(0, -badge)), true, true, false, false, delta)
+	slot.cost.text = str(badge) if badge > 0 else ""
 
 
 func _update_inventory(delta: float) -> void:
@@ -767,7 +811,9 @@ func _update_inventory(delta: float) -> void:
 		if changed:
 			var id: String = _champion.items[i] if i < _champion.items.size() else ""
 			_item_slots[i].show_icon(empty_slot() if id.is_empty() else ItemDB.icon(id), UITheme.ACCENT, "" if id.is_empty() else ItemDB.stats_bbcode(id))
-		_item_slots[i].show_state(0.0, true, true, false, false, delta)
+			_item_slots[i].corner.text = str(i + 1) if ItemDB.is_active(id) else ""
+		var at: int = _champion.augments.size() + i
+		_show_badge(_item_slots[i], _champion.badges[at] if at < _champion.badges.size() else 0, delta)
 	_items_seen = _champion.items.duplicate()
 
 
@@ -916,7 +962,14 @@ func _on_command_failed(slot: int, reason: String) -> void:
 		"stunned": text = "You are stunned"
 		"no_target": text = "Needs a target"
 		"not_learned": text = "Not learned yet"
-	if slot >= 0 and slot < _slots.size():
+		"rooted": text = "You are rooted"
+		"silenced": text = "You are silenced"
+		"invalid": return
+	if slot >= Champion.ITEM_SLOT:
+		_item_slots[clampi(slot - Champion.ITEM_SLOT, 0, 5)].refuse()
+	elif slot >= Champion.SPELL_SLOT:
+		_spell_slots[clampi(slot - Champion.SPELL_SLOT, 0, 1)].refuse()
+	elif slot >= 0 and slot < _slots.size():
 		_slots[slot].refuse()
 	if _notice_tween:
 		_notice_tween.kill()

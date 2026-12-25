@@ -25,6 +25,7 @@ duration = 1.8
 script = ExtResource("3_tsplg")
 dash_distance = 5.2
 travel_speed = 20.0
+stops_at_hero = true
 id = &"graceful_lunge"
 display_name = "Graceful Lunge"
 description = "Lunges forward with mirror shield, striking the first enemy and slowing them."

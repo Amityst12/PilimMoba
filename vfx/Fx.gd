@@ -653,4 +653,5 @@ static func play(kind: String, parent: Node, pos: Vector3, params: Dictionary) -
 		"ram":
 			AbilityFx.ram(parent, pos, params.get("dir", Vector3.FORWARD), color)
 		_:
-			burst(parent, pos, color)
+			if not PerkFx.play(kind, parent, pos, params):
+				burst(parent, pos, color)

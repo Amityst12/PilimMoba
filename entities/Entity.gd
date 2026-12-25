@@ -11,6 +11,8 @@ signal died(killer: Entity)
 
 enum Kind { CHAMPION, MINION, TOWER, NEXUS }
 
+## The kinds of status that take control away from a unit.
+const CONTROL: Array[int] = [GameConst.Status.SLOW, GameConst.Status.STUN, GameConst.Status.ROOT, GameConst.Status.SILENCE]
 const FLASH_TIME: float = 0.08
 const FLASH_PAUSE: float = 0.14  ## A body under constant fire blinks instead of staying white.
 
@@ -64,6 +66,8 @@ var attack_range: float = 1.5
 var base_move_speed: float = 5.0
 var health_regen: float = 0.0
 var statuses: StatusController = StatusController.new()
+## Damage over time: {source_id, cause, type, tick (damage per blow), every, next, left}. One per cause and source.
+var _burns: Array[Dictionary] = []
 
 # --- Server-side attack state --------------------------------------------------
 var _attack_ready_at: float = 0.0
@@ -130,11 +134,13 @@ func _simulate(delta: float) -> void:
 	if game == null or not game.is_playing():
 		return
 	statuses.tick(delta)
+	if not dead and not _burns.is_empty():
+		_tick_burns(delta)
 	if not dead:
 		_server_tick(delta, game.game_time)
 		_give_way()
 	shield = statuses.shield
-	status_flags = statuses.flags() | _extra_status_flags()
+	status_flags = statuses.flags() | _extra_status_flags() | (0 if _burns.is_empty() else GameConst.FLAG_BURNING)
 	net_position = global_position
 	net_velocity = velocity + push if push.length_squared() > 0.6 else velocity
 	if visual:
@@ -263,9 +269,15 @@ func is_structure() -> bool:
 	return k == Kind.TOWER or k == Kind.NEXUS
 
 
-func is_targetable_by(other_team: int) -> bool:
+## Whether attacks and abilities of that team can touch it.
+func can_be_hit_by(other_team: int) -> bool:
 	return (not dead and team != other_team and (status_flags & GameConst.FLAG_UNTARGETABLE) == 0
 			and is_vulnerable())
+
+
+## Whether that team can also see it, and so attack it on purpose. A blind shot into the bushes hits all the same.
+func is_targetable_by(other_team: int) -> bool:
+	return can_be_hit_by(other_team)
 
 
 func flat_position() -> Vector3:
@@ -298,18 +310,24 @@ func health_fraction() -> float:
 # --- Server combat API --------------------------------------------------------------
 
 ## Deals damage (server only). Returns the mitigated damage dealt (including shield absorption).
-func take_damage(amount: float, damage_type: int, source: Entity, is_ability: bool = false) -> float:
-	if not multiplayer.is_server() or dead or amount <= 0.0:
+## `cause`: the ability, spell, item or augment it comes from, empty for a basic attack. `proc`: damage of an item, augment
+## or spell, which sets off no other perks.
+func take_damage(amount: float, damage_type: int, source: Entity, is_ability: bool = false, cause: StringName = &"", proc: bool = false) -> float:
+	if not multiplayer.is_server() or dead or amount <= 0.0 or statuses.stasis:
 		return 0.0
-	var dealt: float = amount
+	var hero: Champion = source as Champion if is_instance_valid(source) else null
+	var dealt: float = hero.boost_damage(self, amount, damage_type, is_ability, proc) if hero else amount
+	if is_instance_valid(source) and source.statuses.weaken > 0.0:
+		dealt *= 1.0 - source.statuses.weaken
 	match damage_type:
 		GameConst.DamageType.PHYSICAL:
-			dealt = GameConst.mitigate(amount, armor)
+			dealt = GameConst.mitigate(dealt, hero.pierce_armor(armor) if hero else armor)
 		GameConst.DamageType.MAGIC:
-			dealt = GameConst.mitigate(amount, magic_resist)
+			dealt = GameConst.mitigate(dealt, hero.pierce_magic_resist(magic_resist) if hero else magic_resist)
 	dealt = _modify_incoming_damage(dealt, source, damage_type)
 	if dealt <= 0.0:
 		return 0.0
+	last_cause = cause
 	var through: float = statuses.absorb_damage(dealt)
 	shield = statuses.shield
 	health = maxf(0.0, health - through)
@@ -317,22 +335,87 @@ func take_damage(amount: float, damage_type: int, source: Entity, is_ability: bo
 	damaged.emit(dealt, source)
 	if Game.current:
 		Game.current.on_damage_dealt(source, self, dealt, damage_type, is_ability)
-	if health <= 0.0:
+	if hero:
+		hero.critting = false
+		hero.dealt_damage(self, dealt, damage_type, is_ability, proc)
+	if health <= 0.0 and not dead:
 		die(source)
 	return dealt
 
 
-func heal(amount: float) -> void:
-	if not multiplayer.is_server() or dead or amount <= 0.0:
+## Burns, poisons and bleeds: `total` damage over `duration`, in blows `every` so many seconds. The same cause starts over.
+func burn(source: Entity, total: float, duration: float, damage_type: int, cause: StringName, every: float = 0.5) -> void:
+	if not multiplayer.is_server() or dead:
 		return
+	var source_id: int = source.net_id if source else 0
+	var fire: Dictionary = {"source_id": source_id, "cause": cause, "type": damage_type, "tick": total * every / duration,
+			"every": every, "next": every, "left": roundi(duration / every)}
+	for i: int in range(_burns.size()):
+		if _burns[i]["cause"] == cause and _burns[i]["source_id"] == source_id:
+			fire["next"] = _burns[i]["next"]
+			_burns[i] = fire
+			return
+	_burns.append(fire)
+
+
+func _tick_burns(delta: float) -> void:
+	for fire: Dictionary in _burns.duplicate():
+		fire["next"] -= delta
+		if fire["next"] <= 0.0:
+			fire["next"] += float(fire["every"])
+			fire["left"] -= 1
+			var source: Entity = Game.current.get_entity(int(fire["source_id"])) if Game.current else null
+			take_damage(float(fire["tick"]), int(fire["type"]), source, true, fire["cause"], true)
+			if dead:
+				return
+		if fire["left"] <= 0:
+			_burns.erase(fire)
+
+
+## Returns what was really healed.
+func heal(amount: float) -> float:
+	if not multiplayer.is_server() or dead or amount <= 0.0:
+		return 0.0
+	amount *= 1.0 - statuses.wound
+	var before: float = health
 	health = minf(max_health, health + amount)
+	_on_healed(amount, amount - (health - before))
 	if Game.current:
 		Game.current.on_healed(self, amount)
+	return health - before
+
+
+## The cause of the last damage it took (see take_damage).
+var last_cause: StringName = &""
+
+
+func _on_healed(_amount: float, _over: float) -> void:
+	pass
+
+
+func is_controlled() -> bool:
+	return statuses.stunned or statuses.rooted or statuses.silenced or statuses.slow_amount > 0.0
+
+
+## Part of a crowd control that gets through to this unit, from 0 to 1.
+func control_factor() -> float:
+	return 1.0
+
+
+## Last chance to stay alive (see Perk.before_death).
+func _survives(_killer: Entity) -> bool:
+	return false
 
 
 func apply_status(kind: int, value: float, duration: float, source: Entity = null, tag: StringName = &"") -> void:
 	if not multiplayer.is_server() or dead:
 		return
+	if kind in CONTROL:
+		if statuses.steady:
+			return
+		duration *= control_factor()
+		if source is Champion and source != self:
+			(source as Champion).controlled(self, kind)
 	statuses.add(kind, value, duration, source.net_id if source else 0, tag)
 	shield = statuses.shield
 	status_flags = statuses.flags() | _extra_status_flags()
@@ -347,10 +430,11 @@ func apply_effects(effects: Array[StatusEffectData], rank: int, source: Entity) 
 
 
 func die(killer: Entity) -> void:
-	if dead or not multiplayer.is_server():
+	if dead or not multiplayer.is_server() or _survives(killer):
 		return
 	health = 0.0
 	statuses.clear()
+	_burns.clear()
 	shield = 0.0
 	velocity = Vector3.ZERO
 	cancel_attack_windup()

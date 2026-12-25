@@ -1,0 +1,822 @@
+extends Node
+## Tries every hero spell, every augment and every item once, alone, and checks that it does what its card says.
+##   godot --headless --audio-driver Dummy --fixed-fps 60 --path . -- --autotest --perk-test [--only=echo,flash]
+
+const PHYSICAL: int = GameConst.DamageType.PHYSICAL
+const MAGIC: int = GameConst.DamageType.MAGIC
+const TRUE: int = GameConst.DamageType.TRUE
+const BLUE_CAST: Array[String] = ["erez", "amit", "nissim", "duckduck"]
+const RED_CAST: Array[String] = ["rogo", "edgy", "stephen", "yakir"]
+
+var game: Game
+var hero: Champion  # Erez: strikes up close, attack damage.
+var shooter: Champion
+var mage: Champion
+var rival: Champion
+var second: Champion
+var _by_name: Dictionary = {}
+var _checks: int = 0
+var _failed: int = 0
+var _subject: String = ""
+var _causes: Dictionary = {}  # Entity -> {cause: damage}
+
+
+func _ready() -> void:
+	seed(7)
+	await _seconds(0.3)
+	NetworkManager.start_practice("Tester")
+	await _seconds(0.2)
+	for id: int in NetworkManager.players.keys():
+		if id != 1:
+			NetworkManager.request_remove(id)
+	NetworkManager.request_mode("mayhem")
+	await _seconds(0.1)
+	var own: int = NetworkManager.local_team()
+	for i: int in range(BLUE_CAST.size() - 1):
+		NetworkManager.request_add_bot(own)
+	for i: int in range(RED_CAST.size()):
+		NetworkManager.request_add_bot(GameConst.enemy_team(own))
+	await _seconds(0.1)
+	var casts: Dictionary = {own: BLUE_CAST.duplicate(), GameConst.enemy_team(own): RED_CAST.duplicate()}
+	for id: int in NetworkManager.players:
+		var pick: String = casts[int(NetworkManager.players[id]["team"])].pop_front()
+		if id == 1:
+			NetworkManager.request_champion(pick)
+		else:
+			NetworkManager.request_bot_champion(id, pick)
+	await _seconds(0.1)
+	NetworkManager.start_match()
+	while Game.current == null or Game.current.phase != Game.Phase.PLAYING:
+		await _seconds(0.1)
+	game = Game.current
+	for champion: Champion in game.champions:
+		_by_name[champion.champion_id] = champion
+		champion.damaged.connect(_on_damaged.bind(champion))
+	hero = game.local_champion
+	shooter = _by_name["amit"]
+	mage = _by_name["nissim"]
+	rival = _by_name["rogo"]
+	second = _by_name["edgy"]
+	game._next_wave_time = INF
+	game._spawn_queue.clear()
+	await _seconds(0.2)
+	var only: PackedStringArray = String(NetworkManager.launch_options.get("only", "")).split(",", false)
+	if only.is_empty():
+		await _cards()
+	if only.is_empty() or only.has("abilities"):
+		await _abilities()
+	var plan: Array = []
+	for id: String in SpellDB.SPELLS:
+		plan.append(["spell", id])
+	for id: String in AugmentDB.AUGMENTS:
+		plan.append(["augment", id])
+	for id: String in ItemDB.ITEMS:
+		plan.append(["item", id])
+	var missing: PackedStringArray = []
+	for entry: Array in plan:
+		if not only.is_empty() and not only.has(entry[1]):
+			continue
+		await _reset("%s %s" % entry)
+		if entry[0] != "spell":
+			_look_over(entry[0], entry[1])
+			await _reset(_subject)
+		var method: String = "_%s_%s" % entry
+		if has_method(method):
+			await call(method)
+		elif entry[0] == "spell" or PerkDB.rule(entry[1]) != null:
+			missing.append(entry[1])
+	if not missing.is_empty():
+		_subject = "tests"
+		_check(false, "nobody tests " + ", ".join(missing))
+	print("PERKTEST %d checks, %d failed" % [_checks, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _on_damaged(amount: float, _source: Entity, target: Champion) -> void:
+	var log: Dictionary = _causes.get_or_add(target, {})
+	log[target.last_cause] = float(log.get(target.last_cause, 0.0)) + amount
+
+
+# --- Tools ------------------------------------------------------------------------------------
+
+func _seconds(time: float) -> void:
+	await get_tree().create_timer(time, false).timeout
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failed += 1
+		print("Assertion failed: %s: %s" % [_subject, what])
+
+
+## `part` of the wanted value may be missing or too much.
+func _is(value: float, wanted: float, what: String, part: float = 0.015) -> void:
+	_check(absf(value - wanted) <= maxf(0.01, absf(wanted) * part), "%s is %.3f, not %.3f" % [what, value, wanted])
+
+
+## Everybody healthy, naked and out of the way; two rivals four metres in front of the hero.
+func _reset(subject: String) -> void:
+	_subject = subject
+	for minion: Minion in game.minions.duplicate():
+		minion.free()
+	for i: int in range(game.champions.size()):
+		var c: Champion = game.champions[i]
+		if c.dead:
+			c.respawn()
+		c.brain = null
+		c.statuses.clear()
+		c._burns.clear()
+		c.augments = PackedStringArray()
+		c.augment_offer = PackedStringArray()
+		c.augment_round = 99
+		c.items = PackedStringArray()
+		c._perk_memory.clear()
+		c.spells = SpellDB.DEFAULT
+		c.spell_ends = PackedFloat32Array([0.0, 0.0])
+		c.spell_mark = -1
+		c.cooldown_ends = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+		c.ability_ranks = PackedInt32Array([5, 5, 5, 3])
+		c.level = 10
+		c.gold = 0
+		c.passive_stacks = 0
+		c.damage_log.clear()
+		c._dash = {}
+		c._pending_cast = {}
+		c._early_cast = {}
+		c._queued_cast = {}
+		c.critting = false
+		c.carried = false
+		c.rebuild_perks()
+		c.health = c.max_health
+		c.mana = c.max_mana
+		c.blink_to(Vector3(Arena.team_sign(c.team) * 34.0, 0.0, -7.0 + 2.0 * i))
+		c.order_stop()
+		c._acquire_timer = INF
+	_put(hero, Vector3(-2.0, 0.0, 0.0))
+	_put(rival, Vector3(2.0, 0.0, 0.0))
+	_put(second, Vector3(2.5, 0.0, 2.5))
+	await _seconds(0.05)
+	_causes.clear()
+
+
+func _put(c: Champion, at: Vector3) -> void:
+	c.blink_to(at)
+	c.order_stop()
+	c._acquire_timer = INF
+
+
+func _gain(c: Champion, id: String) -> Perk:
+	c.gain_augment(id)
+	return c.get_perk(StringName(id))
+
+
+## The damage of one blow after everything that changes it.
+func _hit(from: Champion, target: Entity, amount: float = 100.0, is_ability: bool = true, type: int = TRUE) -> float:
+	return target.take_damage(amount, type, from, is_ability)
+
+
+func _kill(by: Champion, victim: Champion) -> void:
+	victim.health = 1.0
+	victim.take_damage(500.0, TRUE, by, true)
+
+
+func _by_cause(target: Champion, cause: String) -> float:
+	return float(_causes.get(target, {}).get(StringName(cause), 0.0))
+
+
+func _tower() -> Tower:
+	for structure: Entity in game.structures:
+		if structure is Tower and structure.team != hero.team and structure.is_vulnerable() and not structure.dead:
+			return structure as Tower
+	return null
+
+
+func _use(c: Champion, spell: String, at: Vector3, target: Entity = null) -> String:
+	c.spells = PackedStringArray([spell, "flash" if spell != "flash" else "ghost"])
+	return c.try_cast(Champion.SPELL_SLOT, at, target.net_id if target else -1)
+
+
+# --- Everything that is true for all of them ----------------------------------------------------
+
+func _look_over(kind: String, id: String) -> void:
+	var text: String = AugmentDB.text(id) if kind == "augment" else ItemDB.stats_bbcode(id)
+	_check(not text.contains("{") and not text.contains("}"), "text has a hole: " + text)
+	_check((AugmentDB.icon(id) if kind == "augment" else ItemDB.icon(id)) != null, "has no picture")
+	if kind == "augment":
+		var subject: Champion = mage if AugmentDB.AUGMENTS[id].get("needs", "") == "ranged" else hero
+		_gain(subject, id)
+		_check(subject.augments.has(id) and subject.get_perk(StringName(id)) != null, "is not owned after choosing it")
+		_plain_numbers(subject, AugmentDB.AUGMENTS[id].get("stats", {}))
+	else:
+		hero.gold = 100000
+		hero.has_left_fountain = false
+		hero.blink_to(game.fountain_position(hero.team))
+		_check(hero.buy_item(id) == "" and hero.items.has(id), "cannot be bought")
+		_plain_numbers(hero, ItemDB.get_item(id).get("stats", {}))
+
+
+## Every number of the table arrives at the hero.
+func _plain_numbers(c: Champion, stats: Dictionary) -> void:
+	var with: Dictionary = _sheet(c)
+	var augments: PackedStringArray = c.augments
+	var items: PackedStringArray = c.items
+	c.augments = PackedStringArray()
+	c.items = PackedStringArray()
+	c.rebuild_perks()
+	var without: Dictionary = _sheet(c)
+	c.augments = augments
+	c.items = items
+	c.rebuild_perks()
+	for key: String in stats:
+		var wanted: float = float(stats[key])
+		if key == "force":
+			var ap: bool = c.likes_ability_power()
+			_is(with["ap" if ap else "ad"] - without["ap" if ap else "ad"], wanted if ap else wanted * 0.6, key)
+		elif key.ends_with("_pct") and with.has(key.trim_suffix("_pct")):
+			var plain: String = key.trim_suffix("_pct")
+			_is(with[plain] / maxf(0.001, without[plain] + float(stats.get(plain, 0.0))), 1.0 + wanted, key)
+		elif with.has(key):
+			if not stats.has(key + "_pct"):
+				_is(with[key] - without[key], wanted, key)
+		else:
+			_check(false, "nobody reads the number '%s'" % key)
+
+
+func _sheet(c: Champion) -> Dictionary:
+	return {"hp": c.max_health, "mana": c.max_mana, "ad": c.attack_damage, "ap": c.ability_power, "armor": c.armor, "mr": c.magic_resist,
+			"as": c.base_attack_speed / c.data.attack_speed, "ms": c.base_move_speed, "haste": c.haste, "crit": c.crit, "crit_damage": c.crit_damage,
+			"lifesteal": c.lifesteal, "omnivamp": c.omnivamp, "lethality": c.lethality, "armor_pen": c.armor_pen, "magic_pen": c.magic_pen,
+			"magic_pen_pct": c.magic_pen_pct, "tenacity": c.tenacity, "heal_power": c.heal_power, "size": c.body_size, "range": c.attack_range,
+			"hp_regen": c.health_regen, "mana_regen": c.mana_regen}
+
+
+# --- Drawing cards -------------------------------------------------------------------------------
+
+func _cards() -> void:
+	_subject = "cards"
+	var tier: int = game.augment_tier(0)
+	for c: Champion in game.champions:
+		if c.brain == null or c.augments.is_empty():
+			_check(c.augment_offer.size() == AugmentDB.CARDS, "%s has %d cards at the start" % [c.champion_id, c.augment_offer.size()])
+		for i: int in range(c.augment_offer.size()):
+			var id: String = c.augment_offer[i]
+			_check(AugmentDB.tier(id) == tier, "everybody gets the same tier")
+			_check(c.augment_offer.find(id) == i, "the same card twice")
+			_check(AugmentDB.suits(id, c), "%s is of no use to %s" % [id, c.champion_id])
+	var before: PackedStringArray = hero.augment_offer.duplicate()
+	game.cmd_reroll(1)
+	_check(hero.augment_offer[0] == before[0] and hero.augment_offer[1] != before[1] and hero.augment_offer[2] == before[2], "a new card replaces one card")
+	_check(AugmentDB.tier(hero.augment_offer[1]) == tier and not before.has(hero.augment_offer[1]), "the new card is new and of the same tier")
+	var after: String = hero.augment_offer[1]
+	game.cmd_reroll(1)
+	_check(hero.augment_offer[1] == after, "one new card per place, not more")
+	game.cmd_augment(5)
+	_check(hero.augments.is_empty(), "there is no sixth card")
+	game.cmd_augment(1)
+	_check(hero.augments == PackedStringArray([after]) and hero.augment_offer.is_empty(), "the chosen card is the one owned")
+	game.cmd_augment(0)
+	_check(hero.augments.size() == 1, "one card per round")
+	hero.add_xp(1e5)
+	await _seconds(0.1)
+	_check(hero.augment_offer.size() == 3 and hero.augment_round == 2, "the next round comes with level 7")
+	game.cmd_augment(0)
+	await _seconds(0.1)
+	_check(hero.augment_offer.size() == 3 and hero.augment_round == 3, "rounds come one after the other")
+	game.cmd_augment(2)
+	await _seconds(0.1)
+	game.cmd_augment(2)
+	await _seconds(0.1)
+	_check(hero.augments.size() == 4 and hero.augment_offer.is_empty(), "four augments, then no more")
+	var bots: int = 0
+	await _seconds(6.0)
+	for c: Champion in game.champions:
+		bots += 1 if c != hero and c.augments.size() == 1 else 0
+	_check(bots == game.champions.size() - 1, "every bot picks a card, %d did" % bots)
+
+
+# --- Abilities --------------------------------------------------------------------------------------
+
+## Every ability of every hero does to an enemy, or to its owner, what its numbers promise.
+func _abilities() -> void:
+	for c: Champion in game.champions:
+		for slot: int in range(4):
+			var ability: AbilityData = c.get_ability(slot)
+			await _reset("%s %s (%s)" % [c.champion_id, "QWER"[slot], ability.display_name])
+			var prey: Champion = rival if c.team == hero.team else hero
+			var gap: float = 1.6 if ability.targeting == AbilityData.Targeting.NONE else minf(3.0, ability.cast_range * 0.7)
+			_put(second if prey == rival else mage, Vector3(30.0, 0.0, 6.0))
+			_put(c, Vector3(-2.0, 0.0, 0.0))
+			_put(prey, Vector3(-2.0 + gap, 0.0, 0.0))
+			var damage: float = ability.compute_damage(c, 5 if slot < 3 else 3)
+			var expected: float = damage
+			if ability.damage_type != TRUE:
+				expected = GameConst.mitigate(damage, prey.armor if ability.damage_type == PHYSICAL else prey.magic_resist)
+			var waiting: Array = ability.target_effects.map(func(effect: StatusEffectData) -> int: return effect.kind)
+			var own: Array = ability.self_effects.map(func(effect: StatusEffectData) -> int: return effect.kind)
+			var shield: float = 0.0
+			await _seconds(0.05)
+			_causes.clear()
+			_check(c.try_cast(slot, prey.global_position, prey.net_id) == "", "cannot be cast")
+			for i: int in range(120):
+				await get_tree().physics_frame
+				waiting = waiting.filter(func(kind: int) -> bool: return not prey.statuses.has_kind(kind))
+				own = own.filter(func(kind: int) -> bool: return not c.statuses.has_kind(kind))
+				shield = maxf(shield, c.statuses.shield)
+			var dealt: float = 0.0
+			for cause: StringName in _causes.get(prey, {}):
+				dealt += _causes[prey][cause]
+			_check(dealt >= expected * 0.98, "deals %.0f, promised %.0f" % [dealt, expected])
+			_check(waiting.is_empty(), "the enemy never gets the effects %s" % [waiting])
+			_check(own.is_empty(), "the hero never gets the effects %s" % [own])
+			if ability is SelfBuffAbility and (ability as SelfBuffAbility).get_shield_value(c, 5 if slot < 3 else 3) > 0.0:
+				_check(shield > 0.0, "gives no shield")
+
+
+# --- Hero spells ---------------------------------------------------------------------------------
+
+func _spell_flash() -> void:
+	_check(_use(hero, "flash", Vector3(20.0, 0.0, 0.0)) == "", "works")
+	_is(hero.global_position.x, 3.5, "place", 0.05)
+	_check(hero.castable_wait(Champion.SPELL_SLOT) > 100.0, "has a cooldown")
+	_check(hero.try_cast(Champion.SPELL_SLOT, Vector3.ZERO, -1) == "cooldown", "works only once")
+
+
+func _spell_snowball() -> void:
+	_put(hero, Vector3(-6.0, 0.0, 0.0))
+	hero.spells = PackedStringArray(["snowball", "flash"])
+	game.cmd_cast(Champion.SPELL_SLOT, Vector3(0.0, 0.0, 0.0), -1)
+	await _seconds(0.6)
+	_is(_by_cause(rival, "snowball"), SpellDB.amount("snowball", 10), "damage")
+	_check(hero.spell_mark == rival.net_id, "sticks to the rival")
+	_check(hero.try_cast(Champion.SPELL_SLOT, Vector3.ZERO, -1) == "", "second press")
+	await _seconds(0.5)
+	_check(hero.edge_distance_to(rival) < 1.5, "flies to the rival, ends %.1f m away" % hero.edge_distance_to(rival))
+	_check(hero.spell_mark < 0 and hero.castable_wait(Champion.SPELL_SLOT) > 20.0, "is used up")
+	await _reset(_subject)
+	var minion: Minion = game.spawn_minion(Minion.MinionType.MELEE, rival.team, 0.0, Vector3(0.0, 0.0, 0.0))
+	minion.set_physics_process(false)
+	_use(hero, "snowball", Vector3(2.0, 0.0, 0.0))
+	await _seconds(0.5)
+	_check(_by_cause(rival, "snowball") == 0.0 and minion.health < minion.max_health, "the first enemy in the way stops it")
+
+
+func _spell_ghost() -> void:
+	var before: float = hero.get_move_speed()
+	_use(hero, "ghost", Vector3.ZERO)
+	_is(hero.get_move_speed() / before, 1.32, "speed")
+	await _seconds(9.1)
+	_is(hero.get_move_speed(), before, "speed afterwards")
+
+
+func _spell_heal() -> void:
+	_put(mage, Vector3(-4.0, 0.0, 2.0))
+	hero.health = 300.0
+	mage.health = 200.0
+	_use(hero, "heal", Vector3.ZERO)
+	_is(hero.health, 300.0 + SpellDB.amount("heal", 10), "own health")
+	_is(mage.health, 200.0 + SpellDB.amount("heal", 10), "health of the friend")
+
+
+func _spell_barrier() -> void:
+	_use(hero, "barrier", Vector3.ZERO)
+	_is(hero.statuses.shield, SpellDB.amount("barrier", 10), "shield")
+	var before: float = hero.health
+	_hit(rival, hero, 100.0)
+	_is(hero.health, before, "health behind the shield")
+	await _seconds(2.6)
+	_is(hero.statuses.shield, 0.0, "shield afterwards")
+
+
+func _spell_ignite() -> void:
+	_check(_use(hero, "ignite", rival.global_position, rival) == "", "works")
+	rival.health = 500.0
+	rival.heal(100.0)
+	_is(rival.health, 560.0, "healing while it burns")
+	await _seconds(5.6)
+	_is(_by_cause(rival, "ignite"), SpellDB.amount("ignite", 10), "damage", 0.03)
+
+
+func _spell_exhaust() -> void:
+	_use(hero, "exhaust", rival.global_position, rival)
+	_is(_hit(rival, hero), 62.0, "damage of the exhausted")
+	_check(rival.statuses.slow_amount > 0.34, "slows")
+	await _seconds(3.1)
+	_is(_hit(rival, hero), 100.0, "damage afterwards")
+
+
+func _spell_cleanse() -> void:
+	hero.apply_status(GameConst.Status.STUN, 0.0, 5.0, rival)
+	hero.apply_status(GameConst.Status.SLOW, 0.5, 5.0, rival)
+	hero.burn(rival, 500.0, 5.0, TRUE, &"test")
+	_check(_use(hero, "cleanse", Vector3.ZERO) == "", "works while stunned")
+	_check(not hero.statuses.stunned and hero.statuses.slow_amount == 0.0 and hero._burns.is_empty(), "shakes everything off")
+	hero.apply_status(GameConst.Status.STUN, 0.0, 1.0, rival)
+	_check(not hero.statuses.stunned, "nothing holds the hero")
+	await _seconds(1.6)
+	hero.apply_status(GameConst.Status.STUN, 0.0, 1.0, rival)
+	_check(hero.statuses.stunned, "it ends")
+
+
+# --- Silver ---------------------------------------------------------------------------------------
+
+func _augment_snowball_professor() -> void:
+	_gain(hero, "snowball_professor")
+	_use(hero, "snowball", rival.global_position)
+	_is(hero.castable_wait(Champion.SPELL_SLOT), 20.0, "cooldown", 0.03)
+	await _seconds(0.5)
+	_is(_by_cause(rival, "snowball"), SpellDB.amount("snowball", 10) + 110.0, "damage")
+	hero.try_cast(Champion.SPELL_SLOT, Vector3.ZERO, -1)
+	await _seconds(0.4)
+	_is(hero.statuses.shield, 230.0, "shield")
+
+
+func _augment_berry_lover() -> void:
+	_gain(hero, "berry_lover")
+	var most: float = hero.max_health
+	hero.health = 200.0
+	var relic: Node = game.get_node("World/Relics").get_child(0)
+	relic.call("_on_activated_by", hero)
+	_is(hero.max_health, most + 35.0, "health for good")
+	_is(hero.health, 235.0 + hero.max_health * 0.12, "healing", 0.03)
+	_check(hero.statuses.haste_amount > 0.29, "is faster")
+
+
+func _augment_golden_trunk() -> void:
+	_gain(hero, "golden_trunk")
+	_check(absi(hero.gold - 350) <= 2, "gold at once: %d" % hero.gold)
+	var before: int = hero.gold
+	_kill(hero, rival)
+	await _seconds(0.1)
+	_check(hero.gold - before >= GameConst.KILL_GOLD + 55, "gold for a takedown: %d" % (hero.gold - before))
+
+
+func _augment_cruel_winter() -> void:
+	_gain(hero, "cruel_winter")
+	_is(_hit(hero, rival), 100.0, "damage to the healthy")
+	rival.health = rival.max_health * 0.39
+	_is(_hit(hero, rival), 115.0, "damage to the wounded")
+
+
+func _augment_cold_touch() -> void:
+	_gain(hero, "cold_touch")
+	_hit(hero, rival, 10.0, false)
+	_check(rival.statuses.slow_amount == 0.0, "not with attacks")
+	_hit(hero, rival, 10.0)
+	_is(rival.statuses.slow_amount, 0.22, "slow")
+
+
+func _augment_porcupine() -> void:
+	_gain(hero, "porcupine")
+	hero.take_damage(200.0, TRUE, rival, false)
+	_is(_by_cause(rival, "porcupine"), GameConst.mitigate(36.0, rival.magic_resist), "damage back")
+
+
+func _augment_bottomless_trunk() -> void:
+	_gain(hero, "bottomless_trunk")
+	hero.mana = 3.0
+	_check(hero.mana_cost(0) == 0.0 and hero.try_cast(0, rival.global_position, rival.net_id) == "", "casts without mana")
+
+
+func _augment_long_trunk() -> void:
+	var before: float = hero.attack_range
+	_gain(hero, "long_trunk")
+	_is(hero.attack_range - before, 0.8, "reach up close")
+	before = shooter.attack_range
+	_gain(shooter, "long_trunk")
+	_is(shooter.attack_range - before, 1.5, "reach of a shooter")
+
+
+func _augment_second_wind() -> void:
+	_gain(hero, "second_wind")
+	hero.health = hero.max_health * 0.3
+	var before: float = hero.health
+	await _seconds(1.0)
+	_is(hero.health - before, hero.max_health * 0.013 + hero.health_regen, "healing in a second", 0.08)
+
+
+func _augment_light_sleeper() -> void:
+	_gain(hero, "light_sleeper")
+	_kill(rival, hero)
+	_is(hero.respawn_at - game.game_time, GameConst.respawn_time(10) * 0.65, "wait", 0.03)
+	hero.respawn()
+	_check(hero.statuses.haste_amount > 0.34, "runs back faster")
+
+
+# --- Gold -------------------------------------------------------------------------------------------
+
+func _augment_giant_tamer() -> void:
+	_gain(hero, "giant_tamer")
+	rival.max_health = hero.max_health + 550.0
+	_is(_hit(hero, rival), 112.0, "damage to someone 550 bigger")
+	rival.max_health = hero.max_health - 100.0
+	_is(_hit(hero, rival), 100.0, "damage to someone smaller")
+
+
+func _augment_ember_tusks() -> void:
+	_gain(hero, "ember_tusks")
+	_hit(hero, rival, 5.0)
+	await _seconds(3.6)
+	_is(_by_cause(rival, "ember_tusks"), GameConst.mitigate(15.0 + rival.max_health * 0.035, rival.magic_resist), "fire", 0.03)
+
+
+func _augment_static_fur() -> void:
+	_gain(hero, "static_fur")
+	for i: int in range(3):
+		_hit(hero, rival, 5.0)
+	_check(_by_cause(rival, "static_fur") == 0.0, "not before the 4th hit")
+	_hit(hero, rival, 5.0)
+	_check(_by_cause(rival, "static_fur") > 50.0 and _by_cause(second, "static_fur") > 50.0, "jumps to both rivals")
+
+
+func _augment_wounded_elephant() -> void:
+	_gain(hero, "wounded_elephant")
+	_is(_hit(hero, rival), 100.0, "damage with full health")
+	hero.health = hero.max_health * 0.2
+	var before: float = hero.health
+	_is(_hit(hero, rival), 132.0, "damage when wounded")
+	_is(hero.health - before, 132.0 * 0.14, "drinks", 0.03)
+
+
+func _augment_never_stops_growing() -> void:
+	hero.level = GameConst.MAX_LEVEL
+	_gain(hero, "never_stops_growing")
+	var before: float = hero.max_health
+	_kill(hero, rival)
+	await _seconds(0.05)
+	_is(hero.max_health - before, 40.0, "health for a takedown")
+	_is(hero.body_size, 1.02, "size")
+	var minion: Minion = game.spawn_minion(Minion.MinionType.MELEE, rival.team, 0.0, Vector3.ZERO)
+	minion.take_damage(1e5, TRUE, hero, true)
+	await _seconds(0.05)
+	_is(hero.max_health - before, 44.0, "health for a minion")
+
+
+func _augment_dangerous_thoughts() -> void:
+	_gain(hero, "dangerous_thoughts")
+	hero.crit = 1.0
+	_is(_hit(hero, rival), 150.0, "critical ability")
+	_check(not hero.critting, "is over after the blow")
+	hero.crit = 0.0
+	_is(_hit(hero, rival), 100.0, "plain ability")
+
+
+func _augment_last_bell() -> void:
+	_gain(hero, "last_bell")
+	rival.health = rival.max_health * 0.5
+	_hit(hero, rival, 1.0)
+	_check(not rival.dead, "leaves the healthy alone")
+	rival.health = rival.max_health * 0.075
+	_hit(hero, rival, 1.0)
+	_check(rival.dead and hero.kills > 0, "rings for the weak")
+
+
+func _augment_wrecking_ball() -> void:
+	var tower: Tower = _tower()
+	var plain: float = _hit(hero, tower, 100.0, false)
+	var perk: Perk = _gain(hero, "wrecking_ball")
+	_is(_hit(hero, tower, 100.0, false) / plain, 1.5, "damage to towers")
+	_is(_hit(hero, rival), 100.0, "damage to heroes")
+	tower.health = tower.max_health
+	var before: int = hero.gold
+	perk.on_tower(hero)
+	_check(hero.gold - before == 200, "gold for a tower")
+
+
+func _augment_a_big_friend() -> void:
+	_gain(hero, "a_big_friend")
+	await _seconds(4.3)
+	_check(game.minions.any(func(m: Minion) -> bool: return m.team == hero.team and m.minion_type == Minion.MinionType.SIEGE), "an elephant comes")
+	_check(game.minions.size() == 1, "only one: %d" % game.minions.size())
+
+
+func _augment_again_again() -> void:
+	_gain(hero, "again_again")
+	var later: float = game.game_time + 20.0
+	hero.cooldown_ends = PackedFloat32Array([later, later, later, later])
+	_kill(hero, rival)
+	await _seconds(0.05)
+	_check(hero.get_cooldown_remaining(0) == 0.0 and hero.get_cooldown_remaining(1) == 0.0 and hero.get_cooldown_remaining(2) == 0.0, "Q, W and E are ready")
+	_check(hero.get_cooldown_remaining(3) > 19.0, "R is not")
+
+
+func _augment_kick_them_down() -> void:
+	_gain(hero, "kick_them_down")
+	_is(_hit(hero, rival), 100.0, "damage to the free")
+	rival.apply_status(GameConst.Status.SLOW, 0.2, 1.0, hero)
+	_is(_hit(hero, rival), 117.0, "damage to the slowed")
+
+
+func _augment_angry_bees() -> void:
+	_gain(mage, "angry_bees")
+	_put(mage, Vector3(-3.0, 0.0, 0.0))
+	mage.try_cast(0, rival.global_position, rival.net_id)
+	await _seconds(1.8)
+	var stung: float = _by_cause(rival, "angry_bees") + _by_cause(second, "angry_bees")
+	_check(stung > 60.0, "three bees sting: %.0f" % stung)
+
+
+func _augment_brave_heart() -> void:
+	_gain(hero, "brave_heart")
+	rival.apply_status(GameConst.Status.STUN, 0.0, 0.5, hero)
+	_is(hero.statuses.shield, 190.0, "shield")
+
+
+func _augment_honey_pot() -> void:
+	_gain(hero, "honey_pot")
+	hero.heal(150.0)
+	_is(hero.statuses.shield, 150.0, "shield from too much healing")
+	hero.heal(1000.0)
+	_is(hero.statuses.shield, 320.0, "the pot is full")
+
+
+func _augment_eagle_eye() -> void:
+	_gain(mage, "eagle_eye")
+	_put(mage, Vector3(-8.5, 0.0, 0.0))
+	_is(_hit(mage, rival), 122.0, "damage from afar")
+	_put(mage, Vector3(0.0, 0.0, 0.0))
+	_is(_hit(mage, rival), 100.0, "damage from near")
+
+
+func _augment_war_drum() -> void:
+	_put(mage, Vector3(-5.0, 0.0, 2.0))
+	_gain(hero, "war_drum")
+	await _seconds(0.3)
+	for c: Champion in [hero, mage]:
+		_check(c.statuses.haste_amount > 0.09 and c.statuses.attack_speed_bonus > 0.21, "%s hears the drum" % c.champion_id)
+	_check(rival.statuses.haste_amount == 0.0 and shooter.statuses.haste_amount == 0.0, "nobody else does")
+
+
+# --- Prismatic --------------------------------------------------------------------------------------
+
+func _augment_colossus() -> void:
+	var perk: Perk = _gain(hero, "colossus")
+	_is(perk.on_attack(hero, rival), hero.max_health * 0.022, "extra damage")
+
+
+func _augment_glass_tusks() -> void:
+	_gain(hero, "glass_tusks")
+	_is(_hit(hero, rival), 142.0, "damage")
+
+
+func _augment_phoenix_feather() -> void:
+	_gain(hero, "phoenix_feather")
+	hero.health = 1.0
+	_hit(rival, hero, 500.0)
+	_check(not hero.dead and hero.statuses.stasis, "freezes instead of falling")
+	_is(_hit(rival, hero, 500.0), 0.0, "damage to the frozen")
+	await _seconds(2.4)
+	_check(not hero.statuses.stasis, "wakes up")
+	_is(hero.health, hero.max_health * 0.55, "health", 0.04)
+	_kill(rival, hero)
+	_check(hero.dead, "only once")
+
+
+## With every ultimate of the game: it must go off twice.
+func _augment_echo() -> void:
+	for c: Champion in game.champions:
+		var sums: Array[float] = []
+		for echo: bool in [false, true]:
+			await _reset("augment echo")
+			var prey: Champion = rival if c.team == hero.team else hero
+			var next: Champion = second if c.team == hero.team else mage
+			_put(c, Vector3(-2.0, 0.0, 0.0))
+			_put(prey, Vector3(1.0, 0.0, 0.0))
+			_put(next, Vector3(2.0, 0.0, 1.0))
+			c.damage_dealt = 0.0
+			var shield: float = 0.0
+			if echo:
+				_gain(c, "echo")
+			_check(c.try_cast(3, prey.global_position, prey.net_id) == "", "%s cannot cast" % c.champion_id)
+			for i: int in range(60):
+				# Nobody runs out of health, and nobody is thrown out of the way.
+				prey.health = prey.max_health
+				next.health = next.max_health
+				await _seconds(0.1)
+				shield = maxf(shield, c.statuses.shield)
+			sums.append(c.damage_dealt + shield)
+		print("  echo %s: %.0f then %.0f" % [c.champion_id, sums[0], sums[1]])
+		_check(sums[1] > sums[0] * 1.35, "%s: damage %.0f with echo, %.0f without" % [c.champion_id, sums[1], sums[0]])
+
+
+func _augment_perpetual_motion() -> void:
+	_gain(hero, "perpetual_motion")
+	hero.cooldown_ends = PackedFloat32Array([game.game_time + 10.0, 0.0, 0.0, game.game_time + 50.0])
+	_hit(hero, rival, 5.0)
+	_is(hero.get_cooldown_remaining(0), 9.0, "cooldown of Q")
+	_is(hero.get_cooldown_remaining(3), 49.0, "cooldown of R")
+
+
+func _augment_twin_tusks() -> void:
+	_gain(hero, "twin_tusks")
+	hero.deliver_attack(rival)
+	await _seconds(0.25)
+	_is(_by_cause(rival, "twin_tusks"), GameConst.mitigate(hero.attack_damage * 0.5, rival.armor), "second blow")
+
+
+func _augment_living_blizzard() -> void:
+	_gain(hero, "living_blizzard")
+	await _seconds(1.1)
+	_check(_by_cause(rival, "living_blizzard") > 30.0 and rival.statuses.slow_amount > 0.19, "freezes the rival")
+	_put(rival, Vector3(6.0, 0.0, 0.0))
+	await _seconds(0.9)
+	_check(rival.statuses.slow_amount == 0.0, "ends outside")
+
+
+func _augment_snow_army() -> void:
+	_gain(hero, "snow_army")
+	var minion: Minion = game.spawn_minion(Minion.MinionType.CASTER, rival.team, 0.0, Vector3(1.0, 0.0, 0.0))
+	minion.take_damage(1e5, TRUE, hero, true)
+	await _seconds(1.0)
+	_check(game.minions.any(func(m: Minion) -> bool: return m.team == hero.team and not m.dead), "the minion changes sides")
+
+
+func _augment_endless_hunger() -> void:
+	var before: float = hero.attack_damage
+	_gain(hero, "endless_hunger")
+	_hit(hero, rival, 5.0)
+	_is(hero.attack_damage - before, 0.6, "attack damage after a hit")
+	_kill(hero, rival)
+	await _seconds(0.05)
+	_is(hero.attack_damage - before, 7.8, "attack damage after a takedown", 0.1)
+
+
+func _augment_falling_stars() -> void:
+	_gain(hero, "falling_stars")
+	hero.last_combat_time = game.game_time
+	_put(second, Vector3(30.0, 0.0, 0.0))
+	await _seconds(1.2)
+	_check(_by_cause(rival, "falling_stars") > 100.0, "a star falls: %.0f" % _by_cause(rival, "falling_stars"))
+
+
+func _augment_unstoppable() -> void:
+	_gain(hero, "unstoppable")
+	_check(hero.try_cast(3, rival.global_position, rival.net_id) == "", "casts")
+	_check(hero.statuses.steady and hero.statuses.haste_amount > 0.29, "is steady and fast")
+	hero.apply_status(GameConst.Status.STUN, 0.0, 1.0, rival)
+	_check(not hero.statuses.stunned, "cannot be stunned")
+	_is(_hit(rival, hero), 72.0, "damage taken")
+	await _seconds(4.2)
+	_is(_hit(rival, hero), 100.0, "damage taken afterwards")
+
+
+func _augment_jackpot() -> void:
+	_gain(hero, "jackpot")
+	_check(hero.gold >= 2700 and hero.gold <= 2702, "gold: %d" % hero.gold)
+
+
+func _augment_duck_parade() -> void:
+	_gain(hero, "duck_parade")
+	_put(rival, Vector3(0.6, 0.0, 0.0))
+	await _seconds(1.3)
+	_check(_by_cause(rival, "duck_parade") > 100.0, "runs the rival over: %.0f" % _by_cause(rival, "duck_parade"))
+	_check(_by_cause(second, "duck_parade") == 0.0, "nobody further away")
+
+
+## With every ultimate of the game: both rivals end up at the target.
+func _augment_black_hole() -> void:
+	for c: Champion in game.champions:
+		await _reset("augment black_hole")
+		var prey: Champion = rival if c.team == hero.team else hero
+		var next: Champion = second if c.team == hero.team else mage
+		_put(c, Vector3(-1.0, 0.0, 0.0))
+		_put(prey, Vector3(2.0, 0.0, 0.0))
+		_put(next, Vector3(3.0, 0.0, 4.0))
+		_gain(c, "black_hole")
+		_check(c.try_cast(3, prey.global_position, prey.net_id) == "", "%s cannot cast" % c.champion_id)
+		await _seconds(0.42)
+		var gap: float = prey.planar_distance_to_point(next.global_position)
+		_check(gap < 3.2, "%s: the rivals stand %.1f m apart" % [c.champion_id, gap])
+		await _seconds(1.0)  # The ultimate itself still comes down.
+
+
+func _augment_revolution() -> void:
+	_check(hero.try_cast(3, rival.global_position, rival.net_id) == "", "casts")
+	var plain: float = hero.get_cooldown_remaining(3)
+	await _reset(_subject)
+	_gain(hero, "revolution")
+	hero.try_cast(3, rival.global_position, rival.net_id)
+	_is(hero.get_cooldown_remaining(3), plain * 0.5, "cooldown of R")
+
+
+func _augment_blood_moon() -> void:
+	_gain(hero, "blood_moon")
+	hero.health = 300.0
+	_is(_hit(hero, rival), 112.0, "damage")
+	_is(hero.health, 300.0 + 112.0 * 0.22, "health")
+
+
+func _augment_mosquito_bite() -> void:
+	_gain(hero, "mosquito_bite")
+	hero.health = 300.0
+	_hit(hero, rival)
+	_is(hero.health, 309.0, "health")
+
+
+func _augment_elephant_on_ice() -> void:
+	_gain(hero, "elephant_on_ice")
+	hero.apply_status(GameConst.Status.STUN, 0.0, 1.0, rival)
+	await _seconds(0.75)
+	_check(hero.statuses.stunned, "still stunned after 0.75 s")
+	await _seconds(0.12)
+	_check(not hero.statuses.stunned, "free after 0.87 s")

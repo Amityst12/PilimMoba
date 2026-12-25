@@ -9,7 +9,8 @@ enum Shell { BUBBLE, SPIRIT, WALL, FACETS }
 
 const GROUND_SHADER: Shader = preload("res://assets/shaders/fx_ground.gdshader")
 const SHELL_SHADER: Shader = preload("res://assets/shaders/fx_shell.gdshader")
-const STATUS_FLAGS: int = GameConst.FLAG_STUNNED | GameConst.FLAG_ROOTED | GameConst.FLAG_SLOWED | GameConst.FLAG_HASTED
+const STATUS_LOOKS: Array[int] = [GameConst.FLAG_STUNNED, GameConst.FLAG_ROOTED, GameConst.FLAG_SLOWED, GameConst.FLAG_HASTED,
+		GameConst.FLAG_BURNING, GameConst.FLAG_WEAKENED, GameConst.FLAG_STASIS, GameConst.FLAG_STEADY]
 const STONE := Color(0.55, 0.62, 0.74)
 const PRISM := Color(1.0, 0.62, 0.86)
 
@@ -329,6 +330,8 @@ static func afterimage(champion: Champion, color: Color, duration: float = 0.32)
 
 ## Looping effect of a status on a champion: stars when stunned, ice when rooted, frost or wind at the feet.
 static func status(champion: Champion, flag: int) -> Node3D:
+	if flag >= GameConst.FLAG_BURNING:
+		return PerkFx.status(champion, flag)
 	if flag == GameConst.FLAG_STUNNED:
 		return orbit(champion, "sun", 4, 0.55, champion.bar_height - 0.25, 0.20, INF, 5.0, null, 0.0, false)
 	var node := Node3D.new()
@@ -743,6 +746,15 @@ static func area_begin(effect: AreaEffect) -> void:
 			ground(root, p, r * 0.8, Ground.CRACKS, effect.tint, d, 0.05, 0.1)
 		"midnight_feathers":
 			ground(root, p, r, Ground.LIQUID, Color(0.42, 0.18, 0.85), d, 0.35, 0.5, 6.0, Color(0.03, 0.01, 0.07))
+		"falling_star":
+			var star := prop(root, "sun", p + Vector3(7.0, 16.0, -4.0), 1.5)
+			var tail := Node3D.new()
+			star.add_child(tail)
+			tail.look_at_from_position(Vector3.ZERO, Vector3(-7.0, -16.0, 4.0), Vector3.UP)
+			FxStyles._comet(tail, 1.6, 6.0, effect.tint)
+			var fall: Tween = star.create_tween()
+			fall.tween_property(star, "position", p + Vector3(0.0, 0.5, 0.0), d).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			fall.tween_callback(star.queue_free)
 
 
 ## The hit itself. Returns false when the style has no look of its own.

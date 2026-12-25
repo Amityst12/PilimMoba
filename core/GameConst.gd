@@ -3,7 +3,7 @@ extends RefCounted
 ## Global constants, enums and tuning values shared by every system.
 ## Balance the game from here: most numbers that affect pacing live in this file.
 
-const GAME_VERSION: String = "1.3.0"
+const GAME_VERSION: String = "2.0.0"
 const DEFAULT_PORT: int = 7777
 const MAX_PLAYERS: int = 10
 const MAX_TEAM_SIZE: int = 5
@@ -41,6 +41,10 @@ enum Status {
 	BLUE_BUFF,     ## +mana regen and +20% CDR
 	RED_BUFF,      ## basic attacks burn & slow
 	BOSS_BUFF,     ## +15% AD and +20% AP
+	WEAKEN,        ## value = fraction of dealt damage removed
+	WOUND,         ## value = fraction of healing removed
+	STASIS,        ## frozen in time: cannot act and cannot be touched
+	STEADY,        ## immune to slows, roots, stuns and silences
 }
 
 # Replicated bitmask so clients can render status visuals.
@@ -57,8 +61,19 @@ const FLAG_SILENCED: int = 512
 const FLAG_BLUE_BUFF: int = 1024
 const FLAG_RED_BUFF: int = 2048
 const FLAG_BOSS_BUFF: int = 4096
+const FLAG_BURNING: int = 8192
+const FLAG_WEAKENED: int = 16384
+const FLAG_STASIS: int = 32768
+const FLAG_STEADY: int = 65536
+const FLAG_WOUNDED: int = 131072
 
 # --- Smart Pings -------------------------------------------------------------
+## The ways to play, chosen by the host in the lobby.
+const MODES: Dictionary = {
+	"mayhem": {"name": "Mayhem", "text": "ARAM with augments: at level 3, 7, 11 and 15 everybody picks one of three cards."},
+	"aram": {"name": "Classic ARAM", "text": "One bridge, no augments. Just you, your friends and the elephants."},
+}
+
 enum PingType { ALERT, DANGER, ON_MY_WAY, ASSIST }
 
 static func ping_color(type: int) -> Color:
@@ -98,6 +113,8 @@ const SELL_RATIO: float = 0.6
 
 # --- Match pacing ------------------------------------------------------------
 const FIRST_WAVE_TIME: float = 12.0
+## In Mayhem everybody also picks a card before the first fight.
+const FIRST_WAVE_TIME_MAYHEM: float = 22.0
 const WAVE_INTERVAL: float = 30.0
 const WAVE_MELEE_COUNT: int = 3
 const WAVE_CASTER_COUNT: int = 3

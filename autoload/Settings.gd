@@ -35,6 +35,8 @@ var player_name: String = ""
 var last_address: String = "127.0.0.1"
 var port: int = GameConst.DEFAULT_PORT
 var last_champion: String = "erez"
+var last_spells: PackedStringArray = SpellDB.DEFAULT
+var last_mode: String = "mayhem"
 var master_volume: float = 0.8
 var sfx_volume: float = 0.9
 var music_volume: float = 0.6
@@ -76,6 +78,10 @@ func load_settings() -> void:
 	last_champion = config.get_value("player", "champion", last_champion)
 	if not ChampionDB.IDS.has(StringName(last_champion)):
 		last_champion = String(ChampionDB.default_id())
+	last_spells = SpellDB.checked(PackedStringArray(config.get_value("player", "spells", last_spells)))
+	last_mode = config.get_value("game", "mode", last_mode)
+	if not GameConst.MODES.has(last_mode):
+		last_mode = "mayhem"
 	master_volume = config.get_value("audio", "master", master_volume)
 	sfx_volume = config.get_value("audio", "sfx", sfx_volume)
 	music_volume = config.get_value("audio", "music", music_volume)
@@ -90,9 +96,13 @@ func load_settings() -> void:
 
 
 func save_settings() -> void:
+	if NetworkManager.is_test():
+		return  # The settings belong to the player.
 	var config := ConfigFile.new()
 	config.set_value("player", "name", player_name)
 	config.set_value("player", "champion", last_champion)
+	config.set_value("player", "spells", last_spells)
+	config.set_value("game", "mode", last_mode)
 	config.set_value("network", "address", last_address)
 	config.set_value("network", "port", port)
 	config.set_value("audio", "master", master_volume)

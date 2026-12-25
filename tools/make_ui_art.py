@@ -18,6 +18,18 @@ ITEMS = ["long_sword", "amp_tome", "ruby_crystal", "sapphire_crystal", "dagger",
          "cloth_armor", "null_mantle", "boots", "blade_of_ruin", "storm_bow",
          "archmage_staff", "titan_plate", "spirit_cloak", "crystal_heart", "gold"]
 SIZE = 192
+# Sheets of 4x3 pictures for spells, augments and later items: name -> (folder, ids in reading order). "-" is a spare.
+MORE = {
+    "a1": [("spells", "flash snowball ghost heal barrier ignite exhaust cleanse"), ("augments", "thick_hide elephant_on_ice sharp_tusks quick_trunk")],
+    "a2": [("augments", "cold_blood snowball_professor berry_lover golden_trunk mosquito_bite cruel_winter cold_touch porcupine bottomless_trunk long_trunk second_wind light_sleeper")],
+    "a3": [("augments", "giant_tamer ember_tusks static_fur wounded_elephant never_stops_growing dangerous_thoughts last_bell wrecking_ball a_big_friend again_again kick_them_down angry_bees")],
+    "a4": [("augments", "brave_heart small_but_mighty honey_pot eagle_eye war_drum colossus glass_tusks phoenix_feather echo perpetual_motion twin_tusks living_blizzard")],
+    "a5": [("augments", "snow_army endless_hunger falling_stars unstoppable jackpot duck_parade black_hole revolution blood_moon"), ("ui", "reroll mayhem aram")],
+    "i1": [("items", "lucky_claw vampire_fang war_hammer serrated_tooth frost_orb blast_stone giants_belt chain_mail spectral_shawl hunters_quiver ember_cinder mercy_charm")],
+    "i2": [("items", "endless_tusk hunters_pike blood_tusk black_axe night_runner golden_egg elephant_cleaver triple_tusk last_stand rusty_saw void_scepter ember_mask")],
+    "i3": [("items", "thunder_echo frozen_hourglass plague_book leech_staff thorn_mail mammoth_heart frozen_giant mirror_shell village_drum mercy_lantern tea_censer whirl_shoes")],
+    "i4": [("items", "berserk_boots mage_boots iron_boots calm_boots clear_boots guardian_horn guardian_orb guardian_hammer berry_juice spirit_whistle storm_crown anchor")],
+}
 # Middle of the face and width of the portrait, as fractions of the painting; middle of the loading card.
 FACES = {
     "erez": (0.507, 0.225, 0.225, 0.50), "stephen": (0.51, 0.25, 0.235, 0.50), "amit": (0.484, 0.215, 0.235, 0.47),
@@ -130,6 +142,15 @@ def main():
         logo(os.path.join(source, "logo.jpg")).save(os.path.join(screens, "logo.png"), optimize=True)
     if os.path.exists(os.path.join(source, "backdrop.jpg")):
         Image.open(os.path.join(source, "backdrop.jpg")).convert("RGB").save(os.path.join(screens, "backdrop.jpg"), quality=92)
+    for sheet, parts in MORE.items():
+        path = os.path.join(source, sheet + ".jpg")
+        if not os.path.exists(path):
+            continue
+        names = [(folder, name) for folder, ids in parts for name in ids.split()]
+        for (folder, name), icon in zip(names, cells(path, 4, 3)):
+            os.makedirs(os.path.join(ROOT, folder), exist_ok=True)
+            icon.save(os.path.join(ROOT, folder, name + ".png"), optimize=True)
+            made.append(icon)
     for champion in CHAMPIONS:
         path = os.path.join(source, champion + ".jpg")
         if not os.path.exists(path):

@@ -37,6 +37,12 @@ var _team_bench: Array[StringName] = []
 var _rerolls_remaining: int = REROLLS
 var _bench_container: HBoxContainer
 var _reroll_btn: ForgedButton
+var _spell_slots: Array[AbilitySlot] = []
+var _spell_book: ForgedPanel
+var _spell_marks: Dictionary = {}     # spell id -> AbilitySlot in the book
+var _spell_text: RichTextLabel
+var _spell_index: int = 0
+var _mode_chips: Dictionary = {}      # mode id -> ForgedButton
 
 
 func _ready() -> void:
@@ -71,6 +77,11 @@ func _process(delta: float) -> void:
 		(_frames[id] as AbilitySlot).show_state(0.0, true, true, id == mine, false, delta)
 	for slot: AbilitySlot in _kit_slots:
 		slot.show_state(0.0, true, true, false, false, delta)
+	for i: int in range(_spell_slots.size()):
+		_spell_slots[i].show_state(0.0, true, true, _spell_book.visible and _spell_index == i, false, delta)
+	if _spell_book.visible:
+		for id: String in _spell_marks:
+			(_spell_marks[id] as AbilitySlot).show_state(0.0, true, true, Settings.last_spells.has(id), false, delta)
 
 
 # --- Construction -----------------------------------------------------------------------------
@@ -228,13 +239,96 @@ func _build_center() -> void:
 	_bench_container = UI.hbox(6)
 	_bench_container.alignment = BoxContainer.ALIGNMENT_END
 	_place(_bench_container, Rect2(276.0, 664.0, 204.0, 40.0))
-	_reroll_btn = ForgedButton.make("REROLL   %d" % _rerolls_remaining, _on_reroll_champion, Vector2(150.0, 40.0), 15)
+	_reroll_btn = ForgedButton.make("REROLL   %d" % _rerolls_remaining, _on_reroll_champion, Vector2(112.0, 40.0), 13)
 	_reroll_btn.tooltip_text = "A random champion. The one you had goes to the bench."
-	_place(_reroll_btn, Rect2(802.0, 663.0, 150.0, 40.0))
+	_place(_reroll_btn, Rect2(800.0, 663.0, 112.0, 40.0))
+	_build_spells()
+	_build_modes()
 	_status_label = UI.outlined(UI.label("", 13, UITheme.TEXT, true), 5)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(_status_label, Rect2(290.0, 76.0, 700.0, 20.0))
 	_filter_grid()
+
+
+## The two hero spells beside the start button, and the book in which they are chosen.
+func _build_spells() -> void:
+	for i: int in range(2):
+		var slot := AbilitySlot.make(44.0, HUD.SPELL_KEYS[i])
+		slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		slot.gui_input.connect(func(event: InputEvent) -> void:
+			var click := event as InputEventMouseButton
+			if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
+				Sfx.play("click", -6.0)
+				_spell_book.visible = not (_spell_book.visible and _spell_index == i)
+				_spell_index = i
+				_show_spell(Settings.last_spells[i])
+		)
+		_place(slot, Rect2(921.0 + 49.0 * i, 661.0, 44.0, 44.0))
+		_spell_slots.append(slot)
+	_spell_book = ForgedPanel.make(12, 12.0, 0.4)
+	_spell_book.visible = false
+	_spell_book.z_index = 5
+	_place(_spell_book, Rect2(560.0, 478.0, 452.0, 172.0))
+	var page := UI.vbox(9)
+	_spell_book.add_child(page)
+	var shelf := UI.hbox(6)
+	page.add_child(shelf)
+	for id: String in SpellDB.SPELLS:
+		var mark := AbilitySlot.make(47.0)
+		mark.show_icon(SpellDB.icon(id), SpellDB.color(id), "")
+		mark.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		mark.mouse_entered.connect(func() -> void:
+			_show_spell(id)
+			Sfx.play("hover", -18.0)
+		)
+		mark.gui_input.connect(func(event: InputEvent) -> void:
+			var click := event as InputEventMouseButton
+			if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
+				_take_spell(id)
+		)
+		shelf.add_child(mark)
+		_spell_marks[id] = mark
+	_spell_text = UI.rich("")
+	_spell_text.add_theme_font_size_override("normal_font_size", 14)
+	page.add_child(_spell_text)
+
+
+func _show_spell(id: String) -> void:
+	_spell_text.text = SpellDB.describe(id, 1)
+
+
+## Taking the spell of the other key swaps the two.
+func _take_spell(id: String) -> void:
+	var spells: PackedStringArray = Settings.last_spells.duplicate()
+	var other: int = 1 - _spell_index
+	if spells[other] == id:
+		spells[other] = spells[_spell_index]
+	spells[_spell_index] = id
+	NetworkManager.request_spells(spells)
+	Sfx.play("buy", -8.0)
+	_spell_book.visible = false
+	_refresh_choices()
+
+
+func _build_modes() -> void:
+	var row := UI.hbox(6)
+	_place(row, Rect2(118.0, 12.0, 306.0, 32.0))
+	for id: String in GameConst.MODES:
+		var chip := ForgedButton.make(String(GameConst.MODES[id]["name"]).to_upper(), func() -> void: NetworkManager.request_mode(id), Vector2(150.0, 32.0), 12)
+		chip.tooltip_text = GameConst.MODES[id]["text"]
+		row.add_child(chip)
+		_mode_chips[id] = chip
+
+
+func _refresh_choices() -> void:
+	for i: int in range(_spell_slots.size()):
+		var id: String = Settings.last_spells[i]
+		_spell_slots[i].show_icon(SpellDB.icon(id), SpellDB.color(id), SpellDB.describe(id, 1))
+	for id: String in _mode_chips:
+		var chip := _mode_chips[id] as ForgedButton
+		chip.set_strong(id == NetworkManager.match_mode)
+		chip.visible = NetworkManager.is_host() or id == NetworkManager.match_mode
+		chip.disabled = not NetworkManager.is_host() and id != NetworkManager.match_mode
 
 
 func _build_champ_card(data: ChampionData) -> Button:
@@ -356,6 +450,7 @@ func _refresh() -> void:
 	if _selected_preview_id.is_empty():
 		_select_preview(StringName(mine))
 
+	_refresh_choices()
 	if NetworkManager.is_host():
 		_lock_in_button.text = "START THE MATCH"
 		_lock_in_button.disabled = NetworkManager.players.is_empty()

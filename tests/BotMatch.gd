@@ -9,6 +9,7 @@ var _limit: float = 30.0 * 60.0
 var _towers: Array = []
 var _lead_at: Dictionary = {}
 var _watch: Dictionary = {}
+var _cards: Array = []
 var _crowd: Dictionary = {"seen": 0, "inside": 0, "reach": 0.0, "reach_n": 0, "side": 0.0, "side_n": 0}
 
 
@@ -64,6 +65,8 @@ func _draw() -> Array:
 
 func _follow(game: Game, _my_team: int) -> void:
 	game.local_champion.convert_to_bot()
+	game.augment_chosen.connect(func(champion: Champion, augment: String) -> void:
+		_cards.append([augment, champion.augments.size(), roundi(game.game_time), champion.team, champion.champion_id]))
 	var standing: Dictionary = {}
 	for structure: Entity in game.structures:
 		standing[structure] = true
@@ -99,11 +102,11 @@ func _follow(game: Game, _my_team: int) -> void:
 	for champion: Champion in game.champions:
 		var seen: Dictionary = _watch[champion]
 		heroes.append({"hero": champion.champion_id, "team": champion.team, "k": champion.kills, "d": champion.deaths, "a": champion.assists,
-				"cs": champion.creep_score, "level": champion.level, "items": champion.items.size(), "gold": champion.gold,
+				"cs": champion.creep_score, "level": champion.level, "items": champion.items.size(), "bag": Array(champion.items), "spells": Array(champion.spells), "gold": champion.gold,
 				"dealt": roundi(champion.damage_dealt), "taken": roundi(champion.damage_taken), "healed": roundi(champion.healing_done),
 				"alive": seen["alive"], "fight": seen["fight"], "home": seen["home"], "low": seen["low"], "still": seen["still"]})
 	print("BOTMATCH " + JSON.stringify({"seed": int(NetworkManager.launch_options.get("seed", "1")), "winner": game.winner_team, "time": roundi(game.game_time),
-			"blue": _kills(game, GameConst.TEAM_BLUE), "red": _kills(game, GameConst.TEAM_RED), "towers": _towers, "lead": _lead_at, "swings": Entity.swings, "whiffs": Entity.whiffs,
+			"blue": _kills(game, GameConst.TEAM_BLUE), "red": _kills(game, GameConst.TEAM_RED), "towers": _towers, "lead": _lead_at, "cards": _cards, "swings": Entity.swings, "whiffs": Entity.whiffs,
 			"inside": _share("inside", "seen"), "reach": _share("reach", "reach_n"), "side": _share("side", "side_n"), "heroes": heroes}))
 
 

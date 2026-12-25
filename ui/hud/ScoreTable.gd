@@ -59,9 +59,27 @@ func _row(champion: Champion, tint: Color) -> Control:
 	var player := UI.label(champion.player_name, 13, UITheme.ACCENT if mine else UITheme.TEXT, true)
 	player.clip_text = true
 	player.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	middle.add_child(player)
+	player.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var top := UI.hbox(2)
+	middle.add_child(top)
+	top.add_child(player)
+	for id: String in champion.augments:
+		var gem := UI.panel(_cell_style(AugmentDB.color(id)))
+		gem.custom_minimum_size = Vector2(18, 18)
+		gem.tooltip_text = AugmentDB.display_name(id)
+		gem.add_child(UI.texture_rect(AugmentDB.icon(id), Vector2(16, 16)))
+		top.add_child(gem)
 	var bag := UI.hbox(2)
 	middle.add_child(bag)
+	for id: String in champion.spells:
+		var charm := UI.panel(_cell_style(SpellDB.color(id)))
+		charm.custom_minimum_size = Vector2(20, 20)
+		charm.tooltip_text = SpellDB.display_name(id)
+		charm.add_child(UI.texture_rect(SpellDB.icon(id), Vector2(18, 18)))
+		bag.add_child(charm)
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 3.0
+	bag.add_child(gap)
 	for i: int in range(6):
 		var has: bool = i < champion.items.size() and not champion.items[i].is_empty()
 		var cell := UI.panel(_cell_style())
@@ -81,8 +99,8 @@ func _row(champion: Champion, tint: Color) -> Control:
 	return row
 
 
-func _cell_style() -> StyleBoxFlat:
-	var style := UITheme.panel_style(Color(0.02, 0.03, 0.05, 0.9), Color(0.45, 0.38, 0.25, 0.7), 2)
+func _cell_style(rim: Color = Color(0.45, 0.38, 0.25)) -> StyleBoxFlat:
+	var style := UITheme.panel_style(Color(0.02, 0.03, 0.05, 0.9), Color(rim, 0.7), 2)
 	style.set_content_margin_all(1)
 	style.shadow_size = 0
 	return style

@@ -1,0 +1,193 @@
+class_name AugmentDB
+extends RefCounted
+## The augments of the Mayhem mode. At four levels every hero picks one of three cards. All players get cards of the
+## same tier in the same round. The numbers stand here, the rules in AugmentPerks.
+##
+## needs: "attacker" (lives from basic attacks), "ranged", "snowball" (carries that spell), "control" (can slow, root
+## or stun), "melee". Without it the card is of little use to the hero and is not offered.
+
+enum Tier { SILVER, GOLD, PRISMATIC }
+
+const TIER_NAMES: Array[String] = ["Silver", "Gold", "Prismatic"]
+const TIER_COLORS: Array[Color] = [Color(0.78, 0.86, 0.95), Color(1.0, 0.78, 0.32), Color(0.92, 0.55, 1.0)]
+## The levels at which the cards come, and the odds of the three tiers in each round.
+const LEVELS: Array[int] = [3, 7, 11, 15]
+const ODDS: Array = [[0.45, 0.40, 0.15], [0.30, 0.45, 0.25], [0.20, 0.45, 0.35], [0.10, 0.40, 0.50]]
+const CARDS: int = 3
+const REROLLS: int = 1
+
+const AUGMENTS: Dictionary = {
+	# --- Silver -------------------------------------------------------------------------------
+	"thick_hide": {"name": "Thick Hide", "tier": Tier.SILVER, "stats": {"hp": 240, "armor": 15, "mr": 15},
+		"text": "+240 health, +15 armor and +15 magic resist."},
+	"elephant_on_ice": {"name": "Elephant on Ice", "tier": Tier.SILVER, "stats": {"ms_pct": 0.10, "tenacity": 0.20},
+		"text": "10% faster, and slows, roots and stuns are 20% shorter."},
+	"sharp_tusks": {"name": "Sharp Tusks", "tier": Tier.SILVER, "stats": {"force": 45},
+		"text": "+45 power: attack damage or ability power, whichever your hero uses."},
+	"quick_trunk": {"name": "Quick Trunk", "tier": Tier.SILVER, "needs": "attacker", "stats": {"as": 0.38},
+		"text": "38% attack speed."},
+	"cold_blood": {"name": "Cold Blood", "tier": Tier.SILVER, "stats": {"haste": 22},
+		"text": "+22 ability haste: your abilities come back much sooner."},
+	"snowball_professor": {"name": "Snowball Professor", "tier": Tier.SILVER, "needs": "snowball", "damage": 110.0, "shield": 110.0,
+		"shield_grow": 12.0, "faster": 0.5, "time": 3.0,
+		"text": "Your snowball is ready {faster%} sooner and hits {damage} harder. Flying to the enemy gives you a shield."},
+	"berry_lover": {"name": "Berry Lover", "tier": Tier.SILVER, "more": 0.5, "hp": 35.0, "haste": 0.3, "time": 3.0,
+		"text": "Health relics heal you {more%} more, make you {haste%} faster and each one adds {hp} health for good."},
+	"golden_trunk": {"name": "Golden Trunk", "tier": Tier.SILVER, "gold": 350.0, "each": 55.0,
+		"text": "{gold} gold at once, and {each} more for every takedown."},
+	"mosquito_bite": {"name": "Mosquito Bite", "tier": Tier.SILVER, "stats": {"omnivamp": 0.09},
+		"text": "All your damage heals you for 9% of it."},
+	"cruel_winter": {"name": "Cruel Winter", "tier": Tier.SILVER, "more": 0.15, "below": 0.4,
+		"text": "{more%} more damage to enemies below {below%} health."},
+	"cold_touch": {"name": "Cold Touch", "tier": Tier.SILVER, "slow": 0.22, "time": 1.3,
+		"text": "Your abilities slow whoever they hit by {slow%} for {time} seconds."},
+	"porcupine": {"name": "Porcupine", "tier": Tier.SILVER, "back": 0.18, "least": 12.0, "stats": {"armor": 22},
+		"text": "+22 armor. Whoever hits you with a basic attack gets {back%} of it back, at least {least} magic damage."},
+	"bottomless_trunk": {"name": "Bottomless Trunk", "tier": Tier.SILVER, "stats": {"haste": 10},
+		"text": "Your abilities cost no mana. +10 ability haste."},
+	"long_trunk": {"name": "Long Trunk", "tier": Tier.SILVER, "needs": "attacker", "ranged": 1.5, "melee": 0.8,
+		"text": "Your basic attacks reach {ranged} m further if you shoot, {melee} m if you strike."},
+	"second_wind": {"name": "Second Wind", "tier": Tier.SILVER, "below": 0.5, "regen": 0.013,
+		"text": "Below half health you win back 1.3% of your health every second."},
+	"light_sleeper": {"name": "Light Sleeper", "tier": Tier.SILVER, "sooner": 0.35, "haste": 0.35, "time": 7.0,
+		"text": "You are back {sooner%} sooner after falling, and run {haste%} faster on the way."},
+
+	# --- Gold ---------------------------------------------------------------------------------
+	"giant_tamer": {"name": "Giant Tamer", "tier": Tier.GOLD, "more": 0.24, "gap": 1100.0,
+		"text": "Up to {more%} more damage to enemies who have more health than you."},
+	"ember_tusks": {"name": "Ember Tusks", "tier": Tier.GOLD, "share": 0.035, "time": 3.0, "damage": 15.0,
+		"text": "Attacks and abilities set enemies on fire for {share%} of their health over {time} seconds."},
+	"static_fur": {"name": "Static Fur", "tier": Tier.GOLD, "damage": 45.0, "damage_grow": 9.0, "ad": 0.30, "ap": 0.28, "reach": 5.5,
+		"hits": 4.0, "targets": 4.0,
+		"text": "Every {hits}th hit lets lightning jump to {targets} enemies nearby."},
+	"wounded_elephant": {"name": "Wounded Elephant", "tier": Tier.GOLD, "more": 0.32, "below": 0.4, "drink": 0.14,
+		"text": "The less health you have, the harder you hit: up to {more%}. Below {below%} health your damage also heals you for {drink%}."},
+	"never_stops_growing": {"name": "Never Stops Growing", "tier": Tier.GOLD, "hp": 40.0, "minion": 4.0, "size": 0.02,
+		"text": "Every takedown gives {hp} health for good and makes you bigger. Every minion that falls near you gives {minion}."},
+	"dangerous_thoughts": {"name": "Dangerous Thoughts", "tier": Tier.GOLD, "hit": 1.5, "stats": {"crit": 0.25},
+		"text": "+25% critical chance, and your abilities can strike critically for {hit%} damage."},
+	"last_bell": {"name": "Last Bell", "tier": Tier.GOLD, "below": 0.08,
+		"text": "Enemy heroes whom you bring below {below%} health fall at once."},
+	"wrecking_ball": {"name": "Wrecking Ball", "tier": Tier.GOLD, "more": 0.5, "gold": 200.0,
+		"text": "{more%} more damage to towers and the nexus. Every tower that falls brings you {gold} gold."},
+	"a_big_friend": {"name": "A Big Friend", "tier": Tier.GOLD, "every": 45.0,
+		"text": "Every {every} seconds a war elephant of your own joins the fight."},
+	"again_again": {"name": "Again! Again!", "tier": Tier.GOLD,
+		"text": "A takedown makes Q, W and E ready at once."},
+	"kick_them_down": {"name": "Kick Them Down", "tier": Tier.GOLD, "more": 0.17,
+		"text": "{more%} more damage to enemies who are slowed, rooted, stunned or silenced."},
+	"angry_bees": {"name": "Angry Bees", "tier": Tier.GOLD, "damage": 16.0, "damage_grow": 4.0, "ad": 0.10, "ap": 0.12, "bees": 3.0, "reach": 10.0,
+		"text": "Every ability lets {bees} bees loose on the enemies closest to you."},
+	"brave_heart": {"name": "Brave Heart", "tier": Tier.GOLD, "needs": "control", "shield": 60.0, "shield_grow": 13.0, "time": 3.0, "every": 3.0,
+		"text": "Slowing, rooting, stunning or silencing an enemy hero gives you a shield."},
+	"small_but_mighty": {"name": "Small but Mighty", "tier": Tier.GOLD, "stats": {"size": -0.28, "ms_pct": 0.12, "haste": 25, "force": 25},
+		"text": "You shrink: harder to hit, 12% faster, +25 power and +25 ability haste."},
+	"honey_pot": {"name": "Honey Pot", "tier": Tier.GOLD, "most": 120.0, "most_grow": 20.0, "stats": {"heal_power": 0.25, "omnivamp": 0.06},
+		"text": "Your heals and shields are 25% stronger, damage heals you for 6%, and healing above full health becomes a shield."},
+	"eagle_eye": {"name": "Eagle Eye", "tier": Tier.GOLD, "needs": "ranged", "more": 0.22, "near": 3.0, "far": 10.0,
+		"text": "The further away the enemy, the harder you hit: up to {more%}."},
+	"war_drum": {"name": "War Drum", "tier": Tier.GOLD, "haste": 0.10, "speed": 0.22, "reach": 9.0,
+		"text": "You and every friend within {reach} m are {haste%} faster and attack {speed%} faster."},
+
+	# --- Prismatic ----------------------------------------------------------------------------
+	"colossus": {"name": "Colossus", "tier": Tier.PRISMATIC, "share": 0.022, "stats": {"hp_pct": 0.32, "size": 0.38},
+		"text": "You grow into a giant: 32% more health, and your attacks add {share%} of it as damage."},
+	"glass_tusks": {"name": "Glass Tusks", "tier": Tier.PRISMATIC, "more": 0.42, "stats": {"hp_pct": -0.28},
+		"text": "You deal {more%} more damage, but have 28% less health."},
+	"phoenix_feather": {"name": "Phoenix Feather", "tier": Tier.PRISMATIC, "part": 0.55, "time": 2.2, "every": 100.0,
+		"text": "When you would fall, you freeze for {time} seconds and rise again with {part%} health. Once every {every} seconds."},
+	"echo": {"name": "Echo", "tier": Tier.PRISMATIC, "wait": 1.1,
+		"text": "Your ultimate goes off a second time, for free."},
+	"perpetual_motion": {"name": "Perpetual Motion", "tier": Tier.PRISMATIC, "less": 1.0, "every": 0.4,
+		"text": "Every ability that hits a hero shortens your other cooldowns by {less} second."},
+	"twin_tusks": {"name": "Twin Tusks", "tier": Tier.PRISMATIC, "needs": "attacker", "part": 0.5, "stats": {"as": 0.20},
+		"text": "Every basic attack strikes twice, the second time with {part%} of the damage. +20% attack speed."},
+	"living_blizzard": {"name": "Living Blizzard", "tier": Tier.PRISMATIC, "damage": 14.0, "damage_grow": 3.0, "share": 0.012, "reach": 4.6,
+		"slow": 0.20, "every": 0.5,
+		"text": "A snowstorm follows you. It freezes, slows and hurts everybody around you, the more the bigger you are."},
+	"snow_army": {"name": "Snow Army", "tier": Tier.PRISMATIC, "every": 3.5, "reach": 11.0,
+		"text": "Enemy minions that fall near you stand up again and fight for you."},
+	"endless_hunger": {"name": "Endless Hunger", "tier": Tier.PRISMATIC, "each": 1.0, "takedown": 12.0, "every": 0.8,
+		"text": "Hitting a hero gives +1 power for good, a takedown +12. There is no limit."},
+	"falling_stars": {"name": "Falling Stars", "tier": Tier.PRISMATIC, "damage": 80.0, "damage_grow": 18.0, "ad": 0.7, "ap": 0.55, "every": 5.0,
+		"reach": 11.0, "size": 2.4,
+		"text": "In a fight a star falls on an enemy hero every {every} seconds."},
+	"unstoppable": {"name": "Unstoppable", "tier": Tier.PRISMATIC, "time": 4.0, "haste": 0.30, "less": 0.28,
+		"text": "After your ultimate nothing can stop you for {time} seconds: no slow, no stun, {haste%} faster, {less%} less damage taken."},
+	"jackpot": {"name": "Jackpot", "tier": Tier.PRISMATIC, "gold": 2700.0,
+		"text": "{gold} gold. Now."},
+	"duck_parade": {"name": "Duck Parade", "tier": Tier.PRISMATIC, "damage": 22.0, "damage_grow": 6.0, "ad": 0.16, "ap": 0.16, "ring": 2.5,
+		"every": 0.6, "ducks": 5.0,
+		"text": "{ducks} rubber ducks march around you and run over everybody they meet."},
+	"black_hole": {"name": "Black Hole", "tier": Tier.PRISMATIC, "reach": 6.0, "wait": 0.35, "stats": {"haste": 15},
+		"text": "Your ultimate first pulls all enemy heroes around its target together. +15 ability haste."},
+	"revolution": {"name": "Revolution", "tier": Tier.PRISMATIC, "less": 0.5,
+		"text": "Your ultimate is ready in half the time."},
+	"blood_moon": {"name": "Blood Moon", "tier": Tier.PRISMATIC, "more": 0.12, "stats": {"omnivamp": 0.22},
+		"text": "All your damage is {more%} higher and heals you for 22% of it."},
+}
+
+static var _icons: Dictionary = {}
+
+
+static func exists(id: String) -> bool:
+	return AUGMENTS.has(id)
+
+
+static func tier(id: String) -> int:
+	return int(AUGMENTS.get(id, {}).get("tier", Tier.SILVER))
+
+
+static func display_name(id: String) -> String:
+	return String(AUGMENTS.get(id, {}).get("name", id))
+
+
+static func color(id: String) -> Color:
+	return TIER_COLORS[tier(id)]
+
+
+static func text(id: String) -> String:
+	return Wording.fill(String(AUGMENTS[id]["text"]), AUGMENTS[id])
+
+
+static func describe(id: String) -> String:
+	return "[b][color=#%s]%s[/color][/b]  [color=#9aa4b2](%s)[/color]\n%s" % [color(id).lightened(0.2).to_html(false),
+			display_name(id), TIER_NAMES[tier(id)], text(id)]
+
+
+static func icon(id: String) -> Texture2D:
+	if not _icons.has(id):
+		var path: String = "res://assets/icons/augments/%s.png" % id
+		_icons[id] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _icons[id]
+
+
+static func draw_tier(round_index: int) -> int:
+	var dice: float = randf()
+	var odds: Array = ODDS[clampi(round_index, 0, ODDS.size() - 1)]
+	for i: int in range(odds.size()):
+		dice -= float(odds[i])
+		if dice < 0.0:
+			return i
+	return Tier.GOLD
+
+
+## Whether the card is worth something for this hero.
+static func suits(id: String, champion: Champion) -> bool:
+	match String(AUGMENTS[id].get("needs", "")):
+		"attacker": return champion.is_attacker()
+		"ranged": return champion.data.is_ranged()
+		"melee": return not champion.data.is_ranged()
+		"snowball": return champion.spells.has("snowball")
+		"control": return champion.can_control()
+	return true
+
+
+## New cards for a hero, none of which it has or sees already.
+static func draw(champion: Champion, wanted_tier: int, count: int, not_these: PackedStringArray = []) -> PackedStringArray:
+	var pool: Array[String] = []
+	for id: String in AUGMENTS:
+		if tier(id) == wanted_tier and not champion.augments.has(id) and not not_these.has(id) and suits(id, champion):
+			pool.append(id)
+	pool.shuffle()
+	return PackedStringArray(pool.slice(0, count))

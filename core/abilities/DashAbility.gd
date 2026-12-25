@@ -15,12 +15,21 @@ enum Mode {
 @export var travel_speed: float = 24.0
 @export var leap_duration: float = 0.7
 @export var arc_height: float = 3.0
+## DASH: enemies this close to the way are struck, if the ability has damage or effects for them.
+@export var strike_radius: float = 1.1
+## DASH: the first enemy champion in the way ends it.
+@export var stops_at_hero: bool = false
 ## Radius of the landing impact (LEAP). 0 = no impact.
 @export var impact_radius: float = 0.0
 
 
 func _init() -> void:
 	blocked_by_root = true
+
+
+## A dash that hurts whoever stands in the way.
+func strikes() -> bool:
+	return mode == Mode.DASH and not (base_damage.is_empty() and target_effects.is_empty())
 
 
 func execute(caster: Champion, rank: int, target_pos: Vector3, target: Entity) -> void:
@@ -51,7 +60,21 @@ func _dash(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> void
 	var destination: Vector3 = game.clamp_to_navmesh(caster.flat_position() + dir * dash_distance)
 	var on_arrive := func() -> void:
 		apply_self_effects(caster, rank)
-	caster.start_dash({"mode": "dash", "to": destination, "speed": travel_speed, "on_arrive": on_arrive})
+	var way: Dictionary = {"mode": "dash", "to": destination, "speed": travel_speed, "on_arrive": on_arrive}
+	if strikes():
+		var damage: float = compute_damage(caster, rank)
+		var struck: Dictionary = {}
+		way["on_pass"] = func() -> bool:
+			for enemy: Entity in Game.current.find_enemies_in_radius(caster.team, caster.global_position, strike_radius):
+				if struck.has(enemy.net_id):
+					continue
+				struck[enemy.net_id] = true
+				Game.current.play_fx("impact", enemy.global_position, {"color": color, "radius": 1.6 if enemy is Champion else 1.0})
+				hit_target(caster, enemy, rank, damage)
+				if stops_at_hero and enemy is Champion:
+					return true
+			return false
+	caster.start_dash(way)
 	game.play_fx("dash", caster.global_position, {"color": color})
 
 
@@ -117,7 +140,8 @@ func _tooltip_lines(_caster: Champion, _rank: int) -> PackedStringArray:
 		Mode.BLINK:
 			lines.append("Teleports up to %.1f units." % cast_range)
 		Mode.DASH:
-			lines.append("Dashes %.1f units." % dash_distance)
+			lines.append("Dashes %.1f units.%s" % [dash_distance, "" if not strikes() else
+					" Ends at the first enemy hero." if stops_at_hero else " Strikes everybody in the way."])
 		Mode.LEAP:
 			lines.append("Leaps up to %.1f units, untargetable while airborne." % cast_range)
 		Mode.TARGET_DASH:

@@ -6,7 +6,13 @@ extends Node
 
 enum Mode { NORMAL, ATTACK_MOVE, AIMING }
 
-const ABILITY_ACTIONS: Array[StringName] = [&"ability_q", &"ability_w", &"ability_e", &"ability_r"]
+## Key -> what it casts (see Champion.get_castable).
+const CAST_ACTIONS: Dictionary = {
+	&"ability_q": 0, &"ability_w": 1, &"ability_e": 2, &"ability_r": 3,
+	&"spell_1": Champion.SPELL_SLOT, &"spell_2": Champion.SPELL_SLOT + 1,
+	&"item_1": Champion.ITEM_SLOT, &"item_2": Champion.ITEM_SLOT + 1, &"item_3": Champion.ITEM_SLOT + 2,
+	&"item_4": Champion.ITEM_SLOT + 3, &"item_5": Champion.ITEM_SLOT + 4, &"item_6": Champion.ITEM_SLOT + 5,
+}
 const MOVE_REPEAT_INTERVAL: float = 0.14
 
 var mode: Mode = Mode.NORMAL
@@ -150,7 +156,7 @@ func _update_indicators(champion: Champion) -> void:
 	if mode == Mode.ATTACK_MOVE:
 		_show_range_ring(champion.display_position(), champion.attack_range + champion.radius, Color(1.0, 0.45, 0.35, 0.8))
 		return
-	var ability: AbilityData = champion.get_ability(aiming_slot)
+	var ability: AbilityData = champion.get_castable(aiming_slot)
 	if ability:
 		_show_aim(champion, ability, _rig.mouse_ground_position())
 
@@ -248,12 +254,12 @@ func _pick_entity() -> Entity:
 	return best
 
 
-func _nearest_enemy_to_cursor(team: int, max_distance: float) -> Entity:
+func _nearest_enemy_to_cursor(team: int, max_distance: float, heroes_only: bool = false) -> Entity:
 	var ground: Vector3 = _rig.mouse_ground_position()
 	var best: Entity = null
 	var best_distance: float = max_distance
 	for entity: Entity in _game.entities.values():
-		if entity.is_structure() or not entity.is_targetable_by(team):
+		if entity.is_structure() or not entity.is_targetable_by(team) or (heroes_only and not entity is Champion):
 			continue
 		var d: float = entity.planar_distance_to_point(ground) - entity.radius
 		if d < best_distance:
@@ -349,15 +355,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		cancel_aim()
 		_game.cmd_recall.rpc_id(1)
 		return
-	for slot: int in range(ABILITY_ACTIONS.size()):
-		if event.is_action_pressed(ABILITY_ACTIONS[slot]):
-			if Input.is_action_pressed("level_up_modifier"):
+	for action: StringName in CAST_ACTIONS:
+		var slot: int = CAST_ACTIONS[action]
+		if event.is_action_pressed(action):
+			if slot < 4 and Input.is_action_pressed("level_up_modifier"):
 				_game.cmd_level_ability.rpc_id(1, slot)
-			else:
+			elif slot < Champion.ITEM_SLOT or champion.get_castable(slot) != null:
 				begin_aim(slot)
 			get_viewport().set_input_as_handled()
 			return
-		if event.is_action_released(ABILITY_ACTIONS[slot]) and mode == Mode.AIMING and aiming_slot == slot:
+		if event.is_action_released(action) and mode == Mode.AIMING and aiming_slot == slot:
 			_cast_aimed(champion)
 			get_viewport().set_input_as_handled()
 			return
@@ -378,16 +385,16 @@ func _issue_smart_click(champion: Champion) -> bool:
 
 ## Client-side pre-check so the HUD can give instant feedback. The server re-validates everything.
 func local_cast_error(champion: Champion, slot: int) -> String:
-	var ability: AbilityData = champion.get_ability(slot)
+	var ability: AbilityData = champion.get_castable(slot)
 	if ability == null:
 		return "invalid"
-	if champion.ability_ranks[slot] <= 0:
+	if slot < 4 and champion.ability_ranks[slot] <= 0:
 		return "not_learned"
-	if champion.get_cooldown_remaining(slot) > Champion.EARLY - 0.05:
+	if champion.castable_wait(slot) > (Champion.EARLY - 0.05 if slot < 4 else 0.0):
 		return "cooldown"
-	if champion.mana < ability.get_mana_cost(champion.ability_ranks[slot]):
+	if slot < 4 and champion.mana < champion.mana_cost(slot):
 		return "mana"
-	if champion.status_flags & GameConst.FLAG_STUNNED:
+	if champion.status_flags & GameConst.FLAG_STUNNED and ability.id != &"cleanse" and slot < Champion.ITEM_SLOT:
 		return "stunned"
 	return ""
 
@@ -400,9 +407,14 @@ func begin_aim(slot: int) -> void:
 	if error != "":
 		_game.command_failed.emit(slot, error)
 		return
-	var ability: AbilityData = champion.get_ability(slot)
+	var ability: AbilityData = champion.get_castable(slot)
 	if ability.targeting == AbilityData.Targeting.NONE:
 		_game.cmd_cast.rpc_id(1, slot, champion.global_position, -1)
+		return
+	# A flash has to happen the moment the key goes down, and so does the jump after the snowball.
+	if ability.id == &"flash" or (ability.id == &"snowball" and champion.spell_mark >= 0):
+		cancel_aim()
+		_game.cmd_cast.rpc_id(1, slot, _rig.mouse_ground_position(), -1)
 		return
 	mode = Mode.AIMING
 	aiming_slot = slot
@@ -416,16 +428,17 @@ func cancel_aim() -> void:
 
 func _cast_aimed(champion: Champion) -> void:
 	var slot: int = aiming_slot
-	var ability: AbilityData = champion.get_ability(slot)
+	var ability: AbilityData = champion.get_castable(slot)
 	cancel_aim()
 	if ability == null:
 		return
 	var point: Vector3 = _rig.mouse_ground_position()
 	var target_id: int = -1
 	if ability.targeting == AbilityData.Targeting.UNIT:
+		var heroes_only: bool = slot >= Champion.SPELL_SLOT
 		var target: Entity = hovered
-		if target == null or target.is_structure() or not target.is_targetable_by(champion.team):
-			target = _nearest_enemy_to_cursor(champion.team, 2.5)
+		if target == null or target.is_structure() or not target.is_targetable_by(champion.team) or (heroes_only and not target is Champion):
+			target = _nearest_enemy_to_cursor(champion.team, 4.0 if heroes_only else 2.5, heroes_only)
 		if target == null:
 			_game.command_failed.emit(slot, "no_target")
 			return

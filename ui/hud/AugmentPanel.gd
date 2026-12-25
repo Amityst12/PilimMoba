@@ -1,0 +1,173 @@
+class_name AugmentPanel
+extends Control
+## The three augment cards. They wait behind a glowing button above the hotbar and open by themselves only while
+## the hero is dead or stands in its fountain, so that they never cover a fight. C opens them, 1 to 3 choose.
+
+const CARD := Vector2(236.0, 336.0)
+const GAP: float = 22.0
+const TOP: float = 122.0
+
+var _champion: Champion
+var _game: Game
+var _button: ForgedButton
+var _stage: Control
+var _title: Label
+var _hint: Label
+var _cards: Array[AugmentCard] = []
+var _shown: PackedStringArray = []
+var _asked: bool = false          # He closed the cards himself: they only come back when he calls them.
+var _locked: float = 0.0
+
+
+func _init() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_button = ForgedButton.make("CHOOSE AN AUGMENT", func() -> void: toggle(), Vector2(262.0, 46.0), 15, true, "press C")
+	_button.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_button.offset_left = -131.0
+	_button.offset_right = 131.0
+	_button.offset_top = -250.0
+	_button.offset_bottom = -204.0
+	_button.visible = false
+	add_child(_button)
+	_stage = UI.full_rect(Control.new())
+	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.visible = false
+	add_child(_stage)
+	_title = UI.gild(UI.title("CHOOSE AN AUGMENT", 30), 40.0)
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_title.offset_left = -400.0
+	_title.offset_right = 400.0
+	_title.offset_top = TOP - 58.0
+	_title.offset_bottom = TOP - 16.0
+	_stage.add_child(_title)
+	_hint = UI.outlined(UI.label("", 14, UITheme.TEXT, true), 5)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_hint.offset_left = -400.0
+	_hint.offset_right = 400.0
+	_hint.offset_top = TOP + CARD.y + 50.0
+	_hint.offset_bottom = TOP + CARD.y + 72.0
+	_stage.add_child(_hint)
+
+
+func setup(game: Game) -> void:
+	_game = game
+
+
+func is_open() -> bool:
+	return _stage.visible
+
+
+func waiting() -> bool:
+	return _champion != null and is_instance_valid(_champion) and not _champion.augment_offer.is_empty()
+
+
+func toggle() -> void:
+	if _stage.visible:
+		_asked = true
+		_close()
+	elif waiting():
+		_open()
+
+
+func _process(delta: float) -> void:
+	_locked = maxf(0.0, _locked - delta)
+	_champion = _game.local_champion if _game != null else null
+	var ready: bool = waiting() and _game.is_playing()
+	_button.visible = ready and not _stage.visible
+	if _button.visible:
+		_button.modulate = Color.WHITE.lerp(Color(1.45, 1.30, 1.05), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006))
+	if not ready:
+		if _stage.visible and _locked <= 0.0:
+			_close()
+		if not waiting():
+			_asked = false
+			_shown = []
+		return
+	if not _stage.visible:
+		if not _asked and (_champion.dead or _game.is_in_fountain(_champion)):
+			_open()
+	elif _shown != _champion.augment_offer:
+		_deal()
+
+
+func _open() -> void:
+	_shown = []
+	_stage.visible = true
+	_stage.modulate.a = 1.0
+	_deal()
+
+
+func _close() -> void:
+	_stage.visible = false
+	for card: AugmentCard in _cards:
+		card.queue_free()
+	_cards.clear()
+
+
+## Lays out the offered cards. A card that stays the same after a reroll stays where it is.
+func _deal() -> void:
+	var offer: PackedStringArray = _champion.augment_offer
+	var fresh: bool = _cards.size() != offer.size()
+	if fresh:
+		for card: AugmentCard in _cards:
+			card.queue_free()
+		_cards.clear()
+	var tier: int = AugmentDB.tier(offer[0])
+	_title.text = "%s AUGMENT" % AugmentDB.TIER_NAMES[tier].to_upper()
+	_hint.text = "1, 2, 3 or a click chooses        C hides the cards"
+	var width: float = CARD.x * offer.size() + GAP * (offer.size() - 1)
+	for i: int in range(offer.size()):
+		if not fresh and _cards[i].augment == offer[i]:
+			_cards[i].show_reroll(_can_reroll(i))
+			continue
+		if not fresh:
+			_cards[i].queue_free()
+		var card := AugmentCard.make(offer[i], i)
+		card.position = Vector2((size.x - width) * 0.5 + (CARD.x + GAP) * i, TOP)
+		card.show_reroll(_can_reroll(i))
+		card.chosen.connect(_choose)
+		card.reroll.connect(func(index: int) -> void: _game.cmd_reroll.rpc_id(1, index))
+		_stage.add_child(card)
+		card.arrive(0.10 * i if fresh else 0.0)
+		if fresh:
+			_cards.append(card)
+		else:
+			_cards[i] = card
+	if fresh:
+		Sfx.play("announce" if tier == AugmentDB.Tier.PRISMATIC else "powerup", -7.0)
+	_shown = offer.duplicate()
+
+
+func _can_reroll(index: int) -> bool:
+	return index < _champion.augment_rerolls.size() and _champion.augment_rerolls[index] > 0
+
+
+func _choose(index: int) -> void:
+	if _locked > 0.0 or index >= _cards.size():
+		return
+	_locked = 0.55
+	_game.cmd_augment.rpc_id(1, index)
+	Sfx.play("levelup", -4.0)
+	for i: int in range(_cards.size()):
+		_cards[i].leave(i == index)
+
+
+func _input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo or _champion == null or get_viewport().gui_get_focus_owner() is LineEdit:
+		return
+	if key.physical_keycode == KEY_C and not key.ctrl_pressed and (waiting() or is_open()):
+		toggle()
+		get_viewport().set_input_as_handled()
+	elif is_open():
+		var index: int = [KEY_1, KEY_2, KEY_3].find(key.physical_keycode)
+		if key.physical_keycode == KEY_ESCAPE:
+			toggle()
+		elif index >= 0:
+			_choose(index)
+		else:
+			return
+		get_viewport().set_input_as_handled()

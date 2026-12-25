@@ -12,6 +12,9 @@ const ATTACK_MOVE_ACQUIRE_BONUS: float = 3.5
 const IDLE_ACQUIRE_INTERVAL: float = 0.25
 ## An ability key that is pressed this many seconds too early is kept and carried out as soon as it can be.
 const EARLY: float = 0.35
+## What a key casts: 0-3 the abilities, from here on the two spells, and then the six items.
+const SPELL_SLOT: int = 10
+const ITEM_SLOT: int = 20
 
 # --- Replicated (spawn) ------------------------------------------------------------
 var champion_id: String = "arcanist"
@@ -34,8 +37,24 @@ var cooldown_ends: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var items: PackedStringArray = PackedStringArray()
 var respawn_at: float = 0.0
 var passive_stacks: int = 0
-## [AD, AP, armor, MR, attack speed, move speed, range, CDR]
-var stat_block: PackedFloat32Array = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
+## [AD, AP, armor, MR, attack speed, move speed, range, cooldown fraction, crit, lifesteal, omnivamp, haste]
+var stat_block: PackedFloat32Array = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+## Hero spells (see SpellDB): their ids, when they are ready again, and the unit hit by the snowball that can be jumped to.
+var spells: PackedStringArray = SpellDB.DEFAULT
+var spell_ends: PackedFloat32Array = PackedFloat32Array([0.0, 0.0])
+var spell_mark: int = -1
+## Augments (see AugmentDB): the chosen ones, the cards on offer now, and how often each card can still be swapped.
+var augments: PackedStringArray = PackedStringArray()
+var augment_offer: PackedStringArray = PackedStringArray()
+var augment_rerolls: PackedInt32Array = PackedInt32Array()
+## The numbers on the icons of the augments and then the items (see Perk.badge).
+var badges: PackedInt32Array = PackedInt32Array()
+var body_size: float = 1.0:
+	set(value):
+		if value != body_size:
+			body_size = value
+			if is_node_ready():
+				_apply_size()
 var cast_slot: int = -1
 var cast_end: float = 0.0
 var recall_end: float = 0.0
@@ -56,6 +75,23 @@ var order_target_id: int = -1
 var passive_timer: float = 0.0
 var mana_regen: float = 1.0
 var cdr: float = 0.0
+var haste: float = 0.0
+var crit: float = 0.0
+var crit_damage: float = 1.75
+var lifesteal: float = 0.0
+var omnivamp: float = 0.0
+var lethality: float = 0.0
+var armor_pen: float = 0.0
+var magic_pen: float = 0.0
+var magic_pen_pct: float = 0.0
+var tenacity: float = 0.0
+var heal_power: float = 0.0
+## The next number that is shown belongs to a critical strike.
+var critting: bool = false
+var perks: Array[Perk] = []
+var augment_round: int = 0               # How many rounds of cards were offered.
+var _mark_until: float = 0.0
+var _perk_memory: Dictionary = {}        # Perk id -> Perk. Sold and bought again, an item keeps its stacks.
 var damage_log: Dictionary = {}          # champion net_id -> game time of last damage
 var kill_streak: int = 0
 var multi_kill_count: int = 0
@@ -95,6 +131,8 @@ var _seen_shield: float = 0.0
 var _shield_hit: float = 0.0
 var _seen_flags: int = 0
 var _status_fx: Dictionary = {}
+var _auras: Dictionary = {}
+var _seen_augments: PackedStringArray = []
 var _transparency: float = 0.0
 
 
@@ -109,23 +147,48 @@ func _ready() -> void:
 	attack_windup_ratio = data.attack_windup
 	if data.attack_range > 2.5 and attack_projectile_style == &"":
 		attack_projectile_style = &"basic_ranged"
+	_plain_bar_height = bar_height
 	nav_agent.radius = radius
 	nav_agent.avoidance_enabled = false
 	if visual and data.model_scene:
 		var model: Node3D = data.model_scene.instantiate() as Node3D
 		model.name = "Model"
 		visual.add_child(model)
+		_model_scale = model.scale
+	_apply_size()
 	super._ready()
 	if multiplayer.is_server():
 		_initialize_server_state()
 
 
 func _initialize_server_state() -> void:
-	recalc_stats()
+	rebuild_perks()
 	health = max_health
 	mana = max_mana
 	if is_bot and brain == null:
 		brain = BotBrain.new(self)
+
+
+var _plain_bar_height: float = 2.4
+var _model_scale: Vector3 = Vector3.ONE
+var _size_tween: Tween
+
+
+## Growing and shrinking heroes: model, hit circle and health bar.
+func _apply_size() -> void:
+	radius = data.radius * body_size
+	body = data.radius * 1.32 * body_size
+	bar_height = _plain_bar_height * (0.25 + 0.75 * body_size)
+	var model: Node3D = visual.get_node_or_null("Model") as Node3D if visual else null
+	if model == null:
+		return
+	if _size_tween:
+		_size_tween.kill()
+	if not is_inside_tree() or Fx.is_headless():
+		model.scale = _model_scale * body_size
+	else:
+		_size_tween = create_tween()
+		_size_tween.tween_property(model, "scale", _model_scale * body_size, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func get_kind() -> Kind:
@@ -150,6 +213,53 @@ func get_cooldown_remaining(slot: int) -> float:
 	if Game.current == null or slot < 0 or slot >= cooldown_ends.size():
 		return 0.0
 	return maxf(0.0, cooldown_ends[slot] - Game.current.game_time)
+
+
+## The ability, spell or item behind a key, in the form of an ability.
+func get_castable(slot: int) -> AbilityData:
+	if slot >= ITEM_SLOT:
+		return ItemDB.as_ability(items[slot - ITEM_SLOT]) if slot - ITEM_SLOT < items.size() else null
+	if slot >= SPELL_SLOT:
+		return SpellDB.as_ability(spells[slot - SPELL_SLOT]) if slot - SPELL_SLOT < spells.size() else null
+	return get_ability(slot)
+
+
+## Seconds until the key works again.
+func castable_wait(slot: int) -> float:
+	if slot >= ITEM_SLOT:
+		var at: int = augments.size() + slot - ITEM_SLOT
+		return float(maxi(0, -badges[at])) if at < badges.size() else 0.0
+	if slot >= SPELL_SLOT:
+		var index: int = slot - SPELL_SLOT
+		if index >= spell_ends.size() or Game.current == null or (spell_mark >= 0 and spells[index] == "snowball"):
+			return 0.0
+		return maxf(0.0, spell_ends[index] - Game.current.game_time)
+	return get_cooldown_remaining(slot)
+
+
+func mana_cost(slot: int) -> float:
+	var ability: AbilityData = get_ability(slot)
+	return 0.0 if ability == null or augments.has("bottomless_trunk") else ability.get_mana_cost(maxi(ability_ranks[slot], 1))
+
+
+## Which stat makes the hero stronger, going by its abilities.
+func likes_ability_power() -> bool:
+	var ad: float = 0.0
+	var ap: float = 0.0
+	for ability: AbilityData in data.abilities:
+		ad += ability.ad_ratio
+		ap += ability.ap_ratio
+	return ap > ad
+
+
+## Lives from basic attacks.
+func is_attacker() -> bool:
+	return data.role in ["Marksman", "Fighter", "Assassin", "Duelist", "Skirmisher"]
+
+
+func can_control() -> bool:
+	return data.abilities.any(func(ability: AbilityData) -> bool:
+		return ability.target_effects.any(func(effect: StatusEffectData) -> bool: return effect.kind in CONTROL))
 
 
 func xp_fraction() -> float:
@@ -260,6 +370,8 @@ func _server_tick(delta: float, now: float) -> void:
 		_gold_accumulator -= float(whole)
 	if data.passive:
 		data.passive.on_tick(self, delta)
+	for perk: Perk in perks:
+		perk.on_tick(self, delta)
 	_stat_timer -= delta
 	if _stat_timer <= 0.0:
 		_stat_timer = 0.2
@@ -273,6 +385,10 @@ func _server_tick(delta: float, now: float) -> void:
 		is_concealed = b_idx != -1 and reveal_timer <= 0.0
 	if not has_left_fountain and Game.current != null and not Game.current.is_in_fountain(self):
 		has_left_fountain = true
+	if spell_mark >= 0 and (now > _mark_until or Game.current.get_entity(spell_mark) == null or Game.current.get_entity(spell_mark).dead):
+		spell_mark = -1
+	if augment_offer.is_empty():
+		_offer_augments()
 	if brain:
 		brain.think(delta, now)
 	if recall_end > 0.0 and now >= recall_end:
@@ -392,6 +508,8 @@ func _find_attack_target(search_range: float) -> Entity:
 	var best: Entity = null
 	var best_score: float = INF
 	for entity: Entity in Game.current.find_enemies_in_radius(team, global_position, search_range + radius, true):
+		if not entity.is_targetable_by(team):
+			continue
 		var score: float = edge_distance_to(entity)
 		if entity.is_structure():
 			score += 50.0  # Prefer units over structures.
@@ -407,6 +525,10 @@ func _find_attack_target(search_range: float) -> Entity:
 func try_cast(slot: int, target_pos: Vector3, target_id: int) -> String:
 	if dead:
 		return "dead"
+	if slot >= ITEM_SLOT:
+		return use_item(slot - ITEM_SLOT, target_pos)
+	if slot >= SPELL_SLOT:
+		return SpellDB.cast(self, slot - SPELL_SLOT, target_pos, target_id)
 	var ability: AbilityData = get_ability(slot)
 	if ability == null:
 		return "invalid"
@@ -423,7 +545,7 @@ func try_cast(slot: int, target_pos: Vector3, target_id: int) -> String:
 	if wait > 0.05 or carried or not _pending_cast.is_empty() or not _dash.is_empty():
 		_early_cast = {"slot": slot, "pos": target_pos, "target_id": target_id, "until": maxf(now + EARLY, cast_end) + 0.1}
 		return ""
-	if mana < ability.get_mana_cost(rank):
+	if mana < mana_cost(slot):
 		return "mana"
 	if ability.blocked_by_root and statuses.rooted:
 		return "rooted"
@@ -447,17 +569,145 @@ func try_cast(slot: int, target_pos: Vector3, target_id: int) -> String:
 func _try_early_cast(now: float) -> void:
 	if now > float(_early_cast["until"]):
 		_early_cast = {}
-	elif not statuses.stunned and _pending_cast.is_empty() and _dash.is_empty() and cooldown_ends[int(_early_cast["slot"])] <= now + 0.05:
+	elif not statuses.stunned and _pending_cast.is_empty() and _dash.is_empty() and castable_wait(int(_early_cast["slot"])) <= 0.05:
 		var kept: Dictionary = _early_cast
 		_early_cast = {}
 		try_cast(int(kept["slot"]), kept["pos"], int(kept["target_id"]))
 
 
+## Carried out as soon as the hero is free again.
+func cast_soon(slot: int, target_pos: Vector3, target_id: int) -> String:
+	_early_cast = {"slot": slot, "pos": target_pos, "target_id": target_id, "until": Game.current.game_time + 0.8}
+	return ""
+
+
+## Walks up to the target first.
+func walk_and_cast(slot: int, target_id: int) -> String:
+	cancel_recall()
+	_queued_cast = {"slot": slot, "target_id": target_id}
+	_repath_timer = 0.0
+	return ""
+
+
+## The hero can jump after the snowball that hit this unit.
+func mark(target: Entity, seconds: float) -> void:
+	spell_mark = target.net_id
+	_mark_until = Game.current.game_time + seconds
+	if target is Champion:
+		(target as Champion).reveal_timer = seconds
+
+
+func spell_cooldown_factor(spell: String) -> float:
+	var factor: float = 1.0
+	for perk: Perk in perks:
+		factor *= perk.spell_cooldown_factor(self, spell)
+	return factor
+
+
+func use_item(index: int, point: Vector3) -> String:
+	if index < 0 or index >= items.size():
+		return "invalid"
+	var perk: Perk = _perk_memory.get(items[index])
+	if perk == null or not ItemDB.is_active(items[index]):
+		return "invalid"
+	if not perk.is_ready():
+		return "cooldown"
+	if statuses.stasis or (statuses.stunned and not bool(ItemDB.get_item(items[index]).get("frees", false))):
+		return "stunned"
+	if is_dashing() or carried:
+		return cast_soon(ITEM_SLOT + index, point, -1)
+	return perk.use(self, point)
+
+
+## Takes time off the cooldowns of the abilities in `slots`.
+func shorten_cooldowns(seconds: float, slots: Array) -> void:
+	var ends: PackedFloat32Array = cooldown_ends.duplicate()
+	for slot: int in slots:
+		ends[slot] = maxf(ends[slot] - seconds, minf(ends[slot], Game.current.game_time))
+	cooldown_ends = ends
+
+
+## Gets rid of everything that holds, slows or burns the hero.
+func shake_off() -> void:
+	for kind: int in CONTROL + [GameConst.Status.WEAKEN, GameConst.Status.WOUND]:
+		statuses.remove_kind(kind)
+	_burns.clear()
+
+
+## Frozen in time: nothing can touch the hero, and it cannot do anything.
+func freeze(seconds: float) -> void:
+	order_stop()
+	_pending_cast = {}
+	cast_slot = -1
+	_dash = {}
+	global_position.y = 0.0
+	apply_status(GameConst.Status.STASIS, 0.0, seconds, self, &"stasis")
+
+
+## Thrown or pulled by an enemy: it lands at `to` after `seconds` and cannot act on the way.
+func displace(to: Vector3, seconds: float, by: Champion, arc: float = 0.0) -> void:
+	if dead or carried or statuses.steady or statuses.stasis or statuses.untargetable:
+		return
+	start_dash({"mode": "leap", "to": Game.current.clamp_to_navmesh(to), "duration": seconds, "arc": arc})
+	apply_status(GameConst.Status.STUN, 0.0, seconds, by, &"displaced")
+
+
+# --- Augments (server) ----------------------------------------------------------------------
+
+## The next cards, if the hero has reached the level for them. Whoever gains two rounds at once gets them one by one.
+func _offer_augments() -> void:
+	if not Game.current.has_augments() or augment_round >= AugmentDB.LEVELS.size() or level < AugmentDB.LEVELS[augment_round]:
+		return
+	augment_offer = AugmentDB.draw(self, Game.current.augment_tier(augment_round), AugmentDB.CARDS)
+	var rerolls := PackedInt32Array()
+	rerolls.resize(augment_offer.size())
+	rerolls.fill(AugmentDB.REROLLS)
+	augment_rerolls = rerolls
+	augment_round += 1
+
+
+func choose_augment(index: int) -> bool:
+	if index < 0 or index >= augment_offer.size():
+		return false
+	var id: String = augment_offer[index]
+	augment_offer = PackedStringArray()
+	gain_augment(id)
+	return true
+
+
+func gain_augment(id: String) -> void:
+	var list: PackedStringArray = augments.duplicate()
+	list.append(id)
+	augments = list
+	rebuild_perks()
+	(_perk_memory[id] as Perk).on_gain(self)
+	Game.current.on_augment_chosen(self, id)
+
+
+## Swaps one card for another of the same tier.
+func reroll_augment(index: int) -> bool:
+	if index < 0 or index >= augment_offer.size() or augment_rerolls[index] <= 0:
+		return false
+	var other: PackedStringArray = AugmentDB.draw(self, AugmentDB.tier(augment_offer[index]), 1, augment_offer)
+	if other.is_empty():
+		return false
+	var offer: PackedStringArray = augment_offer.duplicate()
+	offer[index] = other[0]
+	var rerolls: PackedInt32Array = augment_rerolls.duplicate()
+	rerolls[index] -= 1
+	augment_rerolls = rerolls
+	augment_offer = offer
+	return true
+
+
 func _commit_cast(slot: int, ability: AbilityData, rank: int, target_pos: Vector3, target: Entity) -> void:
 	var now: float = Game.current.game_time
-	mana -= ability.get_mana_cost(rank)
-	var ends: PackedFloat32Array = cooldown_ends
-	ends[slot] = now + ability.get_cooldown(rank) * (1.0 - cdr)
+	mana -= mana_cost(slot)
+	var wait: float = ability.get_cooldown(rank) * (1.0 - cdr)
+	for perk: Perk in perks:
+		wait *= perk.cooldown_factor(self, slot)
+	var ends: PackedFloat32Array = cooldown_ends.duplicate()
+	ends[slot] = now + wait
 	cooldown_ends = ends
 	cancel_recall()
 	if is_winding_up():
@@ -470,6 +720,8 @@ func _commit_cast(slot: int, ability: AbilityData, rank: int, target_pos: Vector
 		face_point(target_pos)
 	if data.passive:
 		data.passive.on_ability_cast(self, slot)
+	for perk: Perk in perks:
+		perk.on_cast(self, slot, target_pos, target)
 	Game.current.on_ability_cast(self, slot)
 	if ability.cast_time > 0.0:
 		_pending_cast = {
@@ -502,7 +754,7 @@ func _process_pending_cast(now: float) -> void:
 func _process_queued_cast(delta: float) -> void:
 	var slot: int = int(_queued_cast["slot"])
 	var target: Entity = Game.current.get_entity(int(_queued_cast["target_id"]))
-	var ability: AbilityData = get_ability(slot)
+	var ability: AbilityData = get_castable(slot)
 	if target == null or ability == null or not target.is_targetable_by(team):
 		_queued_cast = {}
 		velocity = Vector3.ZERO
@@ -519,7 +771,7 @@ func _process_queued_cast(delta: float) -> void:
 func level_ability(slot: int) -> bool:
 	if not can_level_ability(slot):
 		return false
-	var ranks: PackedInt32Array = ability_ranks
+	var ranks: PackedInt32Array = ability_ranks.duplicate()
 	ranks[slot] += 1
 	ability_ranks = ranks
 	skill_points -= 1
@@ -571,12 +823,17 @@ func _process_dash(delta: float) -> void:
 			if offset.length() <= step or elapsed > 1.5:
 				velocity = offset / maxf(delta, 0.0001)
 				move_and_slide()
+				if _dash.has("on_pass"):
+					(_dash["on_pass"] as Callable).call()
 				_finish_dash()
 			else:
 				var before: Vector3 = global_position
 				velocity = offset.normalized() * speed
 				move_and_slide()
-				if global_position.distance_to(before) < step * 0.25:
+				var stopped: bool = global_position.distance_to(before) < step * 0.25
+				if _dash.has("on_pass"):
+					stopped = (_dash["on_pass"] as Callable).call() or stopped
+				if stopped:
 					_finish_dash()
 		"target":
 			var target: Entity = Game.current.get_entity(int(_dash.get("target_id", -1)))
@@ -682,10 +939,10 @@ func buy_item(item_id: String) -> String:
 	if gold < price:
 		return "not_enough_gold"
 	gold -= price
-	var inventory: PackedStringArray = items
+	var inventory: PackedStringArray = items.duplicate()
 	inventory.append(item_id)
 	items = inventory
-	recalc_stats()
+	rebuild_perks()
 	return ""
 
 
@@ -694,37 +951,78 @@ func sell_item(index: int) -> String:
 		return "invalid"
 	if not can_shop():
 		return "not_in_base"
-	var inventory: PackedStringArray = items
+	var inventory: PackedStringArray = items.duplicate()
 	var item_id: String = inventory[index]
 	inventory.remove_at(index)
 	items = inventory
 	gold += int(float(ItemDB.cost(item_id)) * GameConst.SELL_RATIO)
-	recalc_stats()
+	rebuild_perks()
 	return ""
 
 
+## The items and augments of the hero have changed. Two copies of an item give one passive.
+func rebuild_perks() -> void:
+	var list: Array[Perk] = []
+	for perk_id: String in augments + items:
+		if not _perk_memory.has(perk_id):
+			_perk_memory[perk_id] = PerkDB.make(perk_id)
+		var perk: Perk = _perk_memory[perk_id]
+		if perk != null and not list.has(perk):
+			list.append(perk)
+	perks = list  # A new array: a loop over the old one goes on undisturbed.
+	recalc_stats()
+
+
+func get_perk(perk_id: StringName) -> Perk:
+	for perk: Perk in perks:
+		if perk.id == perk_id:
+			return perk
+	return null
+
+
 func recalc_stats() -> void:
-	var bonus: Dictionary = ItemDB.total_stats(items)
+	var sums: Dictionary = ItemDB.total_stats(items)
+	for perk: Perk in perks:
+		perk.add_stats(self, sums)
+	# "force" is attack damage for some heroes and ability power for others.
+	if likes_ability_power():
+		Perk.plus(sums, "ap", float(sums.get("force", 0.0)))
+	else:
+		Perk.plus(sums, "ad", float(sums.get("force", 0.0)) * 0.6)
+	var plus := func(key: String) -> float: return float(sums.get(key, 0.0))
+	var more := func(key: String) -> float: return 1.0 + float(sums.get(key + "_pct", 0.0))
 	var previous_max_health: float = max_health
 	var previous_max_mana: float = max_mana
-	max_health = data.stat(data.max_health, data.health_per_level, level) + float(bonus.get("hp", 0.0))
-	max_mana = data.stat(data.max_mana, data.mana_per_level, level) + float(bonus.get("mana", 0.0))
-	attack_damage = data.stat(data.attack_damage, data.attack_damage_per_level, level) + float(bonus.get("ad", 0.0))
-	ability_power = float(bonus.get("ap", 0.0))
-	base_attack_speed = data.attack_speed * (1.0 + data.attack_speed_per_level * float(level - 1) + float(bonus.get("as", 0.0)))
-	armor = data.stat(data.armor, data.armor_per_level, level) + float(bonus.get("armor", 0.0))
-	magic_resist = data.stat(data.magic_resist, data.magic_resist_per_level, level) + float(bonus.get("mr", 0.0))
-	base_move_speed = data.move_speed + float(bonus.get("ms", 0.0))
-	health_regen = data.stat(data.health_regen, data.health_regen_per_level, level) + float(bonus.get("hp_regen", 0.0))
-	mana_regen = data.stat(data.mana_regen, data.mana_regen_per_level, level) + float(bonus.get("mana_regen", 0.0))
-	cdr = minf(0.4, float(bonus.get("cdr", 0.0)))
+	max_health = (data.stat(data.max_health, data.health_per_level, level) + plus.call("hp")) * more.call("hp")
+	max_mana = data.stat(data.max_mana, data.mana_per_level, level) + plus.call("mana")
+	attack_damage = (data.stat(data.attack_damage, data.attack_damage_per_level, level) + plus.call("ad")) * more.call("ad")
+	ability_power = plus.call("ap") * more.call("ap")
+	base_attack_speed = data.attack_speed * (1.0 + data.attack_speed_per_level * float(level - 1) + plus.call("as"))
+	armor = (data.stat(data.armor, data.armor_per_level, level) + plus.call("armor")) * more.call("armor")
+	magic_resist = (data.stat(data.magic_resist, data.magic_resist_per_level, level) + plus.call("mr")) * more.call("mr")
+	base_move_speed = (data.move_speed + plus.call("ms")) * more.call("ms")
+	health_regen = data.stat(data.health_regen, data.health_regen_per_level, level) + plus.call("hp_regen")
+	mana_regen = data.stat(data.mana_regen, data.mana_regen_per_level, level) + plus.call("mana_regen")
+	haste = plus.call("haste")
+	crit = minf(1.0, plus.call("crit"))
+	crit_damage = 1.75 + plus.call("crit_damage")
+	lifesteal = plus.call("lifesteal")
+	omnivamp = plus.call("omnivamp")
+	lethality = plus.call("lethality")
+	armor_pen = plus.call("armor_pen")
+	magic_pen = plus.call("magic_pen")
+	magic_pen_pct = plus.call("magic_pen_pct")
+	tenacity = minf(0.75, plus.call("tenacity"))
+	heal_power = plus.call("heal_power")
+	body_size = 1.0 + plus.call("size")
 	if statuses.has_blue_buff:
-		cdr = minf(0.4, cdr + 0.2)
+		haste += 25.0
 		mana_regen += 10.0
 	if statuses.has_boss_buff:
 		attack_damage *= 1.15
 		ability_power = (ability_power + 25.0) * 1.2
-	attack_range = data.attack_range
+	cdr = haste / (100.0 + haste)
+	attack_range = data.attack_range + plus.call("range")
 	if max_health > previous_max_health:
 		health += max_health - previous_max_health
 	if max_mana > previous_max_mana:
@@ -736,9 +1034,15 @@ func recalc_stats() -> void:
 
 func _update_stat_block() -> void:
 	var block := PackedFloat32Array([attack_damage, ability_power, armor, magic_resist,
-			get_attack_speed(), get_move_speed(), attack_range, cdr])
+			get_attack_speed(), get_move_speed(), attack_range, cdr, crit, lifesteal, omnivamp, haste])
 	if block != stat_block:
 		stat_block = block
+	var numbers := PackedInt32Array()
+	for perk_id: String in augments + items:
+		var perk: Perk = _perk_memory.get(perk_id)
+		numbers.append(perk.badge() if perk else 0)
+	if numbers != badges:
+		badges = numbers
 
 
 # --- Combat hooks (server) --------------------------------------------------------------------
@@ -752,16 +1056,78 @@ func deliver_attack(target: Entity) -> void:
 	var bonus: float = 0.0
 	if data.passive:
 		bonus += data.passive.on_basic_attack(self, target)
+	for perk: Perk in perks:
+		bonus += perk.on_attack(self, target)
+	critting = crit > 0.0 and not target.is_structure() and randf() < crit
 	var empower: float = statuses.consume_empower()
 	if empower > 0.0 and Game.current:
 		Game.current.play_fx("impact", target.global_position, {"color": data.color, "radius": 1.0})
-	target.take_damage(attack_damage + bonus + empower, GameConst.DamageType.PHYSICAL, self, false)
+	target.take_damage(attack_damage * (crit_damage if critting else 1.0) + bonus + empower, GameConst.DamageType.PHYSICAL, self, false)
+	critting = false
 	if Game.current:
 		last_combat_time = Game.current.game_time
 		if is_instance_valid(target) and attack_projectile_style == &"":
 			var contact_pos: Vector3 = (global_position + target.global_position) * 0.5 + Vector3(0.0, bar_height * 0.45, 0.0)
 			var attack_dir: Vector3 = (target.global_position - global_position).normalized()
 			Game.current.play_fx("slash", contact_pos, {"color": data.color, "dir": attack_dir, "who": sound_name()})
+
+
+## Damage this hero is about to deal, before armor.
+func boost_damage(target: Entity, amount: float, damage_type: int, is_ability: bool, proc: bool) -> float:
+	if not proc:
+		for perk: Perk in perks:
+			amount = perk.boost(self, target, amount, damage_type, is_ability)
+	return amount
+
+
+func pierce_armor(value: float) -> float:
+	return maxf(0.0, value * (1.0 - armor_pen) - lethality) if value > 0.0 else value
+
+
+func pierce_magic_resist(value: float) -> float:
+	return maxf(0.0, value * (1.0 - magic_pen_pct) - magic_pen) if value > 0.0 else value
+
+
+## Damage this hero has dealt: it drinks from it, and its perks answer.
+func dealt_damage(target: Entity, amount: float, damage_type: int, is_ability: bool, proc: bool) -> void:
+	if dead or target.is_structure():
+		return
+	var share: float = omnivamp * (1.0 if target is Champion else 0.4) + (0.0 if is_ability or proc else lifesteal)
+	if share > 0.0 and health < max_health:
+		heal(amount * share)
+	if not proc:
+		for perk: Perk in perks:
+			perk.on_dealt(self, target, amount, damage_type, is_ability)
+
+
+## This hero has slowed, rooted, stunned or silenced somebody.
+func controlled(target: Entity, kind: int) -> void:
+	if target is Champion:
+		for perk: Perk in perks:
+			perk.on_control(self, target, kind)
+
+
+func control_factor() -> float:
+	return 1.0 - tenacity
+
+
+func _modify_incoming_damage(amount: float, source: Entity, damage_type: int) -> float:
+	for perk: Perk in perks:
+		amount = perk.soften(self, source, amount, damage_type)
+	return amount
+
+
+func _survives(killer: Entity) -> bool:
+	for perk: Perk in perks:
+		if perk.before_death(self, killer):
+			return true
+	return false
+
+
+func _on_healed(amount: float, over: float) -> void:
+	healing_done += amount - over
+	for perk: Perk in perks:
+		perk.on_healed(self, amount, over)
 
 
 func _on_health_lost(fraction: float) -> void:
@@ -819,6 +1185,8 @@ func _on_took_damage(_amount: float, source: Entity, _damage_type: int, _is_abil
 	if source is Champion:
 		damage_log[source.net_id] = now
 		last_combat_time = now
+	for perk: Perk in perks:
+		perk.on_hurt(self, source, _amount, _is_ability)
 
 
 func _on_stunned() -> void:
@@ -841,7 +1209,11 @@ func _on_death(_killer: Entity) -> void:
 	deaths += 1
 	has_left_fountain = false
 	kill_streak = 0
-	respawn_at = Game.current.game_time + GameConst.respawn_time(level) if Game.current else 0.0
+	var wait: float = GameConst.respawn_time(level)
+	for perk: Perk in perks:
+		wait *= perk.respawn_factor(self)
+	respawn_at = Game.current.game_time + wait if Game.current else 0.0
+	spell_mark = -1
 	_pending_cast = {}
 	_queued_cast = {}
 	_dash = {}
@@ -867,6 +1239,8 @@ func respawn() -> void:
 	head_for(spawn_point)
 	order = Order.IDLE
 	dead = false
+	for perk: Perk in perks:
+		perk.on_respawn(self)
 	Game.current.play_fx("blink", spawn_point, {"color": GameConst.team_color(team)})
 
 
@@ -882,13 +1256,7 @@ func convert_to_bot() -> void:
 func is_targetable_by(other_team: int) -> bool:
 	if not super.is_targetable_by(other_team):
 		return false
-	if is_concealed:
-		var local_c: Champion = Game.current.local_champion if Game.current else null
-		if local_c and local_c.team == other_team:
-			var in_same_brush: bool = local_c.current_brush_idx == current_brush_idx and current_brush_idx != -1
-			if not in_same_brush:
-				return false
-	return true
+	return not is_concealed or Game.current == null or Game.current.has_eyes_in_brush(other_team, current_brush_idx)
 
 
 func _process(delta: float) -> void:
@@ -939,6 +1307,11 @@ func _update_charge_fx() -> void:
 		_charge_fx = null
 
 
+## Server: how the next shield of the hero looks to everybody.
+func shield_look(style: String, color: Color) -> void:
+	Game.current.on_shield_look(self, style, color)
+
+
 ## A new shield ability replaces the look of the previous one.
 func renew_bubble() -> void:
 	if _bubble != null:
@@ -972,10 +1345,15 @@ func _update_shield_fx(delta: float) -> void:
 
 
 func _update_status_fx() -> void:
-	var flags: int = 0 if dead else status_flags & AbilityFx.STATUS_FLAGS
+	if augments != _seen_augments:
+		_seen_augments = augments.duplicate()
+		for id: String in augments:
+			if PerkFx.AURAS.has(id) and not _auras.has(id):
+				_auras[id] = PerkFx.aura(self, id)
+	var flags: int = 0 if dead else status_flags
 	if flags == _seen_flags:
 		return
-	for flag: int in [GameConst.FLAG_STUNNED, GameConst.FLAG_ROOTED, GameConst.FLAG_SLOWED, GameConst.FLAG_HASTED]:
+	for flag: int in AbilityFx.STATUS_LOOKS:
 		if flags & flag and not _status_fx.has(flag):
 			_status_fx[flag] = AbilityFx.status(self, flag)
 		elif not (flags & flag) and _status_fx.has(flag):
@@ -993,9 +1371,7 @@ func _update_stealth_visuals() -> void:
 			_set_model_transparency(0.45)
 			visual.visible = true
 		else:
-			var local_c: Champion = Game.current.local_champion if Game.current else null
-			var in_same_brush: bool = local_c != null and local_c.current_brush_idx == current_brush_idx and current_brush_idx != -1
-			visual.visible = in_same_brush
+			visual.visible = Game.current != null and Game.current.has_eyes_in_brush(local_team, current_brush_idx)
 			_set_model_transparency(0.0)
 	else:
 		visual.visible = true
