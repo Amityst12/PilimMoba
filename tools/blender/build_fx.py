@@ -255,7 +255,7 @@ for v in nut.verts:
 b.add(nut, T(0, 0, .2), lambda p, n: mix(hexc("#9c5f12"), hexc("#ffd978"), smooth(.12, .75, shell(Vector((p.x, p.y, p.z - .2))))), "armor", angle=60)
 b.object()
 
-# --- Oren: a wrench that flies, a nut, a propeller, the drone with ears, the elephant that is an airplane ---
+# --- Oran: a wrench that flies, a nut, a propeller, the drone with ears, the elephant that is an airplane ---
 ORANGE, SILVER, HIDE, HIDE_D, PINK = hexc("#ff8a2a"), hexc("#d5dce6"), hexc("#7d8698"), hexc("#4d5565"), hexc("#c48f8c")
 b = Builder("wrench")
 L = R('X', 90)

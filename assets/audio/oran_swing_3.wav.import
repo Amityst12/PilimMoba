@@ -3,12 +3,12 @@
 importer="wav"
 type="AudioStreamWAV"
 uid="uid://bnskhb51t2bmm"
-path="res://.godot/imported/oren_swing_3.wav-ed9cec8efa85098276d4eaa6473ab75f.sample"
+path="res://.godot/imported/oran_swing_3.wav-742a9b7eba5858263e0d26766bf2dafb.sample"
 
 [deps]
 
-source_file="res://assets/audio/oren_swing_3.wav"
-dest_files=["res://.godot/imported/oren_swing_3.wav-ed9cec8efa85098276d4eaa6473ab75f.sample"]
+source_file="res://assets/audio/oran_swing_3.wav"
+dest_files=["res://.godot/imported/oran_swing_3.wav-742a9b7eba5858263e0d26766bf2dafb.sample"]
 
 [params]
 

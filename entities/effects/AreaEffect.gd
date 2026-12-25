@@ -19,7 +19,7 @@ var _elapsed: float = 0.0
 var _tick_index: int = 0
 var _server_done: bool = false
 ## Areas that come down far away from their caster, or long after the order, are heard where they strike.
-const SOUNDS: Dictionary = {"jumbo_jet": "oren_land", "eye_in_the_sky": "oren_blast"}
+const SOUNDS: Dictionary = {"jumbo_jet": "oran_land", "eye_in_the_sky": "oran_blast"}
 
 var _telegraph: MeshInstance3D
 var _telegraph_material: ShaderMaterial

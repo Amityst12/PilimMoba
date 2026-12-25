@@ -225,15 +225,15 @@ def whirl(dur=.7, rate=8.5):
 
 for i, p in enumerate((.92, 1.0, 1.09)):
     k = i + 1
-    M[f"oren_swing_{k}"] = lambda p=p, k=k: mix("shoot", [(rec("metalClick", 1.3 * p, .2), .8, 0), (air(.24, 600, 4200), .7, 0), (rec("swing3", 1.1 * p, .25), .5, 0)], .3)
-    M[f"oren_hit_{k}"] = lambda p=p, k=k: mix("slash", [(rec("metal_hit_03", 1.3 * p, .3), .7, 0), (rec(f"metalPot{k}", 1.15 * p, .3), .7, 0), (thump(150 * p, 55, .16), .6, 0)], .4)
+    M[f"oran_swing_{k}"] = lambda p=p, k=k: mix("shoot", [(rec("metalClick", 1.3 * p, .2), .8, 0), (air(.24, 600, 4200), .7, 0), (rec("swing3", 1.1 * p, .25), .5, 0)], .3)
+    M[f"oran_hit_{k}"] = lambda p=p, k=k: mix("slash", [(rec("metal_hit_03", 1.3 * p, .3), .7, 0), (rec(f"metalPot{k}", 1.15 * p, .3), .7, 0), (thump(150 * p, 55, .16), .6, 0)], .4)
 M |= {
-    "oren_q": lambda: mix("cast", [(rec("metal_hit_03", 1.0, .5), .5, 0), (whirl(.75), 1.0, .03), (rec("swing2", .75, .4), .6, .02)], .85, .15),
-    "oren_w": lambda: mix("cast", [(bells([783.99, 659.26, 523.25], .75, .16), .8, 0), (engine(.6, 62, 118), .45, .34), (rec("elephant_trumpeting", 1.45, .6), .4, .38)], 1.15, .25, .8),
-    "oren_e": lambda: mix("spell", [(engine(1.0, 58, 132), 1.0, 0), (rec("elephant_trumpeting", 1.15, .9), .7, .06), (air(.8, 250, 3200, .5), .45, .1)], 1.2, .15),
-    "oren_r": lambda: mix("spell", [(engine(1.35, 118, 236, 4, .3), .8, 0), (bells([1760], .4), .20, .1), (bells([1760], .4), .20, .5), (bells([1760], .4), .20, .8), (bells([1760], .4), .20, 1.0), (air(1.2, 400, 5000, .8), .5, .1)], 1.5, .2, .8, 1),
-    "oren_land": lambda: mix("impact", [(thump(96, 32, .5), 1.0, 0), (rec("metal_slam_01", .8), .7, 0), (rec("rock_breaking_02", .9), .5, .02), (rec("metalPot2", .8, .5), .4, .08)], .95, .2),
-    "oren_blast": lambda: mix("explosion", [(rec("explosion", .95, own=True), .9, 0), (rec("metal_slam_01", .65), .7, .02), (rec("rock_breaking_01", .85), .5, .04), (rec("glass_breaking_01", .9), .3, .1), (arc(.4, 120), .3, .12)], 1.6, .25, 1.0, -2),
+    "oran_q": lambda: mix("cast", [(rec("metal_hit_03", 1.0, .5), .5, 0), (whirl(.75), 1.0, .03), (rec("swing2", .75, .4), .6, .02)], .85, .15),
+    "oran_w": lambda: mix("cast", [(bells([783.99, 659.26, 523.25], .75, .16), .8, 0), (engine(.6, 62, 118), .45, .34), (rec("elephant_trumpeting", 1.45, .6), .4, .38)], 1.15, .25, .8),
+    "oran_e": lambda: mix("spell", [(engine(1.0, 58, 132), 1.0, 0), (rec("elephant_trumpeting", 1.15, .9), .7, .06), (air(.8, 250, 3200, .5), .45, .1)], 1.2, .15),
+    "oran_r": lambda: mix("spell", [(engine(1.35, 118, 236, 4, .3), .8, 0), (bells([1760], .4), .20, .1), (bells([1760], .4), .20, .5), (bells([1760], .4), .20, .8), (bells([1760], .4), .20, 1.0), (air(1.2, 400, 5000, .8), .5, .1)], 1.5, .2, .8, 1),
+    "oran_land": lambda: mix("impact", [(thump(96, 32, .5), 1.0, 0), (rec("metal_slam_01", .8), .7, 0), (rec("rock_breaking_02", .9), .5, .02), (rec("metalPot2", .8, .5), .4, .08)], .95, .2),
+    "oran_blast": lambda: mix("explosion", [(rec("explosion", .95, own=True), .9, 0), (rec("metal_slam_01", .65), .7, .02), (rec("rock_breaking_01", .85), .5, .04), (rec("glass_breaking_01", .9), .3, .1), (arc(.4, 120), .3, .12)], 1.6, .25, 1.0, -2),
 }
 
 

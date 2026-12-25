@@ -76,8 +76,8 @@ func _ready() -> void:
 		await _rain()
 	if only.is_empty() or only.has("pilons"):
 		await _pilons()
-	if only.is_empty() or only.has("oren"):
-		await _oren()
+	if only.is_empty() or only.has("oran"):
+		await _oran()
 	if only.is_empty() or only.has("vote"):
 		await _vote()
 	if only.is_empty() or only.has("effects"):
@@ -287,11 +287,11 @@ func _rain() -> void:
 
 ## Feeding the little mammoths: who may, how often, and what one peanut too many does.
 ## Giving up: more than half of the people, not in the first minutes, and not again and again.
-## Oren: his wrench repairs friends on its way, he chooses who gets stronger, the jet and the UAV suspend, and the UAV sees.
-func _oren() -> void:
-	await _reset("oren")
-	_play_as("oren")
-	var kit: ChampionData = ChampionDB.get_champion(&"oren")
+## Oran: his wrench repairs friends on its way, he chooses who gets stronger, the jet and the UAV suspend, and the UAV sees.
+func _oran() -> void:
+	await _reset("oran")
+	_play_as("oran")
+	var kit: ChampionData = ChampionDB.get_champion(&"oran")
 	var friend: Champion = game.champions.filter(func(one: Champion) -> bool: return one.team == hero.team and one != hero)[0]
 	for other: Champion in game.champions:
 		_put(other, Vector3(0.0, 0.0, -14.0) if other != hero else Vector3.ZERO)

@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://crdpeyishmjd8"
-path="res://.godot/imported/champ_oren.glb-413740caec499add8a7ebba976eb5ae2.scn"
+path="res://.godot/imported/champ_oran.glb-ccb0f875900faf1c6b0c67a520b95af3.scn"
 
 [deps]
 
-source_file="res://assets/models/champ_oren.glb"
-dest_files=["res://.godot/imported/champ_oren.glb-413740caec499add8a7ebba976eb5ae2.scn"]
+source_file="res://assets/models/champ_oran.glb"
+dest_files=["res://.godot/imported/champ_oran.glb-ccb0f875900faf1c6b0c67a520b95af3.scn"]
 
 [params]
 

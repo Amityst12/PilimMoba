@@ -2,6 +2,6 @@
 
 [ext_resource type="Script" path="res://entities/champion/RiggedChampionModel.gd" id="1_model"]
 
-[node name="OrenModel" type="Node3D"]
+[node name="OranModel" type="Node3D"]
 script = ExtResource("1_model")
-model_file = "champ_oren"
+model_file = "champ_oran"

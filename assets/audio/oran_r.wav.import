@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://q6ucb52nj0ee"
-path="res://.godot/imported/oren_hit_1.wav-406b99fe288b391c60078c4666841cd9.sample"
+uid="uid://q38ks4lc5e83"
+path="res://.godot/imported/oran_r.wav-83557ae2cb534fe8a39b135174f329b2.sample"
 
 [deps]
 
-source_file="res://assets/audio/oren_hit_1.wav"
-dest_files=["res://.godot/imported/oren_hit_1.wav-406b99fe288b391c60078c4666841cd9.sample"]
+source_file="res://assets/audio/oran_r.wav"
+dest_files=["res://.godot/imported/oran_r.wav-83557ae2cb534fe8a39b135174f329b2.sample"]
 
 [params]
 

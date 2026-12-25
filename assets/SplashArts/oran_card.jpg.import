@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cis274kih8mn"
-path="res://.godot/imported/oren_p.png-619aba8da90a0f88ff8acbddc6660f01.ctex"
+uid="uid://cp0sotve8em2f"
+path="res://.godot/imported/oran_card.jpg-7e65f64c67b9c2808d2f1cd01f8fec8a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/abilities/oren_p.png"
-dest_files=["res://.godot/imported/oren_p.png-619aba8da90a0f88ff8acbddc6660f01.ctex"]
+source_file="res://assets/SplashArts/oran_card.jpg"
+dest_files=["res://.godot/imported/oran_card.jpg-7e65f64c67b9c2808d2f1cd01f8fec8a.ctex"]
 
 [params]
 

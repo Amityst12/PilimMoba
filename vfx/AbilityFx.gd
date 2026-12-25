@@ -920,7 +920,7 @@ static func _jumbo(parent: Node, pos: Vector3, size: float) -> MeshInstance3D:
 	return plane
 
 
-## Oren sits on his elephant plane as long as he is in the air.
+## Oran sits on his elephant plane as long as he is in the air.
 static func mount(champion: Champion, seconds: float) -> void:
 	var plane := _jumbo(champion.visual, Vector3(0.0, -0.30, 0.0), 0.2)
 	var tween: Tween = plane.create_tween()
@@ -1077,7 +1077,7 @@ static func build_projectile(parent: Node3D, style: String, color: Color) -> boo
 				arc.rotation.y = turn
 				wrench.add_child(arc)
 			FxStyles._trail(parent, Color(1.0, 0.70, 0.30), 0.13)
-		"oren_attack":
+		"oran_attack":
 			var nut := prop(parent, "nut", Vector3.ZERO, 1.15)
 			nut.create_tween().set_loops().tween_property(nut, "rotation", Vector3(TAU, 0.0, TAU), 0.32).as_relative()
 			FxStyles._orb(parent, 0.13, Color(1.0, 0.62, 0.22), false, true)

@@ -13,13 +13,13 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "icons")
-CHAMPIONS = ["erez", "stephen", "amit", "nissim", "rogo", "yakir", "edgy", "duckduck", "oren"]
+CHAMPIONS = ["erez", "stephen", "amit", "nissim", "rogo", "yakir", "edgy", "duckduck", "oran"]
 ITEMS = ["long_sword", "amp_tome", "ruby_crystal", "sapphire_crystal", "dagger",
          "cloth_armor", "null_mantle", "boots", "blade_of_ruin", "storm_bow",
          "archmage_staff", "titan_plate", "spirit_cloak", "crystal_heart", "gold"]
 SIZE = 192
-SPARES = {"oren": ["comes_around"]}  # The sixth picture of a champion sheet that became a card.
-SMALL = {"oren_more": ["whole_squadron"]}  # Sheets of 3x2 pictures for cards.
+SPARES = {"oran": ["comes_around"]}  # The sixth picture of a champion sheet that became a card.
+SMALL = {"oran_more": ["whole_squadron"]}  # Sheets of 3x2 pictures for cards.
 # Sheets of 4x3 pictures for spells, augments and later items: name -> (folder, ids in reading order). "-" is a spare.
 MORE = {
     "a1": [("spells", "flash snowball ghost heal barrier ignite exhaust cleanse"), ("augments", "thick_hide elephant_on_ice sharp_tusks quick_trunk")],
@@ -39,7 +39,7 @@ FACES = {
     "erez": (0.507, 0.225, 0.225, 0.50), "stephen": (0.51, 0.25, 0.235, 0.50), "amit": (0.484, 0.215, 0.235, 0.47),
     "nissim": (0.516, 0.225, 0.225, 0.515), "rogo": (0.511, 0.235, 0.25, 0.49), "yakir": (0.531, 0.215, 0.215, 0.53),
     "edgy": (0.49, 0.205, 0.215, 0.49), "duckduck": (0.516, 0.255, 0.27, 0.515),
-    "oren": (0.505, 0.325, 0.29, 0.50),
+    "oran": (0.505, 0.325, 0.29, 0.50),
 }
 
 

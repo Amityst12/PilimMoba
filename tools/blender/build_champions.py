@@ -982,11 +982,11 @@ def duckduck():
     h.finish()
 
 
-ULTS["oren"] = ({"arm_l": (172, 16, 0), "fore_l": (6, 0, 0), "arm_r": (10, -30, 0), "fore_r": (40, 0, 0), "spine": (12, 0, 0), "chest": (10, 0, 14), "head": (24, 0, 0), "trunk1": (46, 0, 0), "trunk2": (40, 0, 0)},
+ULTS["oran"] = ({"arm_l": (172, 16, 0), "fore_l": (6, 0, 0), "arm_r": (10, -30, 0), "fore_r": (40, 0, 0), "spine": (12, 0, 0), "chest": (10, 0, 14), "head": (24, 0, 0), "trunk1": (46, 0, 0), "trunk2": (40, 0, 0)},
                 {"arm_l": (88, -10, -14), "fore_l": (4, 0, 0), "arm_r": (-20, -40, 0), "fore_r": (40, 0, 0), "spine": (-16, 0, -8), "chest": (-8, 0, -20), "head": (10, 0, 12), "trunk1": (30, 0, 0), "trunk2": (20, 0, 0), "hips": (0, 0, 0, 0, .16, -.12), **_LUNGE},
                 {"arm_l": (84, -10, -18), "fore_l": (6, 0, 0), "arm_r": (-16, -44, 0), "fore_r": (44, 0, 0), "spine": (-12, 0, -8), "chest": (-6, 0, -20), "head": (12, 0, 12), "trunk1": (20, 0, 0), "trunk2": (10, 0, 0), "hips": (0, 0, 0, 0, .14, -.10), **_LUNGE})
 # He waves an airplane to its place, and the trunk keeps time.
-DANCES["oren"] = (2.0, {"arm_l": (112, 34, 0), "arm_r": (112, -34, 0), "fore_l": (46, 0, 0), "fore_r": (46, 0, 0), "head": (10, 0, 0), "trunk1": (24, 0, 0)},
+DANCES["oran"] = (2.0, {"arm_l": (112, 34, 0), "arm_r": (112, -34, 0), "fore_l": (46, 0, 0), "fore_r": (46, 0, 0), "head": (10, 0, 0), "trunk1": (24, 0, 0)},
                   [("fore_l", 0, 46, 4, 0), ("fore_r", 0, 46, 4, .5), ("hips", 5, .08, 2, 0, "hop"), ("hips", 2, 14, 2, 0), ("chest", 1, 7, 2, .1), ("trunk1", 1, 26, 2, 0), ("trunk2", 1, 30, 2, .1),
                    ("ear_l", 2, 24, 4, 0), ("ear_r", 2, -24, 4, 0)] + _STEP)
 
@@ -1066,10 +1066,10 @@ class Elephant(Hero):
         return [("cleared_for_takeoff", .8, strike(*order), 1), ("jumbo_jet", 1.0, ride, 1)]
 
 
-def oren():
+def oran():
     suit, suit_d, silver, sky, hide = hexc("#f07f1c"), hexc("#b9540c"), hexc("#dfe6ee"), hexc("#38a8ea"), hexc("#6b4228")
     G = Elephant.GREY
-    h = Elephant("oren", 1.12, sw=.385, chest=.38, belly=.43, hip=.33, arm=.128, leg=.155, head=.36, hand=.15, skin=G, hair=hexc("#33241c"), top=suit, pants=suit, boots=hexc("#4b382c"), sleeve=G, gloves=hexc("#9a6236"), cuff=hexc("#9a6236"), collar=suit_d, eyes=hexc("#7a4a20"))
+    h = Elephant("oran", 1.12, sw=.385, chest=.38, belly=.43, hip=.33, arm=.128, leg=.155, head=.36, hand=.15, skin=G, hair=hexc("#33241c"), top=suit, pants=suit, boots=hexc("#4b382c"), sleeve=G, gloves=hexc("#9a6236"), cuff=hexc("#9a6236"), collar=suit_d, eyes=hexc("#7a4a20"))
     b, r, z = h.b, h.hr, h.hz
     P = near(h.B, ["hips", "spine", "chest"], 5)
     # The overall: silver stripes around the body, over the shoulders and around the legs, short rolled sleeves, a zip.
@@ -1137,7 +1137,7 @@ def oren():
     h.finish()
 
 
-ALL = dict(erez=erez, stephen=stephen, amit=amit, nissim=nissim, rogo=rogo, yakir=yakir, edgy=edgy, duckduck=duckduck, oren=oren)
+ALL = dict(erez=erez, stephen=stephen, amit=amit, nissim=nissim, rogo=rogo, yakir=yakir, edgy=edgy, duckduck=duckduck, oran=oran)
 names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(ALL)
 for n in names:
     reset()

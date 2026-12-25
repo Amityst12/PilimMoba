@@ -8,13 +8,13 @@
 [ext_resource type="Script" path="res://core/abilities/AreaAbility.gd" id="6_area"]
 [ext_resource type="Script" path="res://core/abilities/RepairPassive.gd" id="7_repair"]
 [ext_resource type="Script" path="res://core/champions/ChampionData.gd" id="8_hero"]
-[ext_resource type="Texture2D" path="res://assets/icons/abilities/oren_p.png" id="10_p"]
-[ext_resource type="Texture2D" path="res://assets/icons/abilities/oren_q.png" id="11_q"]
-[ext_resource type="Texture2D" path="res://assets/icons/abilities/oren_w.png" id="12_w"]
-[ext_resource type="Texture2D" path="res://assets/icons/abilities/oren_e.png" id="13_e"]
-[ext_resource type="Texture2D" path="res://assets/icons/abilities/oren_r.png" id="14_r"]
-[ext_resource type="Texture2D" path="res://assets/icons/champions/oren.png" id="15_face"]
-[ext_resource type="PackedScene" path="res://entities/champion/models/OrenModel.tscn" id="16_model"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/oran_p.png" id="10_p"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/oran_q.png" id="11_q"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/oran_w.png" id="12_w"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/oran_e.png" id="13_e"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/oran_r.png" id="14_r"]
+[ext_resource type="Texture2D" path="res://assets/icons/champions/oran.png" id="15_face"]
+[ext_resource type="PackedScene" path="res://entities/champion/models/OranModel.tscn" id="16_model"]
 
 [sub_resource type="Resource" id="slow_q"]
 script = ExtResource("2_status")
@@ -150,8 +150,8 @@ max_stacks = 8
 
 [resource]
 script = ExtResource("8_hero")
-id = &"oren"
-display_name = "Oren"
+id = &"oran"
+display_name = "Oran"
 title = "The Elephant in Charge"
 role = "Support"
 lore = "He decides which elephant marches, which one flies and which one is suspended. Between two decisions he repairs airplanes. If something on this bridge has wings or a trunk, he has signed for it."
@@ -169,7 +169,7 @@ attack_damage = 48.0
 attack_damage_per_level = 2.3
 attack_speed = 0.76
 attack_range = 6.0
-attack_projectile_style = &"oren_attack"
+attack_projectile_style = &"oran_attack"
 attack_projectile_speed = 19.0
 attack_windup = 0.2
 armor = 26.0

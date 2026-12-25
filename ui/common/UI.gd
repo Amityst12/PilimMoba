@@ -159,7 +159,7 @@ const FACES: Dictionary = {
 	&"erez": Vector2(0.507, 0.225), &"stephen": Vector2(0.51, 0.25), &"amit": Vector2(0.484, 0.215), &"nissim": Vector2(0.516, 0.225),
 	&"rogo": Vector2(0.511, 0.235), &"yakir": Vector2(0.531, 0.215), &"edgy": Vector2(0.49, 0.205),
 	&"duckduck": Vector2(0.50, 0.23),
-	&"oren": Vector2(0.505, 0.30),
+	&"oran": Vector2(0.505, 0.30),
 }
 
 

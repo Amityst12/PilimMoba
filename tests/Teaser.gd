@@ -1,7 +1,7 @@
 extends Node
-## Films the gameplay teaser of Oren: short takes with a camera of their own, but with the real abilities and rules of the
+## Films the gameplay teaser of Oran: short takes with a camera of their own, but with the real abilities and rules of the
 ## game. Every take prints where it begins and ends in the film (FILM <second> <name>); the cut is made afterwards.
-##   --write-movie <file.avi> --fixed-fps 60 -- --visual-shots=<dir> --shot-list=tease --hero=oren --mode=aram --film
+##   --write-movie <file.avi> --fixed-fps 60 -- --visual-shots=<dir> --shot-list=tease --hero=oran --mode=aram --film
 ## --take=ride,land films only these takes.
 
 const EAST: float = -PI * 0.5  ## Looks along the bridge, towards the red base.
@@ -209,7 +209,7 @@ func _title() -> void:
 	var model := _hero.visual.get_node("Model") as RiggedChampionModel
 	_at(0.35, func() -> void: model._strike("cleared_for_takeoff", 1.5, 1.5))
 	_at(0.25, func() -> void:
-		Sfx.play("oren_e", -1.0)
+		Sfx.play("oran_e", -1.0)
 		_plane(Vector3(-30.0, 7.4, 6.0), Vector3(13.0, 2.4, 4.6), 1.5, 2.3))
 	await _take("title", 5.4, 34.0, func(t: float) -> Array:
 		return [Vector3(8.2 - 0.9 * _ease(t), 1.25, 1.2), Vector3(0.0, 2.15 - 0.1 * t, 1.55)])
@@ -398,7 +398,7 @@ func _finale() -> void:
 	for dancer: Champion in [_hero, _friends[0], _friends[1]]:
 		dancer.taunt()
 	_at(0.9, func() -> void:
-		Sfx.play("oren_e", -2.0)
+		Sfx.play("oran_e", -2.0)
 		_plane(Vector3(-36.0, 11.0, 0.0), Vector3(20.0, 7.0, 0.0), 1.5)
 		_plane(Vector3(-41.0, 11.5, 5.0), Vector3(15.0, 7.5, 5.0), 1.5)
 		_plane(Vector3(-41.0, 11.5, -5.0), Vector3(15.0, 7.5, -5.0), 1.5))
