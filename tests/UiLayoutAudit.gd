@@ -27,6 +27,18 @@ func _run() -> void:
 		menu.call("_on_voices")
 		await _wait(0.4)
 		await _capture("02b_voices")
+		(menu.get("_modal") as Control).free()
+		menu.call("_on_history")
+		var record: HistoryPanel = (menu.get("_modal") as Control).get_child(1).get_child(0) as HistoryPanel
+		for tab: int in range(3):
+			record.turn_to(tab)
+			await _wait(0.3)
+			await _capture("02c_record_%d" % tab)
+		record.closed.emit()
+		await _wait(0.2)
+		menu.call("_on_controls")
+		await _wait(0.4)
+		await _capture("02d_keys")
 
 	NetworkManager.start_practice("AuditTester")
 	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED, GameConst.TEAM_RED]:
@@ -48,10 +60,15 @@ func _run() -> void:
 		await _wait(0.1)
 	await _wait(1.5)
 	var hud: HUD = game.get_node("HUD") as HUD
+	await _capture("04_hud_cards")
+	var champion: Champion = game.local_champion
+	game.cmd_augment.rpc_id(1, 0)  # The cards lie on the battlefield until one is chosen.
+	await _wait(1.6)
 	await _capture("04_hud_default")
 	_check_battlefield_is_clickable()
-
-	var champion: Champion = game.local_champion
+	hud.call("_show_first_steps")
+	await _wait(0.4)
+	await _capture("04a_first_steps")
 	champion.start_recall()
 	await _wait(0.3)
 	await _capture("04b_hud_recalling")
@@ -87,6 +104,11 @@ func _run() -> void:
 	hud.call("_on_phase_changed", Game.Phase.ENDED)
 	await _wait(4.4)  # The scores come in after the title.
 	await _capture("09_game_over")
+	var end: EndScreen = hud._game_over_modal
+	for page: Control in [end._graphs, end._progress]:
+		end._turn_to(page)
+		await _wait(1.2)
+		await _capture("09_game_over_%s" % ("graphs" if page == end._graphs else "progress"))
 
 	print("[UI AUDIT] finished with %d overflow issue(s)" % _issues)
 	get_tree().quit(0 if _issues == 0 else 2)
