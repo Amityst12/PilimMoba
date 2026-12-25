@@ -13,11 +13,13 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "icons")
-CHAMPIONS = ["erez", "stephen", "amit", "nissim", "rogo", "yakir", "edgy", "duckduck"]
+CHAMPIONS = ["erez", "stephen", "amit", "nissim", "rogo", "yakir", "edgy", "duckduck", "oren"]
 ITEMS = ["long_sword", "amp_tome", "ruby_crystal", "sapphire_crystal", "dagger",
          "cloth_armor", "null_mantle", "boots", "blade_of_ruin", "storm_bow",
          "archmage_staff", "titan_plate", "spirit_cloak", "crystal_heart", "gold"]
 SIZE = 192
+SPARES = {"oren": ["comes_around"]}  # The sixth picture of a champion sheet that became a card.
+SMALL = {"oren_more": ["whole_squadron"]}  # Sheets of 3x2 pictures for cards.
 # Sheets of 4x3 pictures for spells, augments and later items: name -> (folder, ids in reading order). "-" is a spare.
 MORE = {
     "a1": [("spells", "flash snowball ghost heal barrier ignite exhaust cleanse"), ("augments", "thick_hide elephant_on_ice sharp_tusks quick_trunk")],
@@ -37,6 +39,7 @@ FACES = {
     "erez": (0.507, 0.225, 0.225, 0.50), "stephen": (0.51, 0.25, 0.235, 0.50), "amit": (0.484, 0.215, 0.235, 0.47),
     "nissim": (0.516, 0.225, 0.225, 0.515), "rogo": (0.511, 0.235, 0.25, 0.49), "yakir": (0.531, 0.215, 0.215, 0.53),
     "edgy": (0.49, 0.205, 0.215, 0.49), "duckduck": (0.516, 0.255, 0.27, 0.515),
+    "oren": (0.505, 0.325, 0.29, 0.50),
 }
 
 
@@ -158,8 +161,17 @@ def main():
         if not os.path.exists(path):
             print("missing", champion)
             continue
-        for key, icon in zip("pqwer", cells(path, 3, 2)):
+        icons = list(cells(path, 3, 2))
+        for key, icon in zip("pqwer", icons):
             icon.save(os.path.join(ROOT, "abilities", "%s_%s.png" % (champion, key)), optimize=True)
+            made.append(icon)
+        for name, icon in zip(SPARES.get(champion, []), icons[5:]):
+            icon.save(os.path.join(ROOT, "augments", name + ".png"), optimize=True)
+            made.append(icon)
+    for sheet, names in SMALL.items():
+        path = os.path.join(source, sheet + ".jpg")
+        for name, icon in zip(names, cells(path, 3, 2) if os.path.exists(path) else []):
+            icon.save(os.path.join(ROOT, "augments", name + ".png"), optimize=True)
             made.append(icon)
     path = os.path.join(source, "items.jpg")
     if os.path.exists(path):

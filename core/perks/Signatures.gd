@@ -35,7 +35,7 @@ static func _change(id: String, ability: AbilityData, v: Dictionary) -> void:
 			shot.pierce = id == "family_pack"
 		"feedback_loop":
 			(ability as ProjectileAbility).pierce = true
-		"rolls_back":
+		"rolls_back", "comes_around":
 			(ability as ProjectileAbility).way_back = v["part"]
 		"long_day":
 			var beam := ability as BeamAbility
@@ -51,7 +51,7 @@ static func _change(id: String, ability: AbilityData, v: Dictionary) -> void:
 			beam.beam_spread = v["spread"]
 		"reply_all":
 			(ability as ConeAbility).cone_degrees = 360.0
-		"second_helping", "world_tour", "double_espresso":
+		"second_helping", "world_tour", "double_espresso", "whole_squadron":
 			var area := ability as AreaAbility
 			area.ticks = int(v["count"])
 			area.tick_interval = v["every"]

@@ -660,6 +660,12 @@ static func play(kind: String, parent: Node, pos: Vector3, params: Dictionary) -
 		"heal":
 			_ring(parent, pos, 1.3, color)
 			burst(parent, pos + Vector3(0.0, 0.4, 0.0), color, 18, 2.2, 0.9, 0.11, 3.5)
+		"promote":  # An elephant of the lane is made something better.
+			pillar(parent, pos, GameConst.COLOR_GOLD, 4.0, 0.6)
+			_ring(parent, pos, 1.9, GameConst.COLOR_GOLD)
+			star(parent, pos + Vector3(0.0, 1.5, 0.0), color.lightened(0.3), 4.2, 0.35)
+			burst(parent, pos + Vector3(0.0, 0.8, 0.0), GameConst.COLOR_GOLD, 24, 4.0, 0.9, 0.12, 3.0)
+			flash_light(parent, pos, color, 4.0, 5.0, 0.5)
 		"sparkle":
 			star(parent, pos, color, 1.0, 0.16)
 		"ram":

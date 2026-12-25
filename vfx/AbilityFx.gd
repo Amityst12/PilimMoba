@@ -648,7 +648,14 @@ static func cast(champion: Champion, ability: AbilityData) -> void:
 		"pop_slide":
 			fling(root, pos, "note", 7, 6.0, 0.8, Color(1.0, 0.35, 0.8))
 			ground(root, pos, 1.9, Ground.SOUND, color, 0.4, 0.0, 0.2)
-		"solar_orb", "rock_powerchord", "tactical_decree", "energy_drink_toss", "jachnun_roll":
+		"cleared_for_takeoff":
+			# The lights of a runway go on in front of him, one pair after the other.
+			var ahead: Vector3 = -champion.visual.global_basis.z.normalized()
+			for i: int in range(5):
+				for side: float in [-1.0, 1.0]:
+					var lamp: Vector3 = pos + ahead * (1.6 + 1.5 * float(i)) + ahead.cross(Vector3.UP) * side + Vector3(0.0, 0.25, 0.0)
+					_later(root, 0.05 * float(i), func() -> void: Fx.star(root, lamp, Color(1.0, 0.62, 0.2), 2.0, 0.35))
+		"solar_orb", "rock_powerchord", "tactical_decree", "energy_drink_toss", "jachnun_roll", "flying_wrench":
 			var forward: Vector3 = -champion.visual.global_basis.z
 			Fx.star(root, pos + forward * 0.9 + Vector3(0.0, 1.1 * champion.build, 0.0), color.lightened(0.2), 3.4, 0.25)
 
@@ -674,6 +681,8 @@ static func dash_landing(champion: Champion, style: String, color: Color) -> voi
 			erupt(root, pos, "crystal", amount(6), 1.5, 0.7, 0.35, tinted_material(PRISM), 0.6)
 		"pop_slide":
 			fling(root, pos, "note", 5, 5.0, 0.7, Color(1.0, 0.5, 0.85))
+		"jumbo_jet":
+			_fly_on(root, pos, -champion.visual.global_basis.z)
 
 
 # --- Ground areas ---------------------------------------------------------------------------------
@@ -746,6 +755,15 @@ static func area_begin(effect: AreaEffect) -> void:
 			ground(root, p, r * 0.8, Ground.CRACKS, effect.tint, d, 0.05, 0.1)
 		"midnight_feathers":
 			ground(root, p, r, Ground.LIQUID, Color(0.42, 0.18, 0.85), d, 0.35, 0.5, 6.0, Color(0.03, 0.01, 0.07))
+		"jumbo_jet":
+			var pilot := Game.current.get_entity(effect.rider) as Champion
+			if pilot and pilot.visual and not effect.ghost:
+				mount(pilot, d)
+			ground(root, p, r, Ground.RUNE, effect.tint, d, 0.05, 0.2, 6.0)
+		"eye_in_the_sky":
+			ground(root, p, r, Ground.RUNE, Color(0.4, 0.85, 1.0), d, 0.05, 0.25, 8.0)
+			for i: int in range(effect.ticks):
+				_later(root, effect.interval * float(i), send_drone.bind(root, effect.from if effect.from.is_finite() else p, p, d))
 		"falling_star":
 			var star := prop(root, "sun", p + Vector3(7.0, 16.0, -4.0), 1.5)
 			var tail := Node3D.new()
@@ -761,6 +779,27 @@ static func area_begin(effect: AreaEffect) -> void:
 static func area_hit(style: String, root: Node, pos: Vector3, r: float, color: Color) -> bool:
 	var p := Vector3(pos.x, 0.0, pos.z)
 	match style:
+		"jumbo_jet":
+			ground(root, p, r * 1.08, Ground.CRACKS, Color(1.0, 0.55, 0.15), 0.14, 0.7, 0.8)
+			wall(root, p, r, 1.6, color, 0.45)
+			Fx.star(root, p + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.72, 0.35), 5.5, 0.32)
+			Fx.shards(root, p + Vector3(0.0, 0.3, 0.0), STONE, amount(16), 8.5, 0.24)
+			fling(root, p, "nut", 6, 8.0, 1.0, Color.WHITE, 0.9)
+			Fx.snow_puff(root, p + Vector3(0.0, 0.3, 0.0), amount(18), 4.6, 1.2)
+			_suspended(root, p, r)
+		"eye_in_the_sky":
+			ground(root, p, r * 1.1, Ground.CRACKS, Color(1.0, 0.5, 0.12), 0.16, 1.3, 1.0)
+			ground(root, p, r, Ground.RUNE, Color(0.4, 0.85, 1.0), 0.12, 0.8, 0.6, 10.0)
+			wall(root, p, r, 2.6, Color(1.0, 0.55, 0.18), 0.55)
+			wall(root, p, r * 0.68, 3.8, Color(0.45, 0.85, 1.0), 0.45)
+			Fx.star(root, p + Vector3(0.0, 1.4, 0.0), Color(1.0, 0.72, 0.35), 11.0, 0.4)
+			Fx.burst(root, p + Vector3(0.0, 0.8, 0.0), Color(1.0, 0.6, 0.2), amount(46), 12.0, 0.8, 0.22, -10.0)
+			Fx.shards(root, p + Vector3(0.0, 0.5, 0.0), Color(0.34, 0.37, 0.45), amount(22), 11.0, 0.32)
+			fling(root, p, "nut", 9, 11.0, 1.3, Color.WHITE, 1.1)
+			Fx.snow_puff(root, p + Vector3(0.0, 0.5, 0.0), amount(20), 6.0, 1.7)
+			Fx.flash_light(root, p, Color(1.0, 0.6, 0.25), 12.0, 14.0, 0.7)
+			Game.current.shake_camera_at(p, 0.55)
+			_suspended(root, p, r)
 		"rallying_quake":
 			ground(root, p, r * 1.08, Ground.CRACKS, color, 0.16, 0.8, 0.9)
 			wall(root, p, r, 1.3, color, 0.45)
@@ -860,6 +899,100 @@ static func area_hit(style: String, root: Node, pos: Vector3, r: float, color: C
 	return true
 
 
+## A propeller at full speed: lying like that of a drone, or standing like that of an airplane.
+static func _spin(parent: Node3D, pos: Vector3, size: float, lying: bool) -> void:
+	var hub := Node3D.new()
+	parent.add_child(hub)
+	hub.position = pos
+	hub.rotation.x = PI * 0.5 if lying else 0.0
+	var blades := prop(hub, "propeller", Vector3.ZERO, size)
+	blades.create_tween().set_loops().tween_property(blades, "rotation:z", TAU, 0.13).as_relative()
+
+
+static func _jumbo(parent: Node, pos: Vector3, size: float) -> MeshInstance3D:
+	var plane := prop(parent, "jumbo", pos, size)
+	for side: float in [-1.0, 1.0]:
+		_spin(plane, Vector3(side, 0.74, -0.66), 0.62, false)
+		var smoke := Node3D.new()
+		plane.add_child(smoke)
+		smoke.position = Vector3(side, 0.74, 0.2)
+		FxStyles._trail(smoke, Color(1.0, 0.80, 0.55), 0.13)
+	return plane
+
+
+## Oren sits on his elephant plane as long as he is in the air.
+static func mount(champion: Champion, seconds: float) -> void:
+	var plane := _jumbo(champion.visual, Vector3(0.0, -0.30, 0.0), 0.2)
+	var tween: Tween = plane.create_tween()
+	tween.tween_property(plane, "scale", Vector3.ONE * 1.05, minf(0.14, seconds * 0.3)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(maxf(0.01, seconds - 0.14))
+	tween.tween_callback(plane.queue_free)
+
+
+## The pilot has jumped off, and the elephant flies on, up and away.
+static func _fly_on(root: Node, pos: Vector3, forward: Vector3) -> void:
+	var ahead := Vector3(forward.x, 0.0, forward.z).normalized()
+	var plane := _jumbo(root, pos + Vector3(0.0, 0.5, 0.0), 1.05 * Champion.BUILD)
+	plane.rotation = Vector3(0.12, atan2(-ahead.x, -ahead.z), 0.0)
+	var tween: Tween = plane.create_tween()
+	tween.tween_property(plane, "position", pos + ahead * 17.0 + Vector3(0.0, 12.0, 0.0), 1.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(plane, "rotation:x", 0.62, 0.5).set_trans(Tween.TRANS_SINE)
+	tween.parallel().tween_property(plane, "rotation:z", 0.5, 0.9).set_trans(Tween.TRANS_SINE)
+	tween.parallel().tween_property(plane, "scale", Vector3.ONE * 0.25, 0.35).set_delay(0.65)
+	tween.tween_callback(plane.queue_free)
+
+
+## A drone sets off where the order was given, lights up the ground on its way and dives at the end of `seconds`.
+static func send_drone(root: Node, from: Vector3, to: Vector3, seconds: float) -> void:
+	var way := Vector3(to.x - from.x, 0.0, to.z - from.z)
+	var ahead: Vector3 = way.normalized() if way.length() > 0.5 else Vector3.FORWARD
+	var drone := prop(root, "drone", Vector3(from.x, 3.2, from.z) + ahead, 0.3)
+	drone.rotation = Vector3(-0.22, atan2(-ahead.x, -ahead.z), 0.0)
+	for corner: Vector2 in [Vector2(0.66, -0.56), Vector2(-0.66, -0.56), Vector2(0.66, 0.56), Vector2(-0.66, 0.56)]:
+		_spin(drone, Vector3(corner.x, 0.62, corner.y), 0.62, true)
+	var beam := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.10
+	cone.bottom_radius = 1.5
+	cone.height = 3.6
+	cone.radial_segments = 24
+	cone.rings = 1
+	cone.cap_top = false
+	cone.cap_bottom = false
+	beam.mesh = cone
+	beam.material_override = shell_material(Shell.WALL, Color(0.45, 0.88, 1.0))
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	drone.add_child(beam)
+	beam.position.y = -1.7
+	if Settings.effective_quality() != Settings.Quality.LOW:
+		var lamp := SpotLight3D.new()
+		lamp.light_color = Color(0.55, 0.9, 1.0)
+		lamp.light_energy = 9.0
+		lamp.spot_range = 12.0
+		lamp.spot_angle = 24.0
+		drone.add_child(lamp)
+		lamp.rotation.x = -PI * 0.5 + 0.22
+	FxStyles._trail(drone, Color(0.55, 0.9, 1.0), 0.14)
+	var cruise: float = maxf(0.05, seconds * 0.80)
+	var fly: Tween = drone.create_tween()
+	fly.tween_property(drone, "position", to + Vector3(0.0, 6.2, 0.0), cruise).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	fly.parallel().tween_property(drone, "scale", Vector3.ONE * 1.7, minf(0.25, cruise)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	fly.tween_callback(beam.hide)
+	fly.tween_property(drone, "position", to + Vector3(0.0, 0.3, 0.0), maxf(0.05, seconds * 0.20)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fly.parallel().tween_property(drone, "rotation:x", -1.25, maxf(0.04, seconds * 0.14))
+	fly.tween_callback(drone.queue_free)
+
+
+## What he says about elephants goes for everybody: over the first hero stunned by him stands what has happened.
+static func _suspended(root: Node, p: Vector3, r: float) -> void:
+	_later(root, 0.14, func() -> void:
+		for champion: Champion in Game.current.champions:
+			if champion.status_flags & GameConst.FLAG_STUNNED and champion.planar_distance_to_point(p) <= r + 1.0 and Game.current.sight.shows(champion):
+				var at: Vector3 = champion.display_position()
+				shout_word(root, "SUSPENDED", at + Vector3(0.0, 2.0, 0.0), at + Vector3(0.0, 5.6, 0.0), Color(1.0, 0.45, 0.12), 0.62)
+				return)
+
+
 static func _later(node: Node, delay: float, action: Callable) -> void:
 	if delay <= 0.0:
 		action.call()
@@ -929,6 +1062,26 @@ static func build_projectile(parent: Node3D, style: String, color: Color) -> boo
 			can.create_tween().set_loops().tween_property(can, "rotation:x", TAU, 0.32).as_relative()
 			FxStyles._comet(parent, 0.9, 2.6, color)
 			FxStyles._trail(parent, Color(0.6, 1.0, 0.7), 0.12)
+		"flying_wrench":
+			var wrench := prop(parent, "wrench", Vector3.ZERO, 1.25)
+			wrench.create_tween().set_loops().tween_property(wrench, "rotation:y", -TAU, 0.26).as_relative()
+			for turn: float in [0.0, PI]:  # The circle its two ends draw into the air.
+				var arc := MeshInstance3D.new()
+				var disc := PlaneMesh.new()
+				disc.size = Vector2.ONE * 2.7
+				arc.mesh = disc
+				var streak: ShaderMaterial = Fx.fx_material("fx_slash", Color(1.0, 0.58, 0.20))
+				streak.set_shader_parameter("progress", 0.45)
+				arc.material_override = streak
+				arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				arc.rotation.y = turn
+				wrench.add_child(arc)
+			FxStyles._trail(parent, Color(1.0, 0.70, 0.30), 0.13)
+		"oren_attack":
+			var nut := prop(parent, "nut", Vector3.ZERO, 1.15)
+			nut.create_tween().set_loops().tween_property(nut, "rotation", Vector3(TAU, 0.0, TAU), 0.32).as_relative()
+			FxStyles._orb(parent, 0.13, Color(1.0, 0.62, 0.22), false, true)
+			FxStyles._trail(parent, Color(1.0, 0.70, 0.32), 0.09)
 		"jachnun_roll":
 			# It rolls on the ground, although the shot itself flies at chest height.
 			var roll := prop(parent, "jachnun", Vector3(0.0, -0.45, 0.0), 1.0)
@@ -972,6 +1125,10 @@ static func projectile_end(style: String, pos: Vector3, color: Color) -> void:
 			ground(root, p, 1.8, Ground.SOUND, Color(1.0, 0.3, 0.35), 0.35, 0.0, 0.15)
 			fling(root, pos, "note", 5, 6.0, 0.7, Color(1.0, 0.4, 0.5))
 			Fx.star(root, pos, Color(1.0, 0.45, 0.5), 3.6, 0.28)
+		"flying_wrench":
+			Fx.star(root, pos, Color(1.0, 0.75, 0.4), 3.4, 0.28)
+			Fx.burst(root, pos, Color(1.0, 0.72, 0.3), amount(22), 9.0, 0.45, 0.13, -12.0)
+			fling(root, p + Vector3(0.0, 0.5, 0.0), "nut", 4, 6.0, 0.9)
 		"jachnun_roll":
 			# Grated tomato, and flakes everywhere.
 			ground(root, p, 1.8, Ground.LIQUID, Color(1.0, 0.24, 0.10), 0.18, 0.9, 0.5, 6.0, Color(0.45, 0.03, 0.01))

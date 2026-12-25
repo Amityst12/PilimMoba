@@ -916,6 +916,8 @@ func _kits(game: Game, rig: CameraRig) -> void:
 				_results.append("KIT %s %d refused: %s" % [id, slot, answer])
 			var clock: int = Time.get_ticks_msec()
 			var moments: Array = [160, 480, 900] if slot < 3 else [220, 680, 1150]
+			if id == "oren" and slot >= 2:  # Both arrive late.
+				moments = [420, 760, 1180] if slot == 2 else [620, 1080, 1720]
 			for k: int in range(3):
 				while Time.get_ticks_msec() - clock < moments[k]:
 					await get_tree().process_frame

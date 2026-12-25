@@ -2009,6 +2009,21 @@ func _augment_reply_all() -> void:
 	_check(_all(rival) > 0.0 and _all(second) > 0.0, "is heard on all sides: %.0f and %.0f" % [_all(rival), _all(second)])
 
 
+func _augment_comes_around() -> void:
+	await _own("comes_around", Vector3(4.0, 0.0, 0.0), Vector3(0.0, 0.0, 14.0))
+	_put(shooter, Vector3(6.0, 0.0, 0.0))
+	shooter.health = shooter.max_health * 0.4
+	var before: float = shooter.health
+	hero.try_cast(0, Vector3(6.0, 0.0, 0.0), -1)
+	await _seconds(2.4)
+	_is(_all(rival), _blow(0, rival, 1.7), "there and back", 0.03)
+	_check(shooter.health - before > 100.0, "repaired on both ways: %.0f" % (shooter.health - before))
+
+
+func _augment_whole_squadron() -> void:
+	await _served("whole_squadron", 3, 3.4, 2.0)
+
+
 # --- Quests ------------------------------------------------------------------------------------------
 
 func _augment_long_migration() -> void:

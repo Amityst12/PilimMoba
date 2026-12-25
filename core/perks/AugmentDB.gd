@@ -171,6 +171,10 @@ const AUGMENTS: Dictionary = {
 		"text": "Jachnun Roll ({key}) turns around at its end, rolls back to you and hits a second time for {part%} of the damage."},
 	"reply_all": {"name": "Reply All", "tier": Tier.PRISMATIC, "hero": "duckduck", "slot": 3,
 		"text": "Report ({key}) is not only heard in front of you: it hits everybody around you."},
+	"comes_around": {"name": "What Goes Around", "tier": Tier.GOLD, "hero": "oren", "slot": 0, "part": 0.7,
+		"text": "Flying Wrench ({key}) turns around at its end and flies back to you: it repairs your friends again and hits a second time for {part%} of the damage."},
+	"whole_squadron": {"name": "The Whole Squadron", "tier": Tier.PRISMATIC, "hero": "oren", "slot": 3, "count": 3.0, "every": 0.5, "part": 0.5, "wider": 0.2,
+		"text": "Eye in the Sky ({key}) is {wider%} larger and sends {count} drones. The first one stuns, the other two follow close behind for {part%} of the damage each."},
 
 	# --- Quests ---------------------------------------------------------------------------------
 	"long_migration": {"name": "The Long Migration", "tier": Tier.SILVER, "goal": 600.0, "stats": {"hp": 60}, "prize": {"ms_pct": 0.15, "hp": 340},

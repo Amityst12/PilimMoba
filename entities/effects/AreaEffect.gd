@@ -18,6 +18,9 @@ var on_tick: Callable
 var _elapsed: float = 0.0
 var _tick_index: int = 0
 var _server_done: bool = false
+## Areas that come down far away from their caster, or long after the order, are heard where they strike.
+const SOUNDS: Dictionary = {"jumbo_jet": "oren_land", "eye_in_the_sky": "oren_blast"}
+
 var _telegraph: MeshInstance3D
 var _telegraph_material: ShaderMaterial
 var _field: MeshInstance3D
@@ -103,6 +106,8 @@ func _play_tick_visual(index: int) -> void:
 		return
 	var parent: Node = Game.current.local_fx_root() if Game.current else get_parent()
 	var world_pos: Vector3 = global_position
+	if SOUNDS.has(style):
+		Sfx.play_at(SOUNDS[style], world_pos)
 	if style == "arrow_storm":
 		Fx.arrow_rain(parent, world_pos, radius, tint)
 	elif not AbilityFx.area_hit(style, parent, world_pos, radius, tint):

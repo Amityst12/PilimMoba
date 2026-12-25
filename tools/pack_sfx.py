@@ -209,6 +209,34 @@ M |= {
     "duckduck_shout": lambda: mix("spell", [(x, g, at) for y in [shout("report")] for x, g, at in ((y, 1.0, .45), (band(y, 200, 3000), .25, .85), (band(y, 250, 1800), .12, 1.25))] + [(thump(64, 23, 1.1), .55, .47), (band(rec("explosion", .85, own=True), 20, 220), .25, .47)], 2.9, .16, 1.4, 6),
     "duckduck_ram": lambda: mix("impact", [(rec("creature_monster_03", .6, .9), .9, 0), (thump(100, 40, .16), .7, 0), (thump(95, 38, .16), .7, .07), (thump(92, 30, .5), 1.0, .13), (rec("rock_breaking_02", .85), .5, .13), (rec("stones_03", .9), .3, .2)], 1.15, .12, .5, 1),
 }
+def engine(dur, f0, f1, blades=3, rough=.4):
+    """A propeller engine: a stack of overtones that throbs with its blades, and the wind they make."""
+    t = t_of(dur); ph = 2 * np.pi * np.cumsum(f0 * (f1 / f0) ** (t / dur)) / SR
+    x = sum(np.sin(ph * n + .7 * n * n) / n ** .9 for n in range(1, 14)) * (1 - rough + rough * np.abs(np.sin(ph / blades)) ** 1.5)
+    x = norm(x) + .45 * band(rng.normal(0, 1, len(t)), 200, 2600) * (.5 + .5 * np.sin(ph / 2))
+    return norm(np.tanh(1.5 * x) * np.minimum(1, t / (.12 * dur)) * np.minimum(1, (dur - t) / (.3 * dur)))
+
+
+def whirl(dur=.7, rate=8.5):
+    """Something long and heavy that turns over and over through the air."""
+    t = t_of(dur)
+    return norm(band(rng.normal(0, 1, len(t)), 260, 2400) * np.abs(np.sin(np.pi * rate * t)) ** 2.2 * np.exp(-t * 1.6 / dur))
+
+
+for i, p in enumerate((.92, 1.0, 1.09)):
+    k = i + 1
+    M[f"oren_swing_{k}"] = lambda p=p, k=k: mix("shoot", [(rec("metalClick", 1.3 * p, .2), .8, 0), (air(.24, 600, 4200), .7, 0), (rec("swing3", 1.1 * p, .25), .5, 0)], .3)
+    M[f"oren_hit_{k}"] = lambda p=p, k=k: mix("slash", [(rec("metal_hit_03", 1.3 * p, .3), .7, 0), (rec(f"metalPot{k}", 1.15 * p, .3), .7, 0), (thump(150 * p, 55, .16), .6, 0)], .4)
+M |= {
+    "oren_q": lambda: mix("cast", [(rec("metal_hit_03", 1.0, .5), .5, 0), (whirl(.75), 1.0, .03), (rec("swing2", .75, .4), .6, .02)], .85, .15),
+    "oren_w": lambda: mix("cast", [(bells([783.99, 659.26, 523.25], .75, .16), .8, 0), (engine(.6, 62, 118), .45, .34), (rec("elephant_trumpeting", 1.45, .6), .4, .38)], 1.15, .25, .8),
+    "oren_e": lambda: mix("spell", [(engine(1.0, 58, 132), 1.0, 0), (rec("elephant_trumpeting", 1.15, .9), .7, .06), (air(.8, 250, 3200, .5), .45, .1)], 1.2, .15),
+    "oren_r": lambda: mix("spell", [(engine(1.35, 118, 236, 4, .3), .8, 0), (bells([1760], .4), .20, .1), (bells([1760], .4), .20, .5), (bells([1760], .4), .20, .8), (bells([1760], .4), .20, 1.0), (air(1.2, 400, 5000, .8), .5, .1)], 1.5, .2, .8, 1),
+    "oren_land": lambda: mix("impact", [(thump(96, 32, .5), 1.0, 0), (rec("metal_slam_01", .8), .7, 0), (rec("rock_breaking_02", .9), .5, .02), (rec("metalPot2", .8, .5), .4, .08)], .95, .2),
+    "oren_blast": lambda: mix("explosion", [(rec("explosion", .95, own=True), .9, 0), (rec("metal_slam_01", .65), .7, .02), (rec("rock_breaking_01", .85), .5, .04), (rec("glass_breaking_01", .9), .3, .1), (arc(.4, 120), .3, .12)], 1.6, .25, 1.0, -2),
+}
+
+
 def arc(dur=.22, f=170):
     """An electric spark: a rough buzz that stutters, and a hiss above it."""
     t = t_of(dur); knots = np.arange(int(dur / .006) + 2) * .006; gate = np.interp(t, knots, rng.random(len(knots)) ** 2)

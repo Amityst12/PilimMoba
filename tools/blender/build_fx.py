@@ -254,4 +254,73 @@ for v in nut.verts:
     v.co += out * (.13 * shell(v.co) - .05)
 b.add(nut, T(0, 0, .2), lambda p, n: mix(hexc("#9c5f12"), hexc("#ffd978"), smooth(.12, .75, shell(Vector((p.x, p.y, p.z - .2))))), "armor", angle=60)
 b.object()
+
+# --- Oren: a wrench that flies, a nut, a propeller, the drone with ears, the elephant that is an airplane ---
+ORANGE, SILVER, HIDE, HIDE_D, PINK = hexc("#ff8a2a"), hexc("#d5dce6"), hexc("#7d8698"), hexc("#4d5565"), hexc("#c48f8c")
+b = Builder("wrench")
+L = R('X', 90)
+jaw = [(-.09, .52), (-.25, .68), (-.29, .90), (-.21, 1.10), (-.10, 1.14), (-.10, .86), (.10, .86), (.10, 1.14), (.21, 1.10), (.29, .90), (.25, .68), (.09, .52)]
+b.add(plate([(-.10, -.58), (.10, -.58), (.075, -.2), (.075, .2), (.10, .58), (-.10, .58), (-.075, .2), (-.075, -.2)], .12, .03), L, SILVER, "armor", angle=50)
+b.add(plate([(-.03, -.42), (.03, -.42), (.03, .42), (-.03, .42)], .135, .01), L, ORANGE, "glow")
+for turn, k in ((0, 1.0), (180, .74)):
+    b.add(plate(list(reversed(jaw)), .17, .035), L @ R('Y', turn) @ T(0, 0, .52) @ S(k) @ T(0, 0, -.52), SILVER, "armor", angle=50)
+b.object()
+
+b = Builder("nut")
+b.add(lathe([(.11, -.08), (.21, -.08), (.23, -.05), (.23, .05), (.21, .08), (.11, .08), (.11, -.08)], 6, cap=False), None, GOLD, "armor", angle=25)
+b.object()
+
+b = Builder("propeller")  # Stands like the one of an airplane and turns around Y.
+b.add(lathe([(.075, -.06), (.08, 0), (.05, .07), (0, .10)], 12), R('X', -90), IRON, "armor")
+for i in range(3):
+    b.add(plate([(-.03, .04), (.05, .10), (.085, .42), (.01, .66), (-.06, .58), (-.055, .20)], .028, .008), R('Y', 120 * i), lambda p, n: ORANGE if math.hypot(p.x, p.z) > .54 else hexc("#3b3f4a"), "armor")
+b.object()
+
+b = Builder("drone")
+b.add(ball(.34, .44, .24, 20, 14), T(0, 0, .40), lambda p, n: mix(HIDE, HIDE_D, .7 * smooth(.2, -1, n.z)), "armor", angle=70)
+b.add(hoop(.35, .035, 0, 26), T(0, 0, .42) @ S(1, 1.28, 1), GOLD, "armor")
+b.add(ball(.23, .24, .22, 16, 12), T(0, .44, .42), HIDE, "armor", angle=70)
+b.add(tube([(0, .62, .40), (0, .80, .30), (0, .86, .12), (0, .98, .02)], [.09, .075, .06, .05], 10), None, HIDE, "armor")
+b.add(ball(.065, .045, .065, 10, 8), T(0, 1.0, .01), hexc("#ff3b2e"), "glow")
+b.add(ball(.15, .15, .08, 14, 8), T(0, -.02, .16), hexc("#8ff2ff"), "glow")
+for s in (1, -1):
+    b.add(ball(.25, .05, .23, 16, 10), T(.34 * s, .40, .52) @ R('Z', -18 * s), mix(HIDE, PINK, .35), "armor", angle=70)
+    b.add(tube([(.10 * s, .62, .34), (.15 * s, .78, .28), (.15 * s, .90, .34)], [.032, .026, .006], 8), None, IVORY, "cloth")
+    b.add(ball(.055, .04, .06, 10, 8), T(.12 * s, .63, .50), hexc("#8ff2ff"), "glow")
+    b.add(tube([(.30 * s, -.30, .16), (.34 * s, -.34, .02), (.34 * s, .30, .02), (.30 * s, .26, .16)], [.025] * 4, 7), None, IRON, "armor")
+    for f in (1, -1):
+        b.add(tube([(.20 * s, .18 * f, .44), (.66 * s, .56 * f, .50)], [.055, .045], 8), None, GOLD, "armor")
+        b.add(lathe([(.09, .42), (.10, .46), (.10, .56), (.06, .60), (0, .60)], 14), T(.66 * s, .56 * f, 0), IRON, "armor", angle=50)
+b.object()
+
+b = Builder("jumbo")
+hide = lambda p, n: mix(HIDE, HIDE_D, .65 * smooth(.1, -1, n.z))
+b.add(ball(.52, 1.02, .47, 28, 20), T(0, -.10, .60), hide, "cloth", angle=80)
+b.add(ball(.40, .42, .40, 24, 16), T(0, .92, .88), hide, "cloth", angle=80)
+way = spline([(0, 1.18, .86), (0, 1.52, .74), (0, 1.86, .84), (0, 2.02, 1.12), (0, 1.94, 1.36)], [.19, .155, .12, .095, .085], 20)
+b.add(tube([p for p, _ in way], [r * (1.04 if i % 2 else .96) for i, (_, r) in enumerate(way)], 14), None, hide, "cloth", angle=80)
+for s in (1, -1):
+    def fan(u, v, s=s):
+        a, far = math.radians(118 - 200 * v), .74 * (.35 + .65 * smooth(0, .2, v)) * (.86 + .26 * math.sin(v * math.pi) ** .8)
+        return Vector((s * (.33 + max(-.02, math.cos(a) * far * u + .05)), .86 - .30 * u * u, .98 + math.sin(a) * far * u))
+    b.add(sheet(fan, 10, 24, .045), None, lambda p, n: mix(HIDE, PINK, .5) if n.y > .15 else mix(HIDE, HIDE_D, .3), "cloth", angle=85)
+    b.add(tube([(.17 * s, 1.20, .72), (.25 * s, 1.46, .62), (.26 * s, 1.72, .72)], [.06, .048, .008], 10), None, IVORY, "cloth")
+    b.add(tube([(.19 * s, 1.26, .70), (.21 * s, 1.33, .67)], [.072, .069], 10, caps=False), None, GOLD, "armor")
+    M = T(.17 * s, 1.20, 1.10) @ R('Z', -14 * s) @ R('X', -62)
+    b.add(lathe([(.09, -.02), (.125, 0), (.13, .03), (.10, .05), (.095, .02)], 18), M, GOLD, "armor", angle=50)
+    b.add(lathe([(.10, .02), (.06, .045), (0, .052)], 16), M, hexc("#58c8ff"), "glow")
+    b.add(ball(.045, .035, .05, 10, 8), T(.25 * s, 1.22, .93), BLACK, "armor")
+    wing = [(.36, -.34), (1.72, -.16), (1.96, .04), (1.84, .26), (.36, .50)]
+    b.add(plate(wing if s > 0 else [(-x, y) for x, y in reversed(wing)], .085, .03), T(0, 0, .66) @ R('Y', -5 * s) @ R('X', -90), lambda p, n: ORANGE if abs(p.x) > 1.5 else SILVER, "armor", angle=50)
+    b.add(lathe([(.09, -.34), (.17, -.26), (.20, -.05), (.20, .12), (.15, .20), (0, .21)], 18), T(1.0 * s, .40, .74) @ R('X', -90), lambda p, n: hexc("#d23a2c") if p.y > .48 else SILVER, "armor", angle=50)
+    fin = [(.05, -.16), (.62, -.10), (.66, .06), (.05, .20)]
+    b.add(plate(fin if s > 0 else [(-x, y) for x, y in reversed(fin)], .06, .02), T(0, -1.06, .90) @ R('X', -90), SILVER, "armor", angle=50)
+    for y in (.48, -.62):
+        b.add(tube([(.30 * s, y, .46), (.33 * s, y - .10, .22), (.33 * s, y - .26, .08)], [.19, .165, .17], 12), None, hide, "cloth", angle=70)
+b.add(plate([(-1.34, .80), (-.78, .92), (-.98, 1.62), (-1.36, 1.66)], .07, .025), R('Z', 90), lambda p, n: ORANGE if p.z > 1.3 else SILVER, "armor", angle=50)
+b.add(ball(.40, .42, .10, 18, 8), T(0, -.02, 1.06), hexc("#7a4a2c"), "cloth", angle=70)
+b.add(hoop(.41, .035, 0, 26), T(0, -.02, 1.07) @ S(1, 1.05, 1), GOLD, "armor")
+for y, rx, rz in ((.36, .475, .43), (-.44, .50, .455)):
+    b.add(tube([(math.cos(math.tau * i / 26) * rx, y, .60 + math.sin(math.tau * i / 26) * rz) for i in range(27)], [.045] * 27, 7, caps=False), None, hexc("#5a3a24"), "cloth")
+b.object()
 export("fx.glb")

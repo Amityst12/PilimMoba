@@ -121,6 +121,9 @@ func _extra_status_flags() -> int:
 func _process(delta: float) -> void:
 	super._process(delta)
 	if _model and status_flags & GameConst.FLAG_PROMOTED:
+		if _model.scale.x == 1.0:
+			Fx.ground_decal(visual, 1.05, Fx.SHAPE_RING, Color(1.0, 0.78, 0.30, 0.85))
+			PerkFx.rising(visual, Color(1.0, 0.78, 0.30), 12, 0.13)
 		_model.scale = _model.scale.move_toward(Vector3.ONE * GROWN, delta * 1.1)
 
 

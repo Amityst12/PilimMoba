@@ -175,6 +175,10 @@ func _plan_rehearsal(game: Game) -> void:
 				_rehearsal.append(func() -> void: AbilityFx.shout(stage, at, Vector3.RIGHT, 8.5, 70.0, ability.color))
 			if _hero:
 				_rehearsal.append(func() -> void: AbilityFx.cast(_hero, ability))
+				if ability.id == &"jumbo_jet":
+					_rehearsal.append(func() -> void: AbilityFx.mount(_hero, 0.3))
+				elif ability.id == &"eye_in_the_sky":
+					_rehearsal.append(func() -> void: AbilityFx.send_drone(stage, at, at, 0.3))
 			_rehearsal.append(func() -> void:
 				var holder := Node3D.new()
 				stage.add_child(holder)
@@ -183,7 +187,7 @@ func _plan_rehearsal(game: Game) -> void:
 				AbilityFx.area_hit(String(ability.id), stage, at, 2.5, ability.color)
 				holder.create_tween().tween_callback(holder.queue_free).set_delay(0.3)
 			)
-	for kind: String in ["hit", "slash", "impact", "blink", "dash", "buff", "levelup", "explosion", "death", "heal", "sparkle"]:
+	for kind: String in ["hit", "slash", "impact", "blink", "dash", "buff", "levelup", "explosion", "death", "heal", "sparkle", "promote"]:
 		_rehearsal.append(func() -> void: Fx.play(kind, stage, at, {"champion": true, "dir": Vector3.RIGHT}))
 
 
