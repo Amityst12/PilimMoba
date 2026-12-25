@@ -928,7 +928,7 @@ func start_recall() -> void:
 		return
 	order_stop()
 	recall_end = Game.current.game_time + GameConst.RECALL_DURATION
-	Game.current.play_fx("recall", global_position, {"color": GameConst.team_color(team), "duration": GameConst.RECALL_DURATION})
+	Game.current.play_fx("recall", global_position, {"color": GameConst.team_flag(team), "duration": GameConst.RECALL_DURATION})
 
 
 func cancel_recall() -> void:
@@ -938,7 +938,7 @@ func cancel_recall() -> void:
 func _complete_recall() -> void:
 	recall_end = 0.0
 	blink_to(Game.current.fountain_position(team))
-	Game.current.play_fx("blink", global_position, {"color": GameConst.team_color(team)})
+	Game.current.play_fx("blink", global_position, {"color": GameConst.team_flag(team)})
 
 
 # --- Economy & progression (server) -------------------------------------------------------------
@@ -1372,7 +1372,8 @@ func respawn() -> void:
 	dead = false
 	for perk: Perk in perks:
 		perk.on_respawn(self)
-	Game.current.play_fx("blink", spawn_point, {"color": GameConst.team_color(team)})
+	Game.current.play_fx("blink", spawn_point, {"color": GameConst.team_flag(team)})
+	Game.current.pilons.hand_out(self)
 
 
 ## Hands the champion over to AI control (used when its player disconnects).

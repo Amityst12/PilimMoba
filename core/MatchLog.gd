@@ -32,7 +32,7 @@ static func add(game: Game) -> void:
 		"when": int(Time.get_unix_time_from_system()), "mode": NetworkManager.match_mode, "hero": String(me.champion_id), "won": game.winner_team == me.team,
 		"k": me.kills, "d": me.deaths, "a": me.assists, "level": me.level, "time": int(game.game_time), "best": game.mvp == me,
 		"damage": int(mine[0]), "taken": int(mine[1]), "healed": int(mine[2]), "gold": int(mine[3]), "behind": int(behind),
-		"multi": int(deeds.get("multi", 0)), "revenges": int(deeds.get("revenges", 0)), "towers": int(deeds.get("towers", 0)), "cards": Array(me.augments),
+		"multi": int(deeds.get("multi", 0)), "revenges": int(deeds.get("revenges", 0)), "towers": int(deeds.get("towers", 0)), "fed": int(deeds.get("fed", 0)), "burst": int(deeds.get("burst", 0)), "cards": Array(me.augments),
 		"friends": game.champions.filter(func(champion: Champion) -> bool: return not champion.is_bot).size() - 1,
 	}
 	Profile.data()  # Reads the older matches first, if it is new.

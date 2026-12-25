@@ -334,6 +334,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if champion.dead:
 		return
+	if event.is_action_pressed("feed"):
+		_game.pilons.ask()
+		return
 	if event.is_action_pressed("stop"):
 		cancel_aim()
 		mode = Mode.NORMAL

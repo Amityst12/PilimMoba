@@ -36,7 +36,7 @@ func refresh(game: Game) -> void:
 		for champion: Champion in game.champions:
 			kills += champion.kills if champion.team == team else 0
 		var head := UI.hbox(8)
-		head.add_child(UI.title("BLUE" if team == GameConst.TEAM_BLUE else "RED", 18, tint))
+		head.add_child(UI.title("YOUR TEAM" if team == game.local_team() else "ENEMIES", 18, tint))
 		head.add_child(UI.spacer())
 		head.add_child(UI.title(str(kills), 22, tint))
 		column.add_child(head)

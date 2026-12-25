@@ -110,7 +110,7 @@ func _on_activated_by(activator: Champion) -> void:
 	activator.mana = minf(activator.max_mana, activator.mana + activator.max_mana * 0.08)
 	if Game.current:
 		Game.current.play_fx("heal", activator.global_position, {"color": Color(0.2, 0.95, 0.4)})
-		Sfx.play("powerup", -6.0)
+		Game.current.play_sound_at("powerup", activator.global_position)
 
 
 
@@ -134,4 +134,4 @@ func _detonate_burst() -> void:
 			game.play_fx("heal", champ.global_position, {"color": Color(0.25, 1.0, 0.5)})
 
 	game.play_fx("impact", global_position + Vector3(0.0, 0.2, 0.0), {"color": Color(0.2, 0.95, 0.45), "radius": r})
-	Sfx.play("spell", -4.0, 0.05)
+	game.play_sound_at("spell", global_position)

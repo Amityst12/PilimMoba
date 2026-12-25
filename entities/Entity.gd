@@ -594,7 +594,7 @@ func process_attack_windup(now: float) -> void:
 		})
 		if projectile:
 			if Game.current:
-				Game.current.play_fx("sparkle", origin, {"color": GameConst.team_color(team), "who": sound_name()})
+				Game.current.play_fx("sparkle", origin, {"color": GameConst.team_flag(team), "who": sound_name()})
 			# The lambda must not use `self`: the attacker may be freed while the projectile flies.
 			var attacker: Entity = self
 			var who: String = sound_name()
@@ -606,7 +606,7 @@ func process_attack_windup(now: float) -> void:
 					hit.take_damage(damage_snapshot, GameConst.DamageType.PHYSICAL, null)
 				if Game.current and is_instance_valid(hit):
 					var hit_pos: Vector3 = hit.global_position + Vector3(0.0, hit.bar_height * 0.45, 0.0)
-					Game.current.play_fx("hit", hit_pos, {"color": GameConst.team_color(attacker.team if is_instance_valid(attacker) else team), "who": who})
+					Game.current.play_fx("hit", hit_pos, {"color": GameConst.team_flag(attacker.team if is_instance_valid(attacker) else team), "who": who})
 				return true
 
 
@@ -616,7 +616,7 @@ func deliver_attack(target: Entity) -> void:
 	if Game.current and is_instance_valid(target) and attack_projectile_style == &"":
 		var contact_pos: Vector3 = (global_position + target.global_position) * 0.5 + Vector3(0.0, bar_height * 0.45, 0.0)
 		var attack_dir: Vector3 = (target.global_position - global_position).normalized()
-		Game.current.play_fx("slash", contact_pos, {"color": GameConst.team_color(team), "dir": attack_dir, "who": sound_name()})
+		Game.current.play_fx("slash", contact_pos, {"color": GameConst.team_flag(team), "dir": attack_dir, "who": sound_name()})
 
 
 func face_point(point: Vector3) -> void:

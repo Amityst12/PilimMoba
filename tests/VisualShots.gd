@@ -428,6 +428,8 @@ func _run() -> void:
 				(game.local_champion as Champion).order_move(game.local_champion.global_position + Vector3(9.0, 0.0, 0.0))
 				await _wait(9.0)
 				await _save("guide_2")
+			"pilons":
+				await _pilons(game, rig)
 			"rain":
 				hud.visible = true
 				await _rain(game, rig)
@@ -1048,6 +1050,53 @@ func _smoothness(game: Game, label: String) -> void:
 
 
 ## Golden peanuts: the announcement, in the air, on the ground, and one that somebody takes.
+## A hero feeds a little mammoth until it is one peanut too many.
+func _pilons(game: Game, rig: CameraRig) -> void:
+	while game.champions.any(func(c: Champion) -> bool: return c.carried):
+		await _wait(0.2)
+	for champion: Champion in game.champions:
+		champion.brain = null
+		champion.order_stop()
+		if champion != game.local_champion:
+			champion.blink_to(Vector3(40.0 * Arena.team_sign(champion.team), 0.0, 0.0))
+	var me: Champion = game.local_champion
+	me.augment_offer = PackedStringArray()
+	me.blink_to(Vector3(-4.0, 0.0, 1.0))
+	await _wait(0.3)
+	me.order_move(Vector3(-2.0, 0.0, 1.0))
+	var herd: Pilons = game.pilons
+	herd.places[2] = Vector3(1.0, 0.0, 2.2)
+	herd.places[3] = Vector3(12.0, 0.0, -6.0)
+	await _look(rig, Vector3(0.0, 0.0, 1.0), float(NetworkManager.launch_options.get("dist", 13.0)))
+	await _wait(1.0)
+	await _save("pilons_0")
+	for k: int in range(1, Pilons.FULL + 1):
+		herd.hand_out(me)
+		while not herd.feed(me, 2):
+			await _wait(0.05)
+		await _wait(Pilons.FLIGHT * 0.5)
+		if k == 1:
+			await _save("pilons_1")
+		await _wait(Pilons.FLIGHT * 0.5 + 0.2)
+		if k == 1:
+			await _save("pilons_2")
+		await _wait(0.75)
+		if k in [1, 5]:
+			await _save("pilons_%d" % (3 if k == 1 else 4))
+	await _wait(0.3)
+	await _save("pilons_5")
+	while herd.get_children().filter(func(node: Node) -> bool: return node is PoroCritter).size() < 10:
+		await _wait(0.02)
+	await _wait(0.12)
+	await _save("pilons_6")
+	await _wait(1.0)
+	await _save("pilons_7")
+	me.order_move(Vector3(6.0, 0.0, 4.0))
+	await _look(rig, Vector3(3.0, 0.0, 2.0), 13.0)
+	await _wait(1.2)
+	await _save("pilons_8")
+
+
 func _rain(game: Game, rig: CameraRig) -> void:
 	while game.champions.any(func(c: Champion) -> bool: return c.carried):
 		await _wait(0.2)

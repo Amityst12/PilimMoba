@@ -30,8 +30,6 @@ const HEALTH_RELIC_SCENE: PackedScene = preload("res://entities/relic/HealthReli
 const HealthRelic = preload("res://entities/relic/HealthRelic.gd")
 const FROSTGATE_SCENE: PackedScene = preload("res://entities/structures/Frostgate.tscn")
 const Frostgate = preload("res://entities/structures/Frostgate.gd")
-const PORO_SCENE: PackedScene = preload("res://entities/critter/PoroCritter.tscn")
-const PoroCritter = preload("res://entities/critter/PoroCritter.gd")
 const SNOW_SCENE: PackedScene = preload("res://entities/environment/SnowParticles.tscn")
 const LOAD_TIMEOUT: float = 15.0
 const COMMAND_BURST: float = 30.0
@@ -89,6 +87,7 @@ var _command_budget: Dictionary = {}
 @onready var structure_spawner: MultiplayerSpawner = $StructureSpawner
 var replay: Replay
 var rain: PeanutRain
+var pilons: Pilons
 var _best_worth: float = 0.0
 var _row_from: Dictionary = {}  # net_id -> when the current row of kills began
 
@@ -105,6 +104,8 @@ func _enter_tree() -> void:
 	add_child(replay)
 	rain = PeanutRain.new(self)
 	add_child(rain)
+	pilons = Pilons.new(self)
+	add_child(pilons)
 	current = self
 
 
@@ -123,6 +124,7 @@ func _ready() -> void:
 	effect_spawner.spawn_function = _spawn_effect
 	monster_spawner.spawn_function = _spawn_monster
 	relic_spawner.spawn_function = _spawn_relic
+	_let_it_snow()
 	NetworkManager.peer_left.connect(_on_peer_left)
 	NetworkManager.peer_arrived.connect(_on_peer_arrived)
 	NetworkManager.report_loaded.call_deferred()
@@ -333,7 +335,7 @@ func spawn_minion(minion_type: int, team: int, lane: float = randf_range(-3.0, 3
 
 ## A fallen minion stands up again on the other side. Not in the middle of the physics step in which it fell.
 func raise_minion(minion_type: int, team: int, at: Vector3) -> void:
-	play_fx("raise", at, {"color": GameConst.team_color(team)})
+	play_fx("raise", at, {"color": GameConst.team_flag(team)})
 	get_tree().create_timer(0.7, false).timeout.connect(func() -> void:
 		if phase == Phase.PLAYING:
 			spawn_minion(minion_type, team, clampf(at.z, -3.0, 3.0), at))
@@ -403,7 +405,8 @@ func _begin_match() -> void:
 			"id": _alloc_id(), "pos": r_pos,
 		})
 
-	_setup_aram_environment()
+	for champion: Champion in champions:
+		pilons.hand_out(champion, Pilons.SNACKS)
 
 	_augment_tiers.clear()
 	_next_wave_time = GameConst.FIRST_WAVE_TIME_MAYHEM if has_augments() else GameConst.FIRST_WAVE_TIME
@@ -441,20 +444,10 @@ func augment_tier(round_index: int) -> int:
 	return _augment_tiers[round_index]
 
 
-func _setup_aram_environment() -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	if has_node("World") and not has_node("World/SnowParticles"):
-		var snow := SNOW_SCENE.instantiate()
-		$World.add_child(snow)
-	if has_node("World") and not has_node("World/Critters"):
-		var critters_node := Node3D.new()
-		critters_node.name = "Critters"
-		$World.add_child(critters_node)
-		for px: float in [-30.0, -17.0, -5.0, 8.0, 19.0, 32.0]:
-			var poro := PORO_SCENE.instantiate() as PoroCritter
-			poro.position = Vector3(px, 0.0, randf_range(-7.0, 7.0))
-			critters_node.add_child(poro)
+## On every screen, also on those of the guests.
+func _let_it_snow() -> void:
+	if not Fx.is_headless():
+		$World.add_child(SNOW_SCENE.instantiate())
 
 
 func _settle_crowd() -> void:
@@ -564,7 +557,7 @@ func _process_fountains(step: float) -> void:
 		var enemy_fountain: Vector3 = Arena.fountain_position(GameConst.enemy_team(champion.team))
 		if champion.planar_distance_to_point(enemy_fountain) <= GameConst.FOUNTAIN_RADIUS + 1.0:
 			champion.take_damage(GameConst.FOUNTAIN_ENEMY_DPS * step, GameConst.DamageType.TRUE, null)
-			play_fx("hit", champion.global_position + Vector3(0.0, 1.2, 0.0), {"color": GameConst.team_color(GameConst.enemy_team(champion.team))})
+			play_fx("hit", champion.global_position + Vector3(0.0, 1.2, 0.0), {"color": GameConst.team_flag(GameConst.enemy_team(champion.team))})
 
 
 func is_in_fountain(champion: Champion) -> bool:
@@ -649,7 +642,7 @@ func on_ability_cast(champion: Champion, slot: int) -> void:
 
 
 func on_entity_killed(victim: Entity, killer: Entity) -> void:
-	play_fx("death", victim.global_position, {"color": GameConst.team_color(victim.team), "champion": victim is Champion,
+	play_fx("death", victim.global_position, {"color": GameConst.team_flag(victim.team), "champion": victim is Champion,
 			"who": victim.sound_name()})
 	if victim is Minion:
 		_on_minion_killed(victim as Minion, killer)
@@ -873,7 +866,7 @@ func _announce_streak(champion: Champion) -> bool:
 	champion.last_kill_time = game_time
 	champion.record("multi", champion.multi_kill_count)
 	champion.record("run", champion.kill_streak)
-	var color: Color = GameConst.team_color(champion.team).lightened(0.3)
+	var color: Color = GameConst.team_flag(champion.team).lightened(0.3)
 	match champion.multi_kill_count:
 		2:
 			announce("%s: Double Kill!" % champion.player_name, color, true, "double")
@@ -898,7 +891,7 @@ func _on_tower_destroyed(tower: Tower, killer: Entity) -> void:
 			champion.add_gold(GameConst.TOWER_TEAM_GOLD)
 			for perk: Perk in champion.perks:
 				perk.on_tower(champion)
-	play_fx("explosion", tower.global_position, {"color": GameConst.team_color(tower.team), "radius": 5.0, "who": "tower"})
+	play_fx("explosion", tower.global_position, {"color": GameConst.team_flag(tower.team), "radius": 5.0, "who": "tower"})
 	_rpc_structure_destroyed.rpc(tower.team, "tower")
 	if killer is Champion:
 		(killer as Champion).did("towers")
@@ -915,7 +908,7 @@ func _on_tower_destroyed(tower: Tower, killer: Entity) -> void:
 
 
 func _on_nexus_destroyed(nexus: Nexus) -> void:
-	play_fx("collapse", nexus.global_position, {"color": GameConst.team_color(nexus.team), "radius": 9.0})
+	play_fx("collapse", nexus.global_position, {"color": GameConst.team_flag(nexus.team), "radius": 9.0})
 	end_match(GameConst.enemy_team(nexus.team))
 
 
@@ -1239,6 +1232,12 @@ func play_fx(kind: String, pos: Vector3, params: Dictionary = {}) -> void:
 		_rpc_fx.rpc(kind, pos, params)
 
 
+## Something everybody hears who looks at this place.
+func play_sound_at(sound: String, pos: Vector3) -> void:
+	if multiplayer.is_server():
+		_rpc_sound.rpc(sound, pos)
+
+
 ## Something everybody hears, wherever they look.
 func play_sound_for_all(sound: String) -> void:
 	if multiplayer.is_server():
@@ -1293,6 +1292,8 @@ func _rpc_clock(time: float) -> void:
 @rpc("authority", "call_local", "unreliable")
 func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 	replay.note(&"_rpc_fx", [kind, pos, params])
+	if GameConst.swapped and params.has("color"):
+		params = params.merged({"color": GameConst.seen(params["color"])}, true)
 	Fx.play(kind, local_fx, pos, params)
 	var who: String = String(params.get("who", ""))
 	match kind:
@@ -1437,7 +1438,7 @@ func _rpc_announce(text: String, color: Color, big: bool, line: String) -> void:
 	if not line.is_empty():
 		spoken.emit(line)
 		replay.note(&"say", [line])
-	announcement.emit(text, color, big)
+	announcement.emit(text, GameConst.seen(color), big)
 	if big:
 		Sfx.play("announce")
 
@@ -1687,3 +1688,4 @@ func _on_peer_arrived(peer: int) -> void:
 	else:
 		announce("%s takes over from %s" % [player, hero.player_name], Color(0.7, 1.0, 0.8), false)
 	hero.hand_to(peer, player)
+	pilons.tell(peer, hero)

@@ -284,8 +284,8 @@ func _setup_ground() -> void:
 	material.set_shader_parameter("albedo_tex", preload("res://assets/textures/paving_albedo.png"))
 	material.set_shader_parameter("normal_tex", preload("res://assets/textures/paving_normal.png"))
 	material.set_shader_parameter("noise_tex", ModelLib.NOISE)
-	material.set_shader_parameter("blue_team", GameConst.COLOR_BLUE)
-	material.set_shader_parameter("red_team", GameConst.COLOR_RED)
+	material.set_shader_parameter("blue_team", GameConst.team_color(GameConst.TEAM_BLUE))
+	material.set_shader_parameter("red_team", GameConst.team_color(GameConst.TEAM_RED))
 	material.set_shader_parameter("emblem_tex", preload("res://assets/textures/emblem.png"))
 	material.set_shader_parameter("lane_half", LANE_HALF_WIDTH)
 	material.set_shader_parameter("base_half", BASE_HALF_Z)
@@ -577,7 +577,7 @@ func apply_quality() -> void:
 func _build_fountains() -> void:
 	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
 		var root := Node3D.new()
-		root.name = "Fountain%s" % GameConst.team_name(team)
+		root.name = "Fountain%d" % team
 		decorations_root.add_child(root)
 		root.position = fountain_position(team)
 		var color: Color = GameConst.team_color(team)

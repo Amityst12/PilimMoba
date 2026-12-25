@@ -116,6 +116,13 @@ static func apply_quality() -> void:
 			m.set_shader_parameter("rich", rich)
 
 
+## The teams have other colours from now on: whatever is built next asks for new materials.
+static func repaint_teams() -> void:
+	for id: String in _materials.keys():
+		if id.contains("team_"):
+			_materials.erase(id)
+
+
 static func character_material(key: String, team: int = 0) -> Material:
 	if key == "glow":
 		key = "char_glow"

@@ -46,7 +46,7 @@ func get_kind() -> Kind:
 
 
 func get_display_name() -> String:
-	return "%s %s Tower" % [GameConst.team_name(team), "Outer" if tier == 1 else "Inner"]
+	return "Outer Tower" if tier == 1 else "Inner Tower"
 
 
 func is_vulnerable() -> bool:

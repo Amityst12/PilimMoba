@@ -124,7 +124,7 @@ func _rpc_start_flight(champ_id: int, start_pos: Vector3, land_pos: Vector3, dur
 		"duration": duration,
 	}
 	game.play_fx("sparkle", start_pos + Vector3(0.0, 1.0, 0.0), {"color": Color(0.2, 0.85, 1.0)})
-	Sfx.play("spell", -2.0, 0.1)
+	Sfx.play_at("spell", start_pos, -2.0)
 
 
 func _process_flying(delta: float) -> void:
@@ -164,4 +164,4 @@ func to_flight_landed(champ, land_pos: Vector3) -> void:
 	var game := Game.current
 	if game:
 		game.play_fx("impact", land_pos, {"color": Color(0.3, 0.9, 1.0), "radius": 2.5})
-	Sfx.play("impact", -4.0)
+	Sfx.play_at("impact", land_pos, -4.0)

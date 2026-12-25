@@ -16,6 +16,7 @@ const TIPS: Array[String] = [
 	"Hold an ability key to aim, let go to cast.",
 	"Press Tab to see what everyone has bought.",
 	"Golden peanuts rain on the bridge every few minutes. Walk over them for gold, health and mana.",
+	"The baby mammoths on the bridge are called pilons. Feed one with H and it follows you.",
 	"The icons over your portrait show what works on you right now, and for how long.",
 	"Missed the best moment? The end screen has a button to see it again.",
 ]
@@ -91,11 +92,11 @@ func _ready() -> void:
 	var slam := versus.create_tween().set_parallel()
 	slam.tween_property(versus, "scale", Vector2.ONE, 0.30).set_delay(0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	slam.tween_property(versus, "modulate:a", 1.0, 0.16).set_delay(0.32)
-	for spec: Array in [["BLUE TEAM", GameConst.TEAM_BLUE, 190.0, HORIZONTAL_ALIGNMENT_LEFT], ["RED TEAM", GameConst.TEAM_RED, 790.0, HORIZONTAL_ALIGNMENT_RIGHT]]:
-		var side := UI.outlined(UI.title(spec[0], 24, GameConst.team_color(spec[1]).lightened(0.35)), 6)
-		side.position = Vector2(spec[2], 342.0)
+	for spec: Array in [[GameConst.TEAM_BLUE, 190.0, HORIZONTAL_ALIGNMENT_LEFT], [GameConst.TEAM_RED, 790.0, HORIZONTAL_ALIGNMENT_RIGHT]]:
+		var side := UI.outlined(UI.title("YOUR TEAM" if spec[0] == NetworkManager.local_team() else "ENEMIES", 24, GameConst.team_color(spec[0]).lightened(0.35)), 6)
+		side.position = Vector2(spec[1], 342.0)
 		side.size = Vector2(300.0, 34.0)
-		side.horizontal_alignment = spec[3]
+		side.horizontal_alignment = spec[2]
 		_root.add_child(side)
 	var tip := UI.outlined(UI.label(TIPS.pick_random(), 15, Color(0.88, 0.94, 1.0), true), 5)
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

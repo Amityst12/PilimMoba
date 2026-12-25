@@ -68,8 +68,12 @@ func _ready() -> void:
 		await _abilities()
 	if only.is_empty() or only.has("updates"):
 		_updates()
+	if only.is_empty() or only.has("colours"):
+		_colours()
 	if only.is_empty() or only.has("rain"):
 		await _rain()
+	if only.is_empty() or only.has("pilons"):
+		await _pilons()
 	if only.is_empty() or only.has("effects"):
 		await _effects_shown()
 	if only.is_empty() or only.has("shop"):
@@ -128,6 +132,22 @@ func _updates() -> void:
 	Updates.latest = before
 
 
+## Everybody sees the own team in blue: the same message, two screens.
+func _colours() -> void:
+	_subject = "colours"
+	var before: bool = GameConst.swapped
+	var flags: Array[Color] = [GameConst.team_flag(GameConst.TEAM_BLUE), GameConst.team_flag(GameConst.TEAM_RED)]
+	GameConst.swapped = false
+	_check(GameConst.team_color(GameConst.TEAM_BLUE) == flags[0] and GameConst.team_color(GameConst.TEAM_RED) == flags[1], "blue sees its own team in another colour")
+	_check(GameConst.seen(flags[0]) == flags[0] and GameConst.seen(flags[1].lightened(0.3)) == flags[1].lightened(0.3), "blue changes the messages")
+	GameConst.swapped = true
+	_check(GameConst.team_color(GameConst.TEAM_RED) == flags[0] and GameConst.team_color(GameConst.TEAM_BLUE) == flags[1], "red does not see its own team in blue")
+	_check(GameConst.team_flag(GameConst.TEAM_BLUE) == flags[0], "the flag changes")
+	_check(GameConst.seen(flags[0]) == flags[1] and GameConst.seen(flags[1].lightened(0.3)).is_equal_approx(flags[0].lightened(0.3)), "red does not translate the messages")
+	_check(GameConst.seen(GameConst.COLOR_GOLD) == GameConst.COLOR_GOLD and GameConst.team_color(0) == GameConst.team_flag(0), "other colours change as well")
+	GameConst.swapped = before
+
+
 ## Golden peanuts: fair places, a warning first, one taker each, and all gone in the end.
 func _rain() -> void:
 	await _reset("rain")
@@ -179,6 +199,74 @@ func _rain() -> void:
 	for minion: Minion in game.minions:
 		minion.dead = true
 	_check(rain._between_the_armies() == 0.0, "no armies, but the middle is at %.1f" % rain._between_the_armies())
+
+
+## Feeding the little mammoths: who may, how often, and what one peanut too many does.
+func _pilons() -> void:
+	await _reset("pilons")
+	var herd: Pilons = game.pilons
+	_check(herd.places.size() == Pilons.HOMES.size() and herd._pockets.size() == game.champions.size(), "%d pilons, %d pockets" % [herd.places.size(), herd._pockets.size()])
+	_check(herd.snacks == int(herd._pockets[hero.net_id]) and herd.snacks > 0, "%d peanuts on the screen, %s in the pocket" % [herd.snacks, herd._pockets[hero.net_id]])
+	for i: int in range(herd.places.size()):  # The bots have fed some of them by now.
+		herd.places[i] = Vector3(-45.0, 0.0, -9.0 + 3.0 * i)
+		herd.meals[i] = 0
+		herd._friends[i] = null
+	hero.blink_to(Vector3(20.0, 0.0, 0.0))
+	rival.blink_to(Vector3(40.0, 0.0, 0.0))
+	herd._pockets[hero.net_id] = 1
+	_check(herd.nearest(hero.global_position) == -1 and not herd.feed(hero, 0), "fed from far away")
+	herd.places[0] = hero.global_position + Vector3(4.0, 0.0, 0.0)
+	_check(herd.nearest(hero.global_position) == 0, "the closest one is %d" % herd.nearest(hero.global_position))
+	var fed: float = float(hero.deeds.get("fed", 0.0))
+	var strength: Array = [hero.gold, hero.health, hero.mana]
+	_check(herd.feed(hero, 0) and herd.meals[0] == 1 and int(herd._pockets[hero.net_id]) == 0 and herd.snacks == 0, "the first peanut: %s, %s left" % [herd.meals, herd._pockets[hero.net_id]])
+	_check(float(hero.deeds["fed"]) == fed + 1.0, "it is not counted")
+	_check(is_equal_approx(hero.health, strength[1]) and is_equal_approx(hero.mana, strength[2]) and hero.gold - int(strength[0]) < 5, "it makes the hero stronger")
+	herd._pockets[hero.net_id] = 9
+	_check(not herd.feed(hero, 0) and herd.nearest(hero.global_position) == -1 and herd.nearest(hero.global_position, Pilons.REACH, true) == 0, "it eats with its mouth full")
+	hero.blink_to(Vector3(28.0, 0.0, 4.0))
+	await _seconds(3.0)
+	_check(herd.places[0].distance_to(hero.global_position) < 4.0, "it does not follow its friend: %.1f away" % herd.places[0].distance_to(hero.global_position))
+	rival.blink_to(hero.global_position + Vector3(6.0, 0.0, 0.0))
+	await _seconds(1.5)
+	_check(herd.places[0].x < hero.global_position.x - 3.0, "it does not hide behind its friend: %s, %s" % [herd.places[0], hero.global_position])
+	rival.blink_to(Vector3(45.0, 0.0, 0.0))
+	hero.dead = true
+	_check(not herd.feed(hero, 0), "the dead one feeds it")
+	herd._lead(0, 0.01)
+	hero.dead = false
+	_check(herd._friends[0] == null, "still the friend of somebody who fell")
+	hero.order_stop()
+	for meal: int in range(2, Pilons.FULL + 1):
+		while game.game_time < herd._next_meals[0]:
+			await _seconds(0.1)
+		herd.places[0] = hero.global_position + Vector3(3.0, 0.0, 0.0)
+		_check(herd.feed(hero, 0), "meal %d is refused" % meal)
+		_check(herd.meals[0] == (meal if meal < Pilons.FULL else Pilons.BURST), "after meal %d: %d" % [meal, herd.meals[0]])
+	_check(float(hero.deeds.get("burst", 0.0)) == 1.0 and herd._friends[0] == null, "the burst is not counted")
+	await _seconds(3.0)
+	_check(not herd.feed(hero, 0) and herd.nearest(hero.global_position, 99.0) != 0, "the litter is fed")
+	herd._next_meals[0] = game.game_time - Pilons.GROWS_UP - 0.1
+	await _seconds(0.1)
+	_check(herd.meals[0] == 0, "nobody grew up: %s" % herd.meals)
+	for turn: int in range(6):
+		herd.hand_out(hero)
+	_check(int(herd._pockets[hero.net_id]) == Pilons.POCKET, "%s peanuts in one pocket" % herd._pockets[hero.net_id])
+	herd._pockets[hero.net_id] = 0
+	hero.dead = true
+	hero.respawn()
+	_check(int(herd._pockets[hero.net_id]) == 1 and herd.snacks == 1, "no peanut for coming back")
+	# Bots are polite: they leave the last ones to the players.
+	herd.meals.fill(Pilons.POLITE)
+	for champion: Champion in game.champions:
+		herd._pockets[champion.net_id] = 3
+		champion.is_bot = true
+	for turn: int in range(400):
+		herd._feed_like_a_bot()
+	_check(herd.meals.count(Pilons.POLITE) == herd.meals.size(), "bots do not stop: %s" % herd.meals)
+	hero.is_bot = false
+	for place: Vector3 in herd.places:
+		_check(absf(place.z) <= Arena.LANE_HALF_WIDTH and absf(place.x) <= 50.0, "one is off the bridge: %s" % place)
 
 
 ## What the bar over the portrait is told: every kind once, how strong it is and when it ends.

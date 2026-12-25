@@ -77,7 +77,7 @@ func _trophies() -> Control:
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 20)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.add_theme_constant_override("v_separation", 5)
 	for id: String in Profile.TROPHIES:
 		grid.add_child(TrophyRow.make(id, 282.0))
 	return _scroll(grid)

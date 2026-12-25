@@ -64,6 +64,7 @@ func _host() -> void:
 	NetworkManager.start_match()
 	await _until(_playing, 40.0)
 	var game := Game.current
+	_check(GameConst.swapped == (game.local_champion.team == GameConst.TEAM_RED), "the host does not see its own team in blue")
 	var guest: Champion = null
 	for c: Champion in game.champions:
 		if c.owner_peer_id > 1:
@@ -75,6 +76,13 @@ func _host() -> void:
 	guest.apply_status(GameConst.Status.HASTE, 0.3, 8.0, guest, &"probe")
 	await _wait(1.0)
 	(guest.get_perk(&"hunting_season") as AugmentPerks.Quest).go_on(guest, 99.0)
+	guest.blink_to(Vector3(30.0 * Arena.team_sign(guest.team), 0.0, 3.0))
+	game.pilons.places[0] = guest.global_position + Vector3(2.0, 0.0, 0.0)
+	await _until(func() -> bool: return game.pilons.meals[0] == 1, 5.0)
+	_check(game.pilons.meals[0] == 1, "the guest cannot feed a pilon: %s" % game.pilons.meals)
+	game.play_sound_at("powerup", guest.global_position)
+	await _wait(0.4)
+	print("GUESTPROBE PILONS host ", Array(game.pilons.places).map(func(at: Vector3) -> String: return "%.1f/%.1f" % [at.x, at.z]))
 	game.rain.next_at = INF
 	game.rain.begin(0.0)
 	await _until(func() -> bool: return game.rain.lies(0) or game.rain.taken[0] == 1, 12.0)
@@ -121,6 +129,7 @@ func _guest() -> void:
 	game.ping_received.connect(func(_name: String, _team: int, kind: int, _at: Vector3) -> void: _signals.append(kind))
 	game.fell.connect(func(_killer: int, rows: Array) -> void: _falls.append(rows))
 	_check(hero.look == 2 and hero.mastery > 0, "the look of the hero in the match")
+	_check(GameConst.swapped == (hero.team == GameConst.TEAM_RED) and GameConst.team_color(hero.team) == GameConst.COLOR_BLUE, "the own team is not blue")
 	# Cards.
 	_check(await _until(func() -> bool: return hero.augment_offer.size() == 3, 6.0), "no cards")
 	var hand: PackedStringArray = hero.augment_offer.duplicate()
@@ -161,6 +170,15 @@ func _guest() -> void:
 	await _wait(0.3)
 	_check((hero.get_ability(0) as ProjectileAbility).way_back > 0.0 and hero.get_ability(0).description.contains("It Rolls Back"), "the changed ability is not known here")
 	_check(await _until(func() -> bool: return _heard.any(func(text: String) -> bool: return text.contains("Quest complete")), 6.0), "the quest: %s" % [_heard])
+	# A pilon stands beside the guest.
+	_check(game.pilons.snacks == Pilons.SNACKS, "%d peanuts in the pocket" % game.pilons.snacks)
+	var sounds: Array[String] = []
+	Sfx.played.connect(func(sound: String) -> void: sounds.append(sound))
+	_check(await _until(func() -> bool: return game.pilons.nearest(hero.global_position, 4.0) == 0, 6.0), "no pilon: %s" % game.pilons.places)
+	game.pilons.ask()
+	_check(await _until(func() -> bool: return game.pilons.meals[0] == 1 and game.pilons.snacks == Pilons.SNACKS - 1, 3.0), "it is not fed: %s, %d left" % [game.pilons.meals, game.pilons.snacks])
+	print("GUESTPROBE PILONS guest ", Array(game.pilons.places).map(func(at: Vector3) -> String: return "%.1f/%.1f" % [at.x, at.z]))
+	_check(game.has_node("World/SnowParticles") or Fx.is_headless(), "no snow falls here")
 	_check(await _until(func() -> bool: return game.rain.points.size() >= PeanutRain.FEWEST, 4.0) and game.rain.is_coming(), "no rain")
 	var purse: int = hero.gold
 	_check(await _until(func() -> bool: return game.rain.taken.has(1), 14.0), "nobody gets a peanut")
@@ -189,6 +207,7 @@ func _guest() -> void:
 	# Once more.
 	_check(await _until(func() -> bool: return not NetworkManager.in_match, 15.0), "not back in the lobby")
 	_check(NetworkManager.players.size() == 8, "%d in the lobby" % NetworkManager.players.size())
+	_check(not GameConst.swapped, "the lobby shows the teams in the wrong colours")
 	_check(await _until(func() -> bool: return Game.current != game and _playing(), 40.0), "the second match does not start")
 	await _wait(3.0)
 	var second := Game.current

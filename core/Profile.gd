@@ -23,6 +23,8 @@ const TROPHIES: Dictionary = {
 	"row": ["Rolling Snowball", "Win 3 matches in a row", "best_row", 3, 1, "snowball_professor"],
 	"star": ["Star of the Show", "Be the star of the match 5 times", "stars", 5, 1, "falling_stars"],
 	"peanuts": ["Everybody's Favourite", "Get 15 peanuts", "peanuts", 15, 1, "brave_heart"],
+	"pilons": ["Pilon Parent", "Feed the baby mammoths 20 times", "fed", 20, 0, "small_but_mighty"],
+	"burst": ["One Peanut Too Many", "Make a pilon burst", "burst", 1, 1, "bottomless_trunk"],
 	"towers": ["Wrecking Ball", "Bring down 10 towers yourself", "towers", 10, 1, "wrecking_ball"],
 	"twenty_wins": ["Used to Winning", "Win 20 matches", "won", 20, 1, "golden_trunk"],
 	"comeback": ["Never Give Up", "Win after being 4,000 gold behind", "comebacks", 1, 1, "wounded_elephant"],
@@ -143,7 +145,7 @@ static func _take_in(entry: Dictionary) -> void:
 	_add("clean", int(won and int(entry.get("d", 1)) == 0))
 	_add("comebacks", int(won and int(entry.get("behind", 0)) >= 4000))
 	_add("with_friends", int(int(entry.get("friends", 0)) > 0))
-	for key: String in ["revenges", "towers", "peanuts"]:
+	for key: String in ["revenges", "towers", "peanuts", "fed", "burst"]:
 		_add(key, int(entry.get(key, 0)))
 	for pair: Array in [["most_damage", "damage"], ["most_taken", "taken"], ["most_healed", "healed"], ["most_assists", "a"]]:
 		_most(pair[0], int(entry.get(pair[1], 0)))

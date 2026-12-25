@@ -31,7 +31,7 @@ var in_match: bool = false
 ## Peers whose match scene is ready. It lives here because a fast client can finish before the host does.
 var loaded_peers: Dictionary = {}
 ## Words on the command line that start a test instead of a game.
-const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "guest-probe", "server-probe", "line-probe", "ui-audit", "perk-test"]
+const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "guest-probe", "server-probe", "line-probe", "twin-probe", "ui-audit", "perk-test"]
 
 ## A server of its own: nobody plays on this copy, it only keeps the lobby and the matches going.
 var dedicated: bool = false
@@ -709,6 +709,7 @@ func _rpc_chat(sender_name: String, team: int, text: String) -> void:
 @rpc("authority", "call_local", "reliable")
 func _rpc_load_game() -> void:
 	in_match = true
+	_paint_teams(true)
 	if not Fx.is_headless():
 		LoadingScreen.open(get_tree())
 		# The cards slide in first; building the match then freezes a finished picture.
@@ -797,7 +798,17 @@ func _name_taken(player_name: String, id: int) -> bool:
 	return false
 
 
+## Everybody sees the own team in blue and the enemies in red during a match. In the lobby the teams keep their names.
+func _paint_teams(in_a_match: bool) -> void:
+	var swap: bool = in_a_match and Settings.own_team_blue and local_team() == GameConst.TEAM_RED
+	if swap != GameConst.swapped:
+		GameConst.swapped = swap
+		ModelLib.repaint_teams()
+
+
 func _change_scene(path: String) -> void:
+	if path != GAME_SCENE:
+		_paint_teams(false)
 	if get_tree().current_scene and get_tree().current_scene.scene_file_path == path and path != LOBBY_SCENE:
 		return
 	get_tree().call_deferred("change_scene_to_file", path)
@@ -845,6 +856,8 @@ func _parse_launch_options() -> void:
 			add_child.call_deferred(probe)
 	if launch_options.has("server-probe"):
 		add_child.call_deferred((load("res://tests/ServerProbe.gd") as GDScript).new())
+	if launch_options.has("twin-probe"):
+		add_child.call_deferred((load("res://tests/TwinProbe.gd") as GDScript).new())
 	if launch_options.has("line-probe"):
 		add_child.call_deferred((load("res://tests/LineProbe.gd") as GDScript).new())
 	if launch_options.has("guest-probe"):

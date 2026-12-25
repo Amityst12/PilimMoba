@@ -39,7 +39,11 @@ func refresh(game: Game) -> void:
 	_game = game
 	if game == null:
 		return
-	_chart.lead = game.report.get("lead", PackedInt32Array())
+	_chart.lead = game.report.get("lead", PackedInt32Array()).duplicate()
+	_chart.own = game.local_team()
+	if _chart.own == GameConst.TEAM_RED:  # The server counts how far blue is ahead.
+		for i: int in range(_chart.lead.size()):
+			_chart.lead[i] = -_chart.lead[i]
 	_chart.step = game.report.get("step", 5.0)
 	_chart.towers = game.report.get("towers", [])
 	_chart.queue_redraw()
@@ -116,7 +120,8 @@ class Bar extends Control:
 
 ## The gold lead over the time: above the line blue is richer, below it red. Diamonds are fallen towers.
 class LeadChart extends Control:
-	var lead := PackedInt32Array()
+	var lead := PackedInt32Array()  ## Gold of the own team minus that of the enemies, every `step` seconds.
+	var own: int = GameConst.TEAM_BLUE
 	var step: float = 5.0
 	var towers: Array = []
 
@@ -160,7 +165,7 @@ class LeadChart extends Control:
 		var last: Vector2 = spot.call(0.0)
 		for i: int in range(1, int(box.size.x) + 1):
 			var here: Vector2 = spot.call(length * float(i) / box.size.x)
-			var tint: Color = GameConst.team_color(GameConst.TEAM_BLUE if here.y <= zero else GameConst.TEAM_RED)
+			var tint: Color = GameConst.team_color(own if here.y <= zero else GameConst.enemy_team(own))
 			draw_rect(Rect2(here.x - 1.0, minf(zero, here.y), 1.0, absf(here.y - zero)), Color(tint, 0.16))
 			draw_line(last, here, tint, 2.0, true)
 			last = here
@@ -180,8 +185,8 @@ class LeadChart extends Control:
 			draw_string(UITheme.font(true), Vector2(clampf(at.x - 60.0, 0.0, size.x - 120.0), box.position.y + 10.0), "%s   %s" % [GameConst.format_time(seconds), _words(_at(seconds))], HORIZONTAL_ALIGNMENT_CENTER, 120.0, 12, UITheme.TEXT)
 
 	func _words(value: float) -> String:
-		return "even" if absf(value) < 50.0 else "%s +%s" % ["Blue" if value > 0.0 else "Red", MatchGraphs.short(absf(value))]
+		return "even" if absf(value) < 50.0 else "%s +%s" % ["You" if value > 0.0 else "They", MatchGraphs.short(absf(value))]
 
 	func _say_lead(at: Vector2, value: float) -> void:
-		draw_circle(at + Vector2(2.0, 0.0), 4.0, GameConst.team_color(GameConst.TEAM_BLUE if value >= 0.0 else GameConst.TEAM_RED), true, -1.0, true)
+		draw_circle(at + Vector2(2.0, 0.0), 4.0, GameConst.team_color(own if value >= 0.0 else GameConst.enemy_team(own)), true, -1.0, true)
 		draw_string(UITheme.font(true), Vector2(at.x + 11.0, clampf(at.y + 5.0, 14.0, size.y - 26.0)), _words(value), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.TEXT)

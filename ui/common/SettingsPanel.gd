@@ -70,6 +70,8 @@ func _ready() -> void:
 			Game.current.camera_rig.locked = v))
 	box.add_child(_toggle_row("Screen shake", Settings.screen_shake, func(v: bool) -> void:
 		Settings.screen_shake = v))
+	box.add_child(_toggle_row("My team is always blue (from the next match on)", Settings.own_team_blue, func(v: bool) -> void:
+		Settings.own_team_blue = v))
 	box.add_child(_toggle_row("Tell me when a new version is out", Settings.look_for_updates, func(v: bool) -> void:
 		Settings.look_for_updates = v))
 

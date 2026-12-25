@@ -202,7 +202,18 @@ static func enemy_team(team: int) -> int:
 	return TEAM_NONE
 
 
+## Whether this screen shows the two teams with their colours exchanged. Then the player here belongs to the red team
+## and still sees the own team in blue, like everybody does (see NetworkManager._paint_teams).
+static var swapped: bool = false
+
+
+## The colour of a team on this screen.
 static func team_color(team: int) -> Color:
+	return team_flag(enemy_team(team) if swapped else team)
+
+
+## The colour of a team in a message to all the screens. Each of them turns it into its own with seen().
+static func team_flag(team: int) -> Color:
 	match team:
 		TEAM_BLUE:
 			return COLOR_BLUE
@@ -211,13 +222,15 @@ static func team_color(team: int) -> Color:
 	return Color(0.7, 0.7, 0.7)
 
 
-static func team_name(team: int) -> String:
-	match team:
-		TEAM_BLUE:
-			return "Blue"
-		TEAM_RED:
-			return "Red"
-	return "Neutral"
+## A colour out of a message, the way this screen shows it.
+static func seen(color: Color) -> Color:
+	if swapped:
+		for light: float in [0.0, 0.3]:
+			if color.is_equal_approx(COLOR_BLUE.lightened(light)):
+				return COLOR_RED.lightened(light)
+			if color.is_equal_approx(COLOR_RED.lightened(light)):
+				return COLOR_BLUE.lightened(light)
+	return color
 
 
 ## Total XP needed to go from `level` to `level + 1`.

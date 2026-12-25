@@ -24,7 +24,7 @@ func get_kind() -> Kind:
 
 
 func get_display_name() -> String:
-	return "%s Nexus" % GameConst.team_name(team)
+	return "Nexus"
 
 
 func is_vulnerable() -> bool:

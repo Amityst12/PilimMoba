@@ -3,6 +3,8 @@ extends Node
 ## sound, and another take is heard every time. World sounds get quieter with distance and come from their side of the screen.
 ## Made by tools/gen_sfx.py, tools/mix_sfx.py and tools/pack_sfx.py (recordings: assets/audio/CREDITS.md).
 
+signal played(sound: String)
+
 const AUDIO_DIR: String = "res://assets/audio/"
 const POOL_SIZE: int = 28
 const HEARING_RANGE: float = 38.0
@@ -93,6 +95,7 @@ func play(sound: String, volume_db: float = 0.0, pitch_variation: float = 0.05, 
 	player.volume_db = volume_db + linear_to_db(maxf(Settings.sfx_volume, 0.0001))
 	player.pitch_scale = 1.0 + randf_range(-pitch_variation, pitch_variation)
 	player.play()
+	played.emit(sound)
 
 
 ## A free player, or the one whose sound is nearly over: a long ultimate is never cut off by footsteps.

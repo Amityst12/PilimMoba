@@ -270,6 +270,13 @@ M |= {
     "peanut_land": lambda: mix("hit", [(bells([520, 780], .16, .02, wood=True), .8, 0), (rec("dropLeather", 1.5, .2), .6, 0), (thump(190, 80, .10), .5, 0)], .28, .06),
     "peanut_take": lambda: mix("gold", [(rec("rock_hit_01", 1.9, .16), .8, 0), (rec("knifeSlice2", 1.7, .12), .35, .02), (rec("handleCoins", 1.35, .3), .8, .05), (bells([1568, 2093], .4, .05), .30, .06)], .5, .08),
 }
+# The baby mammoths: crunching, a small trumpet of joy, and one peanut too many.
+M |= {
+    "pilon_munch": lambda: mix("hit", [(rec("rock_hit_01", 2.3 * p, .10), g, at) for p, g, at in ((1, .9, 0), (1.12, .8, .15), (.94, .9, .31), (1.05, .6, .46))] + [(rec("dropLeather", 1.9, .12), .5, at) for at in (.03, .18, .34)], .62, .04),
+    "pilon_happy_1": lambda: mix("buff", [(rec("elephant_trumpeting", 2.5, .42, .06), .9, 0), (bells([1319, 1760], .5, .07), .22, .1)], .75, .15, .6, -1),
+    "pilon_happy_2": lambda: mix("buff", [(rec("elephant_trumpeting", 2.9, .22, .05), .8, 0), (rec("elephant_trumpeting", 2.65, .34, .08), .9, .2), (bells([1568, 2093], .5, .07), .2, .24)], .8, .15, .6, -1),
+    "pilon_burst": lambda: mix("impact", [(rec("bubble", .8, .3), 1.0, 0), (thump(170, 48, .25), .9, 0), (air(.35, 900, 7000, .05), .5, 0)] + [(rec("elephant_trumpeting", 2.3 + .17 * k, .3, .05), .42, .16 + .11 * k) for k in range(6)] + [(rec("rock_hit_01", 2.0 + .1 * k, .09), .3, .42 + .07 * k) for k in range(8)] + [(bells([1047, 1319, 1568, 2093], 1.0, .08), .3, .1)], 1.7, .25, 1.0, -1),
+}
 if __name__ == "__main__":
     for name in [a for a in sys.argv[1:]] or list(M):
         x = M[name]()
