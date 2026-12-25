@@ -83,7 +83,7 @@ func _ready() -> void:
 	_light.light_energy = 0.0
 	_light.position = Vector3(0.0, 1.5, -1.0)
 	add_child(_light)
-	if Game.current:
+	if Game.current and Game.current.sight.shows_spell(self):
 		AbilityFx.beam_charge(self)
 
 
@@ -123,7 +123,7 @@ func _process(_delta: float) -> void:
 func _play_fire_visual() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	if Game.current == null:
+	if Game.current == null or not Game.current.sight.shows_spell(self):
 		return
 	AbilityFx.beam_fire(self)
 	if Game.current:

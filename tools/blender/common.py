@@ -493,3 +493,6 @@ def export(filename, animations=False, uvs=False):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import bake_shade
     bake_shade.bake(os.path.splitext(filename)[0])
+    if animations:
+        import line_normals
+        line_normals.add(path)

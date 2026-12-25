@@ -2,7 +2,7 @@
 // The rim lives here because hit flashes replace material_overlay.
 shader_type spatial;
 
-#include "living.gdshaderinc"
+#include "res://assets/shaders/living.gdshaderinc"
 
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform bool rich = true;  // Wrinkles and weave; off on weak graphics chips.

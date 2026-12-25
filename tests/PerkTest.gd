@@ -191,6 +191,16 @@ func _sight() -> void:
 	_check(sight.shows(rival), "the light goes out at once")
 	await _seconds(Sight.LINGER + 0.2)
 	_check(not sight.shows(rival), "a fallen minion still sees")
+	# Spells: in the dark they are not seen, unless a part of them reaches the light.
+	var home: float = there * 45.0
+	var hidden: AreaEffect = game.spawn_area_effect({"pos": Vector3(home, 0.0, 0.0), "radius": 3.0, "delay": 2.0, "team": rival.team, "style": "none"})
+	var close: AreaEffect = game.spawn_area_effect({"pos": Vector3(there * (Sight.HERO + 2.0), 0.0, 0.0), "radius": 3.0, "delay": 2.0, "team": rival.team, "style": "none"})
+	var own: AreaEffect = game.spawn_area_effect({"pos": Vector3(home, 0.0, 4.0), "radius": 3.0, "delay": 2.0, "team": hero.team, "style": "none"})
+	var beam: BeamEffect = game.spawn_beam({"pos": Vector3(there * 30.0, 0.0, 0.0), "dir": Vector3(-there, 0.0, 0.0), "length": 20.0, "charge": 2.0, "team": rival.team})
+	var away: BeamEffect = game.spawn_beam({"pos": Vector3(there * 30.0, 0.0, 0.0), "dir": Vector3(there, 0.0, 0.0), "length": 20.0, "charge": 2.0, "team": rival.team})
+	await _seconds(0.2)
+	_check(not hidden.visible and close.visible and own.visible, "areas in the dark: %s %s %s" % [hidden.visible, close.visible, own.visible])
+	_check(beam.visible and not away.visible, "beams in the dark: %s %s" % [beam.visible, away.visible])
 	# In the bushes one stays hidden, even close by. Who is hit by a snowball stays in sight.
 	hero.spell_mark = rival.net_id
 	hero._mark_until = INF

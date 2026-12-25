@@ -417,6 +417,24 @@ func _run() -> void:
 			"tower":
 				await _look(rig, Vector3(-22.0, 0.0, 0.0), 20.0)
 				await _save("tower")
+			"line":
+				await _stage_line(rig, hud)
+			"linecost":
+				# What the line around the heroes costs, measured by turns.
+				await _look(rig, Vector3(0.0, 0.0, 0.0), 28.0)
+				for champion: Champion in game.champions:
+					champion.brain = null
+					champion.blink_to(Vector3(-6.0 + 4.0 * float(game.champions.find(champion)), 0.0, -2.0))
+					champion.order_stop()
+				await _wait(1.0)
+				get_tree().paused = true
+				for round: int in range(4):
+					for width: int in [0, 1]:
+						Settings.hero_line = width
+						ModelLib.apply_line()
+						await _wait(0.3)
+						await _measure("line %d" % width, 2.5)
+				get_tree().paused = false
 			"dark":
 				await _stage_dark(rig, hud)
 			"edge":
@@ -1150,19 +1168,24 @@ func _save(shot_name: String) -> void:
 
 func _measure(label: String, seconds: float = 3.0) -> void:
 	var times: Array[float] = []
+	var view: RID = get_viewport().get_viewport_rid()
+	var gpu: float = 0.0  # What the graphics chip needs for one picture, also when the screen allows no more than 60.
+	RenderingServer.viewport_set_measure_render_time(view, true)
 	var start: int = Time.get_ticks_usec()
 	var last: int = start
 	while last - start < int(seconds * 1000000.0):
 		await get_tree().process_frame
 		var now: int = Time.get_ticks_usec()
 		times.append(float(now - last) / 1000.0)
+		gpu += RenderingServer.viewport_get_measured_render_time_gpu(view)
 		last = now
+	gpu /= float(times.size())
 	times.sort()
 	var total: float = 0.0
 	for t: float in times:
 		total += t
-	_results.append("FPS %s: avg=%.0f p99_frame=%.1fms draws=%d prims=%d" % [label, 1000.0 * times.size() / total,
-			times[int(times.size() * 0.99)],
+	_results.append("FPS %s: avg=%.0f p99_frame=%.1fms gpu=%.2fms draws=%d prims=%d" % [label, 1000.0 * times.size() / total,
+			times[int(times.size() * 0.99)], gpu,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 
@@ -2085,6 +2108,48 @@ func _stage_dark(rig: CameraRig, hud: CanvasLayer) -> void:
 			elif place[0] == "mid":
 				await _measure("light")
 	hud.visible = hud_was
+
+
+## The line around the heroes in the thick of it: none, dark, in the colour of the team, light.
+func _stage_line(rig: CameraRig, hud: CanvasLayer) -> void:
+	var game: Game = Game.current
+	game._spawn_queue.clear()
+	game._next_wave_time = 1e9
+	var places: Array[Vector3] = [Vector3(-6.0, 0.0, -2.5), Vector3(-2.0, 0.0, -0.5), Vector3(2.2, 0.0, -3.0), Vector3(6.4, 0.0, -0.5)]
+	for champion: Champion in game.champions:
+		champion.brain = null
+		var side: float = Arena.team_sign(champion.team)
+		champion.blink_to(places[game.champions.find(champion) % places.size()])
+		champion.face_point(champion.global_position + Vector3(0.3 * side, 0.0, 4.0))
+		champion.order_stop()
+	for k: int in range(6):
+		for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
+			var minion: Minion = game.spawn_minion(Minion.MinionType.MELEE if k % 2 == 0 else Minion.MinionType.CASTER, team, 0.0,
+					Vector3(-8.5 + 3.0 * float(k) + (0.7 if team == GameConst.TEAM_RED else 0.0), 0.0, 3.6 if team == GameConst.TEAM_RED else -3.2))
+			minion.set_physics_process(false)
+	hud.visible = true
+	await _look(rig, Vector3(0.0, 0.0, 0.0), 28.0)
+	await _wait(0.8)
+	get_tree().paused = true
+	for style: Array in [["none", Color(0, 0, 0, 0), 0.0], ["ink", Color(0.01, 0.01, 0.03), 1.9], ["team", Color.WHITE, ModelLib.LINE_WIDTHS[1]], ["light", Color(0.92, 0.95, 1.0), 1.9],
+			["strong", Color.WHITE, ModelLib.LINE_WIDTHS[2]]]:
+		for champion: Champion in game.champions:
+			var color: Color = style[1]
+			if color == Color.WHITE:
+				color = GameConst.LINE_SELF if champion == game.local_champion else GameConst.team_line(champion.team)
+			for child: Node in champion.visual.find_children("*", "MeshInstance3D", true, false):
+				(child as MeshInstance3D).set_instance_shader_parameter(&"line", color)
+		for line: ShaderMaterial in ModelLib._lines.values():
+			line.set_shader_parameter("width", style[2])
+		await _wait(0.3)
+		await _save("line_%s" % style[0])
+		if style[0] in ["none", "team"]:
+			await _measure("line " + String(style[0]))
+	await _look(rig, Vector3(-5.0, 0.8, 1.0), 13.0)
+	await _save("line_close_a")
+	await _look(rig, Vector3(5.0, 0.8, 0.5), 13.0)
+	await _save("line_close_b")
+	get_tree().paused = false
 
 
 func _stage_charge(game: Game) -> void:

@@ -74,6 +74,7 @@ func _process(delta: float) -> void:
 	if _left <= 0.0:
 		queue_free()
 		return
+	visible = _hero.visual.is_visible_in_tree()  # Neither the reeds nor the dark are given away.
 	var fast: bool = _hero.net_velocity.length_squared() > 1.0
 	_run = move_toward(_run, 1.0 if fast else 0.0, delta * 5.0)
 	_material.albedo_color = Color(_color, clampf(_left / 0.5, 0.0, 1.0) * clampf(_age / 0.2, 0.0, 1.0) * lerpf(0.30, 0.66, _run))
@@ -89,6 +90,6 @@ func _process(delta: float) -> void:
 			(animal.get_child(2 + leg) as Node3D).rotation.x = sin(beat + (0.0 if leg < 2 else 2.4)) * 0.75 * _run
 		(animal.get_child(1) as Node3D).rotation.x = sin(beat * 2.0 + 0.8) * 0.12 * _run
 	_dust -= delta
-	if fast and _dust <= 0.0:
+	if fast and visible and _dust <= 0.0:
 		_dust = 0.13
 		Fx.snow_puff(get_parent(), _animals.pick_random().global_position + Vector3(0.0, 0.1, 0.0), AbilityFx.amount(4), 1.6, 0.4)

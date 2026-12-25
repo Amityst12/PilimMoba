@@ -66,6 +66,27 @@ func hides(place: Vector3, more: float = 0.0) -> bool:
 	return is_dark() and not lights(_game.local_team(), place, more)
 
 
+## The same for something long, such as a beam: it is noticed as soon as any part of it is seen.
+func hides_line(from: Vector3, to: Vector3) -> bool:
+	if not is_dark():
+		return false
+	var parts: int = maxi(1, ceili(from.distance_to(to) / 3.0))
+	for i: int in range(parts + 1):
+		if lights(_game.local_team(), from.lerp(to, float(i) / float(parts))):
+			return false
+	return true
+
+
+## Whether the player at this screen sees a spell that lies on the ground or crosses it.
+func shows_spell(spell: Node3D) -> bool:
+	if int(spell.get("team")) == _game.local_team():
+		return true
+	if spell is BeamEffect:
+		var beam := spell as BeamEffect
+		return not hides_line(beam.global_position, beam.global_position + beam.direction * beam.length)
+	return not hides(spell.global_position, (spell as AreaEffect).radius if spell is AreaEffect else 0.0)
+
+
 ## Whether the player at this screen sees this unit: the one answer for its model, its bar, its stickers and the map.
 func shows(entity: Entity) -> bool:
 	var team: int = _game.local_team()
@@ -154,8 +175,7 @@ func _show() -> void:
 			(shot as Projectile).show_body((shot as Projectile).team == team or not hides((shot as Node3D).global_position))
 	for spell: Node in _game.get_node("World/Effects").get_children():
 		if spell is Node3D and int(spell.get("team")) != team:
-			var reach: float = float(spell.get("radius")) if spell is AreaEffect else 0.0
-			(spell as Node3D).visible = not hides((spell as Node3D).global_position, reach)
+			(spell as Node3D).visible = shows_spell(spell as Node3D)
 
 
 func _process(delta: float) -> void:

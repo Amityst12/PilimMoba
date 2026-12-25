@@ -10,6 +10,7 @@ const CRYSTAL_SHADER: Shader = preload("res://assets/shaders/crystal.gdshader")
 const FLAME_SHADER: Shader = preload("res://assets/shaders/flame.gdshader")
 const CHAMPION_SHADER: Shader = preload("res://assets/shaders/champion.gdshader")
 const HERO_SHADER: Shader = preload("res://assets/shaders/hero.gdshader")
+const LINE_SHADER: Shader = preload("res://assets/shaders/hero_line.gdshader")
 const REED_SHADER: Shader = preload("res://assets/shaders/reed.gdshader")
 
 ## name -> [snow, metal, roughness, detail strength, rim]
@@ -35,6 +36,10 @@ const CHAR_PARAMS: Dictionary = {
 
 static var _kits: Dictionary = {}
 static var _materials: Dictionary = {}
+static var _side_shaders: Dictionary = {}
+static var _lines: Dictionary = {}  # team -> the line around its heroes
+
+const LINE_WIDTHS: Array[float] = [0.0, 2.1, 3.2]  ## Pixels on a screen 1080 pixels high.
 
 
 ## Returns the mesh called `node_name` from assets/models/<kit>.glb with shared materials applied.
@@ -112,8 +117,56 @@ static func apply_quality() -> void:
 	var rich: bool = Settings.effective_quality() != Settings.Quality.LOW
 	for id: String in _materials:
 		var m := _materials[id] as ShaderMaterial
-		if m and (m.shader == HERO_SHADER or m.shader == CHAMPION_SHADER and float(m.get_shader_parameter("glow")) == 0.0):
+		if m and (m.shader == HERO_SHADER or id.begins_with("side") or m.shader == CHAMPION_SHADER and float(m.get_shader_parameter("glow")) == 0.0):
 			m.set_shader_parameter("rich", rich)
+
+
+## A hero goes into a match: what it wears now marks its place on the screen with the number of its side, and around that
+## place runs a line (assets/shaders/hero_line.gdshader).
+static func take_side(root: Node, team: int) -> void:
+	for node: Node in root.find_children("*", "MeshInstance3D", true, false):
+		var body := node as MeshInstance3D
+		for i: int in range(body.mesh.get_surface_count()):
+			var paint := body.get_surface_override_material(i) as ShaderMaterial
+			if paint == null:
+				continue
+			var id: String = "side%d_%d" % [team, paint.get_instance_id()]
+			if not _materials.has(id):
+				var own := paint.duplicate() as ShaderMaterial
+				own.shader = _side_shader(paint.shader, team)
+				own.next_pass = _line(team)
+				_materials[id] = own
+			body.set_surface_override_material(i, _materials[id])
+
+
+static func _side_shader(shader: Shader, team: int) -> Shader:
+	var id: String = "%s_%d" % [shader.resource_path, team]
+	if not _side_shaders.has(id):
+		var own := Shader.new()
+		own.code = shader.code.replace("shader_type spatial;", "shader_type spatial;\nstencil_mode write, compare_always, %d;" % team)
+		_side_shaders[id] = own
+	return _side_shaders[id]
+
+
+## How strong the line is, and whether there is one at all, is up to the player (Settings.hero_line).
+static func apply_line() -> void:
+	for id: String in _materials:
+		if id.begins_with("side"):
+			(_materials[id] as Material).next_pass = _line(id.substr(4, 1).to_int())
+
+
+static func _line(team: int) -> ShaderMaterial:
+	var width: float = LINE_WIDTHS[clampi(Settings.hero_line, 0, LINE_WIDTHS.size() - 1)]
+	if width <= 0.0:
+		return null
+	if not _lines.has(team):
+		var line := ShaderMaterial.new()
+		line.shader = Shader.new()
+		line.shader.code = LINE_SHADER.code.replace("compare_not_equal, 1;", "compare_not_equal, %d;" % team)
+		line.render_priority = 1  # Over the magic on the ground, under numbers and names.
+		_lines[team] = line
+	(_lines[team] as ShaderMaterial).set_shader_parameter("width", width)
+	return _lines[team]
 
 
 ## The teams have other colours from now on: whatever is built next asks for new materials.

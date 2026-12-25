@@ -60,6 +60,7 @@ var screen_shake: bool = true
 var first_steps: bool = true
 var quick_cast: bool = false  ## Abilities go off when the key goes down, without aiming first.
 var pointer_size: int = 1  ## Mouse pointer: usual, large, huge (UICursor.SIZES).
+var hero_line: int = 1  ## The line around the heroes: none, thin, strong (ModelLib.LINE_WIDTHS).
 var own_team_blue: bool = true  ## The own team is blue on this screen, whichever side it plays on.
 var look_for_updates: bool = true  ## The main menu asks GitHub which version is the newest.
 var keys: Dictionary = {}     ## action -> physical key, only what differs from the usual keys (Keys)
@@ -114,6 +115,7 @@ func load_settings() -> void:
 	screen_shake = config.get_value("game", "screen_shake", screen_shake)
 	quick_cast = config.get_value("game", "quick_cast", quick_cast)
 	pointer_size = config.get_value("game", "pointer_size", pointer_size)
+	hero_line = config.get_value("video", "hero_line", hero_line)
 	own_team_blue = config.get_value("game", "own_team_blue", own_team_blue)
 	look_for_updates = config.get_value("game", "look_for_updates", look_for_updates)
 	first_steps = config.get_value("game", "first_steps", first_steps)
@@ -158,6 +160,7 @@ func save_settings() -> void:
 	config.set_value("game", "screen_shake", screen_shake)
 	config.set_value("game", "quick_cast", quick_cast)
 	config.set_value("game", "pointer_size", pointer_size)
+	config.set_value("video", "hero_line", hero_line)
 	config.set_value("game", "own_team_blue", own_team_blue)
 	config.set_value("game", "look_for_updates", look_for_updates)
 	config.set_value("game", "first_steps", first_steps)

@@ -50,6 +50,11 @@ func _ready() -> void:
 		UICursor.redraw()
 		Settings.save_settings()))
 
+	box.add_child(_dropdown_row("Hero Outline", ["Off", "Thin", "Strong"] as Array[String], Settings.hero_line, func(idx: int) -> void:
+		Settings.hero_line = idx
+		ModelLib.apply_line()
+		Settings.save_settings()))
+
 	# --- Audio ---
 	box = _column(columns)
 	box.add_child(UI.label("AUDIO", 13, UITheme.ACCENT, true))

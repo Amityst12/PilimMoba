@@ -4,7 +4,7 @@
 // UV2 holds what tools/blender/bake_shade.py measured: how hidden and how thin a spot is.
 shader_type spatial;
 
-#include "living.gdshaderinc"
+#include "res://assets/shaders/living.gdshaderinc"
 
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform vec3 rim_color : source_color = vec3(0.50, 0.72, 1.0);

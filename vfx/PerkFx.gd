@@ -417,7 +417,7 @@ class Pulse extends Node3D:
 
 	func _process(delta: float) -> void:
 		_left -= delta
-		if _left <= 0.0 and not hero.dead and hero.visual.visible and Game.current != null and Game.current.is_playing():
+		if _left <= 0.0 and not hero.dead and hero.visual.is_visible_in_tree() and Game.current != null and Game.current.is_playing():
 			_left = 1.6
 			AbilityFx.ground(Game.current.local_fx_root(), hero.display_position(), reach * 0.55, AbilityFx.Ground.SOUND, Color(tint, 0.5), 0.9, 0.0, 0.35)
 
@@ -438,7 +438,7 @@ class Embers extends Node3D:
 		position = hero.display_position() - hero.global_position
 		var at: int = hero.augments.find("phoenix_feather")
 		var ready: bool = at >= 0 and at < hero.badges.size() and hero.badges[at] >= 0
-		_sparks.emitting = ready and not hero.dead and hero.visual.visible
+		_sparks.emitting = ready and not hero.dead and hero.visual.is_visible_in_tree()
 
 
 static func rising(parent: Node3D, color: Color, count: int, size: float) -> CPUParticles3D:

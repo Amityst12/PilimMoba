@@ -202,6 +202,10 @@ static func enemy_team(team: int) -> int:
 	return TEAM_NONE
 
 
+const LINE_FRIEND := Color(0.36, 0.74, 1.0)
+const LINE_FOE := Color(1.0, 0.24, 0.18)
+const LINE_SELF := Color(0.62, 1.0, 0.55)
+
 ## Whether this screen shows the two teams with their colours exchanged. Then the player here belongs to the red team
 ## and still sees the own team in blue, like everybody does (see NetworkManager._paint_teams).
 static var swapped: bool = false
@@ -210,6 +214,11 @@ static var swapped: bool = false
 ## The colour of a team on this screen.
 static func team_color(team: int) -> Color:
 	return team_flag(enemy_team(team) if swapped else team)
+
+
+## The line around a hero of this team. Brighter than the flags: it has to stand out from dark stone and from snow.
+static func team_line(team: int) -> Color:
+	return LINE_FRIEND if team_color(team) == COLOR_BLUE else LINE_FOE
 
 
 ## The colour of a team in a message to all the screens. Each of them turns it into its own with seen().

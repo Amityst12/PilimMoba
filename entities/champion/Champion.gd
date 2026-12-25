@@ -162,6 +162,7 @@ var _auras: Dictionary = {}
 var _seen_augments: PackedStringArray = []
 var _seen_items: PackedStringArray = []
 var _transparency: float = 0.0
+var _line_color := Color(0.0, 0.0, 0.0, 0.0)
 
 
 ## Heroes tower over the minions: how much larger they are than their models, how much wider the circle is in which
@@ -194,6 +195,7 @@ func _ready() -> void:
 		if model is RiggedChampionModel:
 			(model as RiggedChampionModel).look = look
 		visual.add_child(model)
+		ModelLib.take_side(model, team)
 		_model_scale = model.scale
 	_apply_size()
 	super._ready()
@@ -1425,6 +1427,8 @@ func _process(delta: float) -> void:
 		else:
 			_watch_the_gate()
 	_update_stealth_visuals()
+	if visual != null and not Fx.is_headless():
+		_color_line()
 	if visual and visible and Game.current and not Fx.is_headless():
 		_update_dash_fx(delta)
 		_update_shield_fx(delta)
@@ -1548,6 +1552,16 @@ func _update_stealth_visuals() -> void:
 	else:
 		visual.visible = true
 		_set_model_transparency(0.0)
+
+
+## The line around the body: friends blue, enemies red, and the own hero green, like the bars above them.
+func _color_line() -> void:
+	var mine: bool = Game.current != null and Game.current.local_champion == self
+	var color := Color(GameConst.LINE_SELF if mine else GameConst.team_line(team), 0.0 if dead else 1.0)
+	if color != _line_color:
+		_line_color = color
+		for child: Node in visual.find_children("*", "MeshInstance3D", true, false):
+			(child as MeshInstance3D).set_instance_shader_parameter(&"line", color)
 
 
 func _set_model_transparency(t: float) -> void:
