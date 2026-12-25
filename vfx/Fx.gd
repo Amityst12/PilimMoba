@@ -392,6 +392,11 @@ static func flash_light(parent: Node, pos: Vector3, color: Color, energy: float 
 	tween.tween_callback(light.queue_free)
 
 
+## Red on the ground means an enemy. The zone of a friend with a red ability glows gold instead.
+static func friendly(tint: Color) -> Color:
+	return Color(1.0, 0.76, 0.30, tint.a) if tint.r > 0.75 and tint.g < 0.55 and tint.b < 0.5 else tint
+
+
 ## Expanding ground ring + particles + light flash.
 static func shockwave(parent: Node, pos: Vector3, radius: float, color: Color) -> void:
 	if parent == null or is_headless():

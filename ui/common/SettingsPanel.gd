@@ -176,6 +176,7 @@ func _slider_row(text: String, value: float, on_change: Callable) -> Control:
 
 func _toggle_row(text: String, value: bool, on_change: Callable) -> Control:
 	var check := CheckButton.new()
+	check.add_theme_color_override("button_unchecked_color", Color(3.2, 3.2, 3.8))  # The track of a switch that is off was hardly visible.
 	check.text = text
 	check.button_pressed = value
 	check.focus_mode = Control.FOCUS_NONE

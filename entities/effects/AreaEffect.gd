@@ -55,7 +55,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var enemy_view: bool = Game.current != null and Game.current.local_team() != team
-	var telegraph_color: Color = GameConst.COLOR_RED.lerp(tint, 0.35) if enemy_view else tint
+	var telegraph_color: Color = GameConst.COLOR_RED.lerp(tint, 0.35) if enemy_view else Fx.friendly(tint)
 	_telegraph = Fx.ground_decal(self, radius, Fx.SHAPE_DISC, Color(telegraph_color, 0.85))
 	_telegraph_material = _telegraph.material_override as ShaderMaterial
 	_telegraph_material.set_shader_parameter("fill_alpha", 0.12)

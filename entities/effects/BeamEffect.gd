@@ -50,7 +50,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var enemy_view: bool = Game.current != null and Game.current.local_team() != team
-	var telegraph_color: Color = GameConst.COLOR_RED.lerp(tint, 0.3) if enemy_view else tint
+	var telegraph_color: Color = GameConst.COLOR_RED.lerp(tint, 0.3) if enemy_view else Fx.friendly(tint)
 	if cone > 0.0:
 		_telegraph = Fx.ground_fan(self, length, cone, Color(telegraph_color, 0.9))
 	else:
