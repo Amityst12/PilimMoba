@@ -82,12 +82,13 @@ func _run() -> void:
 		await _observe()
 		return
 	var with_client: bool = NetworkManager.launch_options.has("wait-client")
+	var me: String = String(NetworkManager.launch_options.get("as", "Shots"))  # For example a name in Hebrew.
 	if with_client:
-		NetworkManager.host(GameConst.DEFAULT_PORT, "Shots")
+		NetworkManager.host(GameConst.DEFAULT_PORT, me)
 	elif NetworkManager.launch_options.has("hosted"):  # With --bind=127.0.0.1 --hidden: a lobby others could join.
-		NetworkManager.host(25390, "Shots")
+		NetworkManager.host(25390, me)
 	else:
-		NetworkManager.start_practice("Shots")
+		NetworkManager.start_practice(me)
 	while get_tree().current_scene == null or get_tree().current_scene.name != "Lobby":
 		await _wait(0.1)
 	await _wait(0.3)
