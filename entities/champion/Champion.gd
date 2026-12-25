@@ -115,6 +115,9 @@ var sticker_since: float = -100.0
 var damage_dealt: float = 0.0            # To champions, over the whole match.
 var damage_taken: float = 0.0
 var gold_earned: int = GameConst.STARTING_GOLD
+var deeds: Dictionary = {}               ## Everything else worth telling at the end (server, see AwardDB and MatchLog).
+var mastery: int = 0                     ## How well the player masters this hero (see Profile).
+var crest_since: float = -100.0          ## When the crest was last shown over the head.
 ## Damage to heroes by its cause (see Entity.last_cause), over the whole match. Known to the server only.
 var dealt_by: Dictionary = {}
 ## The blows of this fight: {"by": net id, "cause": cause, "type": kind of damage, "amount": sum, "time": last one}.
@@ -1157,6 +1160,15 @@ func dealt_damage(target: Entity, amount: float, damage_type: int, is_ability: b
 
 
 ## This hero has slowed, rooted, stunned or silenced somebody.
+func did(deed: String, amount: float = 1.0) -> void:
+	deeds[deed] = float(deeds.get(deed, 0.0)) + amount
+
+
+## Keeps the highest value.
+func record(deed: String, value: float) -> void:
+	deeds[deed] = maxf(float(deeds.get(deed, 0.0)), value)
+
+
 func controlled(target: Entity, kind: int) -> void:
 	if target is Champion:
 		for perk: Perk in perks:

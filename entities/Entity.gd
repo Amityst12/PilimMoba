@@ -430,6 +430,8 @@ func apply_status(kind: int, value: float, duration: float, source: Entity = nul
 		duration *= control_factor()
 		if source is Champion and source != self:
 			(source as Champion).controlled(self, kind)
+			if self is Champion:
+				(source as Champion).did("control", duration)
 	if kind == GameConst.Status.SHIELD:
 		value *= healing_factor()
 	statuses.add(kind, value, duration, source.net_id if source else 0, tag)

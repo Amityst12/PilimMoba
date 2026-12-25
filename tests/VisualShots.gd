@@ -1015,6 +1015,14 @@ func _setup_combat(game: Game) -> void:
 
 ## The real end of a match: the red base falls while the blue team stands around it.
 func _finale(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
+	_past_matches(String(game.local_champion.champion_id))
+	for champion: Champion in game.champions:
+		champion.deeds = {"siege": randf_range(800.0, 9000.0), "control": randf_range(6.0, 70.0), "life": randf_range(60.0, 280.0), "relics": randi_range(0, 5), "multi": 3.0, "towers": 1.0}
+		champion.damage_dealt = randf_range(9000.0, 36000.0)
+		champion.damage_taken = randf_range(9000.0, 41000.0)
+		champion.healing_done = randf_range(300.0, 9000.0)
+		champion.creep_score = randi_range(8, 60)
+		champion.gold_earned = randi_range(8000, 14000)
 	hud.visible = true
 	rig.set_process(true)
 	var place: int = 0
@@ -1038,6 +1046,11 @@ func _finale(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 		await _wait([0.25, 0.5, 0.55, 0.6, 0.6, 0.9, 1.4, 1.4][shot])
 		speeds.append(snappedf(Engine.time_scale, 0.01))
 		await _save("finale_%d" % shot)
+	await _wait(3.5)
+	await _save("finale_scores")
+	(hud as HUD)._game_over_modal._turn_to((hud as HUD)._game_over_modal._progress)
+	await _wait(2.6)
+	await _save("finale_progress")
 	print("FINALE speeds ", speeds, " mvp ", game.mvp.player_name if game.mvp else "nobody")
 	await _measure("finale", 1.5)
 
@@ -1264,6 +1277,17 @@ func _booth(folder: String) -> void:
 
 
 ## The page of past matches with made-up ones.
+## Some matches a player has behind them, in memory only.
+func _past_matches(hero: String) -> void:
+	seed(9)
+	var cards: Array = AugmentDB.AUGMENTS.keys()
+	for i: int in range(14):
+		cards.shuffle()
+		Profile.note({"hero": hero if i % 3 > 0 else String(ChampionDB.IDS[i % 8]), "won": i % 5 < 3, "k": randi_range(2, 16), "d": randi_range(2, 12), "a": randi_range(5, 24), "best": i % 6 == 0,
+				"mode": ["mayhem", "stampede"][i % 2], "cards": cards.slice(0, 4), "damage": randi_range(8000, 29000), "taken": randi_range(9000, 33000), "healed": randi_range(500, 5000), "multi": randi_range(1, 3),
+				"towers": i % 2, "revenges": i % 3, "friends": i % 2, "peanuts": i % 2})
+
+
 func _history() -> void:
 	var menu: Variant = get_tree().current_scene
 	menu._on_history()
@@ -1275,9 +1299,14 @@ func _history() -> void:
 	for i: int in range(17):
 		MatchLog.sample.append({"when": int(Time.get_unix_time_from_system()) - (17 - i) * 21000, "mode": ["mayhem", "stampede", "aram"][i % 3 if i % 5 == 0 else 0], "hero": String(ChampionDB.IDS[[0, 7, 2, 7, 4][i % 5]]),
 				"won": randf() < 0.6, "k": randi_range(2, 19), "d": randi_range(3, 14), "a": randi_range(8, 34), "level": randi_range(14, 18), "time": randi_range(540, 1400), "best": randf() < 0.25, "damage": randi_range(21000, 88000), "gold": 12000})
+	_past_matches("duckduck")
 	menu._on_history()
 	await _wait(0.4)
 	await _save("history")
+	for tab: int in [1, 2]:
+		(menu._modal.get_child(1).get_child(0) as HistoryPanel).turn_to(tab)
+		await _wait(0.3)
+		await _save("history_%d" % tab)
 	MatchLog.sample.clear()
 	(menu._modal.get_child(1).get_child(0) as HistoryPanel).closed.emit()
 	await _wait(0.2)

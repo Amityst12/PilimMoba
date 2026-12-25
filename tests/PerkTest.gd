@@ -67,6 +67,8 @@ func _ready() -> void:
 		await _abilities()
 	if only.is_empty() or only.has("shop"):
 		await _shop()
+	if only.is_empty() or only.has("profile"):
+		await _profile()
 	var plan: Array = []
 	for id: String in SpellDB.SPELLS:
 		plan.append(["spell", id])
@@ -381,6 +383,42 @@ func _for_friends(c: Champion, slot: int, ability: AbilityData) -> void:
 
 
 # --- Hero spells ---------------------------------------------------------------------------------
+
+## Mastery, trophies, titles, and the enemy one has to get even with.
+func _profile() -> void:
+	await _reset("profile")
+	Profile._data = {}
+	var win: Dictionary = {"hero": "rogo", "won": true, "k": 10, "d": 0, "a": 8, "best": true, "multi": 3, "mode": "mayhem", "cards": ["echo", "jackpot"], "behind": 5000, "friends": 1, "damage": 31000}
+	var news: Dictionary = Profile.note(win)
+	_check(Profile.points("rogo") == 196 and Profile.level("rogo") == 1, "a won match brings mastery 1, got %d points" % Profile.points("rogo"))
+	for id: String in ["first_match", "first_win", "triple", "clean", "comeback", "hitter"]:
+		_check((news["trophies"] as Array).has(id), "the trophy %s comes with the match" % id)
+	_check(not Profile.has_trophy("row") and (news["cards"] as Array).size() == 2 and Profile.count("cards") == 2, "two new cards, no row of wins yet")
+	Profile.note(win)
+	_check((Profile.note(win)["trophies"] as Array).has("row") and (Profile.last["cards"] as Array).is_empty(), "three wins in a row, no new cards")
+	Profile.note({"hero": "erez", "won": false, "k": 0, "d": 9, "a": 1, "mode": "aram"})
+	_check(Profile.points("erez") == 62 and Profile.level("erez") == 0 and Profile.count("heroes") == 2 and Profile.count("heroes_won") == 1, "a lost match counts as well")
+	_check(Profile.next_trophies(5).size() == 5 and Profile.done(Profile.next_trophies(5)[0]) >= Profile.done(Profile.next_trophies(5)[4]), "the closest trophies first")
+	Profile.add_peanuts(15)
+	_check(Profile.has_trophy("peanuts"), "fifteen peanuts")
+	for id: String in Profile.TROPHIES:
+		_check(Profile.trophy_picture(id) != null and Profile.goal(id) > 0, "the trophy %s has a picture and a goal" % id)
+	Profile._data = {}
+	Profile.last = {}
+	var titles: Dictionary = AwardDB.hand_out({1: {"damage": 30000.0, "healed": 9000.0, "gold": 9000.0}, 2: {"damage": 20000.0, "healed": 2000.0, "taken": 9000.0, "gold": 8000.0}, 3: {"gold": 7000.0, "life": 200.0}, 4: {"gold": 6000.0}})
+	_check(titles[1][0] == "damage" and titles[2][0] == "taken" and titles[3][0] == "life" and titles[4][0] == "gold", "everybody gets a title: %s" % titles)
+	_check(AwardDB.words(["life", 200]) == "3:20 without falling" and AwardDB.words(["damage", 30000]) == "30.0k damage to heroes", "the words of the titles")
+	game._grudges.clear()
+	for i: int in range(3):
+		_check(not game.is_nemesis(rival), "no nemesis after %d falls" % i)
+		await _reset("profile")
+		_kill(rival, hero)
+	_check(game.is_nemesis(rival), "a nemesis after three falls")
+	await _reset("profile")
+	var gold: int = hero.gold
+	_kill(hero, rival)
+	_check(not game.is_nemesis(rival) and hero.deeds.get("revenges", 0.0) == 1.0 and hero.gold >= gold + GameConst.REVENGE_GOLD, "revenge pays")
+
 
 func _spell_flash() -> void:
 	_check(_use(hero, "flash", Vector3(20.0, 0.0, 0.0)) == "", "works")

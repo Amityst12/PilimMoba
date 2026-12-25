@@ -49,6 +49,15 @@ var winner_team: int = GameConst.TEAM_NONE
 var mvp: Champion  # Best of the match; the server decides when it ends.
 ## What the graphs of the end screen show (see _make_report and MatchGraphs). Comes with the end of the match.
 var report: Dictionary = {}
+var rivals: Dictionary = {}          ## Hero -> the heroes who are its nemesis (everybody knows).
+var _grudges: Dictionary = {}        ## Hero -> {enemy: how often in a row it fell to him} (server).
+var peanuts: Dictionary = {}         ## Hero -> how many the others gave when the match was over.
+var my_peanut: int = 0
+var _gave: Array[int] = []
+var again: PackedStringArray = []    ## Who wants one more match.
+
+signal peanuts_changed
+signal again_changed
 const LEAD_STEP: float = 5.0
 var _lead_log: PackedInt32Array = [0]
 var _tower_log: Array = []
@@ -186,6 +195,7 @@ func _spawn_champion(data: Dictionary) -> Node:
 	champion.is_bot = bool(data["bot"])
 	champion.spells = data.get("spells", SpellDB.DEFAULT)
 	champion.look = int(data.get("look", 0))
+	champion.mastery = int(data.get("mastery", 0))
 	champion.position = data["pos"]
 	champion.net_position = data["pos"]
 	return _guarded(champion)
@@ -371,6 +381,7 @@ func _begin_match() -> void:
 			"id": info["hero"], "team": team, "champion": String(info["champion"]), "name": String(info["name"]),
 			"owner": 0 if bool(info["bot"]) else id, "bot": bool(info["bot"]),
 			"spells": SpellDB.checked(info.get("spells", SpellDB.DEFAULT)), "look": SkinDB.checked(String(info["champion"]), int(info.get("look", 0))),
+			"mastery": int(info.get("mastery", 0)),
 			"pos": Arena.fountain_position(team) + offset,
 		})
 
@@ -591,6 +602,8 @@ func on_damage_dealt(source: Entity, target: Entity, amount: float, damage_type:
 	if target is Champion:
 		(target as Champion).damage_taken += amount
 		(target as Champion).note_blow(source, target.last_cause, damage_type, amount - target.overkill, game_time)
+	if source is Champion and target.is_structure():
+		(source as Champion).did("siege", amount)
 	if source is Champion and target is Champion:
 		var hero := source as Champion
 		hero.damage_dealt += amount
@@ -671,6 +684,8 @@ func _on_champion_killed(victim: Champion, killer: Entity) -> void:
 		if champion and champion != killer_champion and champion.team != victim.team:
 			assisters.append(champion)
 	victim.damage_log.clear()
+	victim.record("life", game_time - float(victim.deeds.get("fell_at", 0.0)))
+	victim.deeds["fell_at"] = game_time
 	_tell_fall(victim, killer_champion)
 
 	var kill_xp: float = GameConst.CHAMPION_KILL_XP_BASE + GameConst.CHAMPION_KILL_XP_PER_LEVEL * float(victim.level)
@@ -692,6 +707,7 @@ func _on_champion_killed(victim: Champion, killer: Entity) -> void:
 				_rpc_moment.rpc("ace", killer_champion.net_id)
 			elif victim.fell_streak >= GameConst.BOUNTY_FROM_STREAK:
 				announce("%s ended the streak of %s:  +%d gold" % [killer_champion.player_name, victim.player_name, gold], GameConst.COLOR_GOLD, true, "shutdown")
+		_settle_score(killer_champion, victim)
 	if not assisters.is_empty():
 		var assist_gold: int = int(float(GameConst.ASSIST_GOLD_POOL) / float(assisters.size()))
 		for champion: Champion in assisters:
@@ -718,6 +734,35 @@ func _on_champion_killed(victim: Champion, killer: Entity) -> void:
 		"victim_id": victim.net_id,
 	}
 	_rpc_kill_feed.rpc(entry)
+
+
+## Whoever falls to the same hero again and again without an answer has a nemesis. Getting even is worth gold.
+func _settle_score(killer: Champion, victim: Champion) -> void:
+	var owed: Dictionary = _grudges.get_or_add(killer.net_id, {})
+	if int(owed.get(victim.net_id, 0)) >= GameConst.NEMESIS_FROM:
+		killer.did("revenges")
+		killer.add_gold(GameConst.REVENGE_GOLD)
+		announce("REVENGE!  %s gets even with %s:  +%d gold" % [killer.player_name, victim.player_name, GameConst.REVENGE_GOLD], GameConst.COLOR_GOLD, true, "revenge")
+		_rpc_rivals.rpc(victim.net_id, killer.net_id, false)
+	owed.erase(victim.net_id)
+	var row: Dictionary = _grudges.get_or_add(victim.net_id, {})
+	row[killer.net_id] = int(row.get(killer.net_id, 0)) + 1
+	if int(row[killer.net_id]) == GameConst.NEMESIS_FROM:
+		announce("%s is now the nemesis of %s" % [killer.player_name, victim.player_name], Color(1.0, 0.30, 0.26), true, "nemesis")
+		_rpc_rivals.rpc(killer.net_id, victim.net_id, true)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_rivals(hunter: int, prey: int, on: bool) -> void:
+	var list: Array = rivals.get_or_add(prey, [])
+	list.erase(hunter)
+	if on:
+		list.append(hunter)
+
+
+## Whether this hero is the nemesis of the player at this computer.
+func is_nemesis(champion: Champion) -> bool:
+	return local_champion != null and (rivals.get(local_champion.net_id, []) as Array).has(champion.net_id)
 
 
 ## Tells a player what brought the hero down.
@@ -777,6 +822,8 @@ func _announce_streak(champion: Champion) -> bool:
 	else:
 		champion.multi_kill_count = 1
 	champion.last_kill_time = game_time
+	champion.record("multi", champion.multi_kill_count)
+	champion.record("run", champion.kill_streak)
 	var color: Color = GameConst.team_color(champion.team).lightened(0.3)
 	match champion.multi_kill_count:
 		2:
@@ -804,6 +851,8 @@ func _on_tower_destroyed(tower: Tower, killer: Entity) -> void:
 				perk.on_tower(champion)
 	play_fx("explosion", tower.global_position, {"color": GameConst.team_color(tower.team), "radius": 5.0, "who": "tower"})
 	_rpc_structure_destroyed.rpc(tower.team, "tower")
+	if killer is Champion:
+		(killer as Champion).did("towers")
 	var killer_champion := killer as Champion
 	_rpc_kill_feed.rpc({
 		"killer": killer_champion.player_name if killer_champion else "Minions",
@@ -845,7 +894,14 @@ func _make_report() -> Dictionary:
 	var heroes: Dictionary = {}
 	for champion: Champion in champions:
 		heroes[champion.net_id] = [roundi(champion.damage_dealt), roundi(champion.damage_taken), roundi(champion.healing_done), champion.gold_earned]
-	return {"heroes": heroes, "lead": _lead_log, "step": LEAD_STEP, "towers": _tower_log}
+	var rows: Dictionary = {}
+	var deeds: Dictionary = {}
+	for champion: Champion in champions:
+		champion.record("life", game_time - float(champion.deeds.get("fell_at", 0.0)))
+		rows[champion.net_id] = champion.deeds.merged({"damage": champion.damage_dealt, "taken": champion.damage_taken, "healed": champion.healing_done,
+				"assists": champion.assists, "kills": champion.kills, "creeps": champion.creep_score, "gold": champion.gold_earned})
+		deeds[champion.net_id] = champion.deeds
+	return {"heroes": heroes, "lead": _lead_log, "step": LEAD_STEP, "towers": _tower_log, "deeds": deeds, "awards": AwardDB.hand_out(rows)}
 
 
 ## Who did the most. Winners get a small head start, and the first one in the list wins a tie.
@@ -993,6 +1049,8 @@ func _rpc_taunt(champion_id: int) -> void:
 	var champion := get_entity(champion_id) as Champion
 	if champion:
 		champion.taunt()
+		if champion.mastery > 0:
+			champion.crest_since = Time.get_ticks_msec() / 1000.0
 		Voices.say(String(champion.data.id), "taunt", champion.team)
 
 
@@ -1340,11 +1398,69 @@ func _rpc_match_over(winner: int, time: float, best_id: int, numbers: Dictionary
 	winner_team = winner
 	mvp = get_entity(best_id) as Champion
 	game_time = time
+	MatchLog.add(self)  # First: the end screen shows what it brought.
 	phase_changed.emit(phase)
-	MatchLog.add(self)
+	if multiplayer.is_server():
+		for champion: Champion in champions:
+			if champion.is_bot:
+				get_tree().create_timer(randf_range(5.0, 12.0), true, false, true).timeout.connect(_bot_peanut.bind(champion))
 	if Settings.music_volume < 0.02:  # Otherwise the music says it.
 		Sfx.play("victory" if winner == local_team() else "defeat")
 	_play_finale(winner)
+
+
+## When it is over everybody has one peanut to give to somebody else.
+@rpc("any_peer", "call_local", "reliable")
+func cmd_peanut(target_id: int) -> void:
+	if not multiplayer.is_server() or phase != Phase.ENDED:
+		return
+	var peer: int = multiplayer.get_remote_sender_id()
+	for champion: Champion in champions:
+		if champion.owner_peer_id == (peer if peer != 0 else multiplayer.get_unique_id()):
+			_give_peanut(champion, get_entity(target_id) as Champion)
+			return
+
+
+func _give_peanut(from: Champion, to: Champion) -> void:
+	if to == null or to == from or _gave.has(from.net_id):
+		return
+	_gave.append(from.net_id)
+	peanuts[to.net_id] = int(peanuts.get(to.net_id, 0)) + 1
+	_rpc_peanuts.rpc(peanuts, to.net_id)
+
+
+## Bots like the star of the match, and the people they played with.
+func _bot_peanut(bot: Champion) -> void:
+	if not is_instance_valid(bot):
+		return
+	var people: Array[Champion] = champions.filter(func(c: Champion) -> bool: return not c.is_bot and (c.team == bot.team or randf() < 0.3))
+	_give_peanut(bot, mvp if people.is_empty() or randf() < 0.45 else people.pick_random())
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_peanuts(all: Dictionary, to_id: int) -> void:
+	peanuts = all
+	if local_champion != null and local_champion.net_id == to_id:
+		MatchLog.add_peanut()
+	peanuts_changed.emit()
+
+
+## "One more!": everybody sees who wants another match. The host takes all of them back to the lobby.
+@rpc("any_peer", "call_local", "reliable")
+func cmd_again() -> void:
+	if not multiplayer.is_server() or phase != Phase.ENDED:
+		return
+	var peer: int = multiplayer.get_remote_sender_id()
+	var who: String = String(NetworkManager.players.get(peer if peer != 0 else multiplayer.get_unique_id(), {}).get("name", ""))
+	if not who.is_empty() and not again.has(who):
+		again.append(who)
+		_rpc_again.rpc(again)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_again(names: PackedStringArray) -> void:
+	again = names
+	again_changed.emit()
 
 
 ## The base falls in slow motion on every screen while the winners dance. Runs on real time, whatever the engine speed.

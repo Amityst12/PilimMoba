@@ -13,6 +13,10 @@ var _title: Label
 var _length: Label
 var _table := ScoreTable.new()
 var _graphs := MatchGraphs.new()
+var _progress := ProgressPage.new()
+var _game: Game
+var _main: ForgedButton
+var _again: Label
 var _pages: Array[Button] = []
 var _lower: VBoxContainer
 var _star := Control.new()
@@ -63,35 +67,58 @@ func _init() -> void:
 	plate.dress("plate", Color(0.02, 0.03, 0.06, 0.88))
 	plate.add_child(_table)
 	plate.add_child(_graphs)
+	plate.add_child(_progress)
 	_lower.add_child(plate)
-	var back := ForgedButton.make("RETURN TO LOBBY", func() -> void:
-		if NetworkManager.is_host():
-			NetworkManager.return_to_lobby()
-		else:
-			NetworkManager.leave()
-	, Vector2(260.0, 48.0), 18, true)
-	var foot := UI.hbox(18)
-	for page: Array in [["SCORES", _table], ["GRAPHS", _graphs]]:
+	var foot := UI.hbox(8)
+	for page: Array in [["SCORES", _table], ["GRAPHS", _graphs], ["PROGRESS", _progress]]:
 		var button := UI.button(page[0], func() -> void: _turn_to(page[1]))
 		button.toggle_mode = true
-		button.custom_minimum_size = Vector2(108.0, 40.0)
+		button.custom_minimum_size = Vector2(98.0, 40.0)
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		foot.add_child(button)
 		_pages.append(button)
-	foot.add_child(_length)
-	foot.add_child(UI.spacer())
-	foot.add_child(back)
+	_again = UI.label("", 14, UITheme.GOLD, true)
+	_again.clip_text = true
+	_again.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(_again)
+	foot.add_child(ForgedButton.make("LEAVE", func() -> void: NetworkManager.leave(), Vector2(92.0, 48.0), 13))
+	_main = ForgedButton.make("ONE MORE MATCH", _on_main, Vector2(236.0, 48.0), 17, true)
+	foot.add_child(_main)
+	_length.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_length.offset_left = -230.0
+	_length.offset_right = -34.0
+	_length.offset_top = 144.0
+	_length.offset_bottom = 168.0
+	_length.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(_length)
 	_lower.add_child(foot)
 
 
 func _turn_to(page: Control) -> void:
-	_table.visible = page == _table
-	_graphs.visible = page == _graphs
-	_pages[0].set_pressed_no_signal(_table.visible)
-	_pages[1].set_pressed_no_signal(_graphs.visible)
+	var all: Array[Control] = [_table, _graphs, _progress]
+	for i: int in range(all.size()):
+		all[i].visible = all[i] == page
+		_pages[i].set_pressed_no_signal(all[i] == page)
+	if page == _progress:
+		_progress.play()
 
 
-## The best player of the match: the hero in 3D, then the name and the score.
+## The host takes everybody back to the lobby. The others say that they want to.
+func _on_main() -> void:
+	if NetworkManager.is_host():
+		NetworkManager.return_to_lobby()
+	elif _game != null:
+		_game.cmd_again.rpc_id(1)
+		_main.disabled = true
+		_main.text = "WAITING FOR THE HOST"
+
+
+func _show_again() -> void:
+	var names: PackedStringArray = _game.again
+	_again.text = "" if names.is_empty() else "%s: one more!" % ", ".join(names)
+
+
 func _build_star() -> void:
 	_star.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	_star.offset_left = 24.0
@@ -146,6 +173,11 @@ func _show_star(champion: Champion) -> void:
 	get_tree().create_timer(3.2, true, false, true).timeout.connect(func() -> void: Voices.say(hero, "victory"))
 
 
+func _on_peanuts() -> void:
+	_table.refresh(_game)
+	Sfx.play("click", -8.0)
+
+
 func open(won: bool, champion: Champion, game: Game) -> void:
 	var tint: Color = Color(1.0, 0.80, 0.42) if won else Color(1.0, 0.30, 0.26)
 	_title.text = "VICTORY" if won else "DEFEAT"
@@ -162,6 +194,14 @@ func open(won: bool, champion: Champion, game: Game) -> void:
 	_length.text = "Match time  %02d:%02d" % [seconds / 60, seconds % 60]
 	_table.refresh(game)
 	_graphs.refresh(game)
+	_progress.refresh()
+	_game = game
+	_main.text = "ONE MORE MATCH" if NetworkManager.is_host() else "ONE MORE!"
+	if game != null and not game.peanuts_changed.is_connected(_on_peanuts):
+		game.peanuts_changed.connect(_on_peanuts)
+		game.again_changed.connect(_show_again)
+	# Something new is waiting on the third page.
+	_pages[2].modulate = Color(1.35, 1.12, 0.62) if not (Profile.last.get("trophies", []) as Array).is_empty() else Color.WHITE
 	_turn_to(_table)
 	_show_star(game.mvp if game and is_instance_valid(game.mvp) else champion)
 	visible = true
@@ -170,7 +210,7 @@ func open(won: bool, champion: Champion, game: Game) -> void:
 	_title.pivot_offset = Vector2(size.x * 0.5, 70.0)
 	_title.scale = Vector2.ONE * 2.2
 	_title.modulate.a = 0.0
-	for part: CanvasItem in [_shade, _splash, _rays, _lower, _star, _flakes]:
+	for part: CanvasItem in [_shade, _splash, _rays, _lower, _length, _star, _flakes]:
 		part.modulate.a = 0.0
 	var light := _rays.material as ShaderMaterial
 	var beside: float = 219.0 / maxf(size.x, 1.0) if _star.visible else 0.5
@@ -187,6 +227,7 @@ func open(won: bool, champion: Champion, game: Game) -> void:
 	tween.tween_property(_star, "modulate:a", 1.0, 0.6).set_delay(3.1)
 	tween.tween_property(_flakes, "modulate:a", 1.0, 0.8).set_delay(3.1)
 	tween.tween_property(_lower, "modulate:a", 1.0, 0.6).set_delay(3.4)
+	tween.tween_property(_length, "modulate:a", 1.0, 0.6).set_delay(3.4)
 	tween.tween_method(func(v: float) -> void: art.set_shader_parameter("zoom", v), 1.0, 1.10, 26.0)
 
 

@@ -105,6 +105,7 @@ func _on_activated_by(activator: Champion) -> void:
 	var more: float = 1.0
 	for perk: Perk in activator.perks:
 		more += perk.on_relic(activator)
+	activator.did("relics")
 	activator.heal(activator.max_health * 0.08 * more)
 	activator.mana = minf(activator.max_mana, activator.mana + activator.max_mana * 0.08)
 	if Game.current:

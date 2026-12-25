@@ -43,6 +43,7 @@ var _spell_marks: Dictionary = {}     # spell id -> AbilitySlot in the book
 var _spell_text: RichTextLabel
 var _spell_index: int = 0
 var _looks: LookPicker
+var _crest: MasteryCrest
 var _mode_chips: Dictionary = {}      # mode id -> ForgedButton
 
 
@@ -201,6 +202,8 @@ func _build_center() -> void:
 	_looks = LookPicker.new()
 	_looks.chosen.connect(_take_look)
 	_place(_looks, Rect2(Vector2(828.0, 446.0), _looks.size))
+	_crest = MasteryCrest.make(0, 58.0, 0.0)
+	_place(_crest, Rect2(402.0, 446.0, 58.0, 58.0))
 
 	# Role filter and search.
 	var tools := UI.hbox(4)
@@ -382,6 +385,11 @@ func _select_preview(champion_id: StringName) -> void:
 	if _stage:
 		_stage.show_champion(champion_id)
 	_looks.show_hero(String(champion_id), Settings.look_of(champion_id))
+	var known: int = Profile.points(String(champion_id))
+	var rank: int = Profile.level_of(known)
+	_crest.show_level(rank, Profile.way(known))
+	_crest.tooltip_text = "%s: mastery %d, %s\n%s" % [data.display_name, rank, Profile.RANKS[rank],
+			"%d of %d points to the next level" % [known, Profile.STEPS[rank]] if rank < Profile.STEPS.size() else "%d points, the highest level" % known]
 	_name.text = data.display_name.to_upper()
 	_title.text = "%s   -   %s   -   %s" % [data.title, data.role, ["Easy to play", "Medium", "Hard to play"][clampi(data.difficulty - 1, 0, 2)]]
 	_name.pivot_offset = _name.size * 0.5
@@ -524,6 +532,11 @@ func _build_player_row(info: Dictionary, team: int) -> Control:
 		text.position = Vector2(12.0, spec[1])
 		text.size = Vector2(SLOT.x - 24.0, spec[2])
 		inside.add_child(text)
+	if int(info.get("mastery", 0)) > 0:
+		var crest := MasteryCrest.make(int(info["mastery"]), 27.0)
+		crest.position = Vector2(SLOT.x - 36.0 if is_blue else 7.0, 4.0)
+		crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inside.add_child(crest)
 	if NetworkManager.is_host() and not is_local:
 		# Small tools on the far side: another champion for a bot, and out.
 		var tools := UI.hbox(3)

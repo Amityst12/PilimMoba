@@ -6,8 +6,8 @@ extends Node
 const DIR: String = "res://assets/audio/announcer/"
 ## How much a line matters. Of everything that happens at once only the most important line is said.
 const WEIGHT: Dictionary = {
-	"victory": 100, "defeat": 100, "penta": 95, "quadra": 90, "ace": 85, "triple": 80, "first_blood": 75, "legendary": 70, "shutdown": 65,
-	"double": 60, "unstoppable": 58, "tower_lost": 55, "tower_won": 55, "spree": 50, "elephants": 48, "cold": 48, "welcome": 45, "augment": 40,
+	"victory": 100, "defeat": 100, "penta": 95, "quadra": 90, "ace": 85, "triple": 80, "first_blood": 75, "revenge": 72, "legendary": 70, "shutdown": 65,
+	"double": 60, "nemesis": 62, "unstoppable": 58, "tower_lost": 55, "tower_won": 55, "spree": 50, "elephants": 48, "cold": 48, "welcome": 45, "augment": 40,
 	"minions": 35, "you_slain": 30, "you_slew": 30, "ally_slain": 10, "enemy_slain": 10,
 }
 ## A line that waited longer than this is old news.

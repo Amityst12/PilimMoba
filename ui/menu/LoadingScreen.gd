@@ -133,6 +133,10 @@ func _build_card(info: Dictionary, team: int) -> Control:
 		text.position = Vector2(2.0, spec[1])
 		text.size = Vector2(CARD.x - 12.0, spec[2])
 		inside.add_child(text)
+	if int(info.get("mastery", 0)) > 0:
+		var crest := MasteryCrest.make(int(info["mastery"]), 34.0)
+		crest.position = Vector2(6.0, 6.0)
+		inside.add_child(crest)
 	return card
 
 

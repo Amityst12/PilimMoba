@@ -91,7 +91,7 @@ func _build_ui() -> void:
 	_enter(_address_edit, Rect2(LEFT, 418.0, 244.0, 48.0))
 	_enter(ForgedButton.make("JOIN", _on_join, Vector2(100.0, 48.0), 17), Rect2(LEFT + 252.0, 418.0, 100.0, 48.0))
 
-	var small: Array = [[["YOUR MATCHES", _on_history], ["VOICES", _on_voices]],
+	var small: Array = [[["YOUR RECORD", _on_history], ["VOICES", _on_voices]],
 		[["SETTINGS", _on_settings], ["CONTROLS", _on_controls], ["QUIT", func() -> void: get_tree().quit()]]]
 	for row: int in range(small.size()):
 		var part: float = (WIDE + 6.0) / float(small[row].size()) - 6.0

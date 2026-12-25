@@ -1,11 +1,15 @@
 class_name HistoryPanel
 extends ForgedPanel
-## The player's past matches: totals and favourite heroes on the left, the matches on the right.
+## What the player has done so far: the matches with their totals, the trophies, and the augments tried.
 
 signal closed
 
 const WON := Color(0.36, 0.86, 0.62)
 const LOST := Color(0.95, 0.42, 0.40)
+
+var _tabs: Array[Button] = []
+var _page: Control
+var _body: VBoxContainer
 
 
 func _init() -> void:
@@ -14,32 +18,97 @@ func _init() -> void:
 	var page := UI.vbox(12)
 	add_child(page)
 	var head := UI.hbox(10)
-	head.add_child(UI.gild(UI.title("YOUR MATCHES", 26), 36.0))
+	head.add_child(UI.gild(UI.title("YOUR RECORD", 26), 36.0))
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 18.0
+	head.add_child(gap)
+	for i: int in range(3):
+		var tab := UI.button(["MATCHES", "TROPHIES  %d / %d" % [(Profile.data()["trophies"] as Dictionary).size(), Profile.TROPHIES.size()],
+				"AUGMENTS  %d / %d" % [Profile.count("cards"), AugmentDB.AUGMENTS.size()]][i], turn_to.bind(i), 132.0)
+		tab.toggle_mode = true
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		head.add_child(tab)
+		_tabs.append(tab)
 	head.add_child(UI.spacer())
 	head.add_child(ForgedButton.make("CLOSE", func() -> void: closed.emit(), Vector2(110.0, 36.0), 13))
 	page.add_child(head)
+	_body = page
+	turn_to(0)
+
+
+func turn_to(tab: int) -> void:
+	if _page != null:
+		_body.remove_child(_page)
+		_page.queue_free()
+	_page = [_matches, _trophies, _augments][tab].call()
+	_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body.add_child(_page)
+	for i: int in range(_tabs.size()):
+		_tabs[i].set_pressed_no_signal(i == tab)
+
+
+func _scroll(inside: Control) -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inside.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(inside)
+	return scroll
+
+
+func _matches() -> Control:
 	var list: Array = MatchLog.all()
 	if list.is_empty():
 		var empty := UI.label("Nothing here yet. Play a match to the end, and it will be written down.", 16, UITheme.TEXT_DIM)
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		page.add_child(empty)
-		return
+		return empty
 	var columns := UI.hbox(22)
-	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	page.add_child(columns)
 	columns.add_child(_totals(MatchLog.sum(list)))
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	columns.add_child(scroll)
 	var rows := UI.vbox(6)
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(rows)
+	columns.add_child(_scroll(rows))
 	for i: int in range(mini(list.size(), 60)):
 		rows.add_child(_row(list[list.size() - 1 - i]))
+	return columns
+
+
+func _trophies() -> Control:
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 8)
+	for id: String in Profile.TROPHIES:
+		grid.add_child(TrophyRow.make(id, 282.0))
+	return _scroll(grid)
+
+
+## Every augment there is. The tried ones shine, a line underneath means that a match was won with it.
+func _augments() -> Control:
+	var box := UI.vbox(10)
+	for tier: int in [AugmentDB.Tier.SILVER, AugmentDB.Tier.GOLD, AugmentDB.Tier.PRISMATIC]:
+		box.add_child(UI.title(AugmentDB.TIER_NAMES[tier].to_upper(), 14, AugmentDB.TIER_COLORS[tier]))
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 10)
+		row.add_theme_constant_override("v_separation", 8)
+		box.add_child(row)
+		for id: String in AugmentDB.AUGMENTS:
+			if AugmentDB.tier(id) != tier:
+				continue
+			var known: Array = Profile.data()["cards"].get(id, [0, 0])
+			var cell := UI.vbox(3)
+			var card := TrophyRow.frame(AugmentDB.icon(id), AugmentDB.color(id) if int(known[0]) > 0 else Color(0.30, 0.34, 0.42), 53.0, int(known[0]) > 0)
+			card.tooltip_text = "%s\n%s\n%s" % [AugmentDB.display_name(id), AugmentDB.text(id),
+					"Taken %d times, won %d" % [int(known[0]), int(known[1])] if int(known[0]) > 0 else "Not tried yet"]
+			cell.add_child(card)
+			var mark := ColorRect.new()
+			mark.color = UITheme.GOLD if int(known[1]) > 0 else Color(1.0, 1.0, 1.0, 0.0)
+			mark.custom_minimum_size = Vector2(40.0, 3.0)
+			mark.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cell.add_child(mark)
+			row.add_child(cell)
+	return _scroll(box)
 
 
 func _totals(sum: Dictionary) -> Control:
@@ -73,6 +142,7 @@ func _totals(sum: Dictionary) -> Control:
 	for id: String in ids.slice(0, 6):
 		var games: Array = sum["heroes"][id]
 		var row := UI.hbox(9)
+		row.add_child(MasteryCrest.make(Profile.level(id), 34.0))
 		row.add_child(UI.texture_rect(UI.champion_portrait(id), Vector2(34, 34)))
 		row.add_child(UI.label(ChampionDB.get_champion(StringName(id)).display_name, 14, UITheme.TEXT, true))
 		row.add_child(UI.spacer())

@@ -137,6 +137,9 @@ const BOUNTY_MOST: int = 500
 const WORTH_LESS_PER_FALL: int = 50
 const WORTH_LEAST: int = 120
 const FIRST_BLOOD_BONUS: int = 100
+## So many falls in a row to the same hero make that hero a nemesis. Getting even is worth some gold.
+const NEMESIS_FROM: int = 3
+const REVENGE_GOLD: int = 150
 const ASSIST_GOLD_POOL: int = 150
 const ASSIST_WINDOW: float = 10.0
 const CHAMPION_KILL_XP_BASE: float = 84.0

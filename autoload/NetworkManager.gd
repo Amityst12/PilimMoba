@@ -226,7 +226,7 @@ func request_team(team: int) -> void:
 func request_champion(champion_id: String) -> void:
 	Settings.last_champion = champion_id
 	Settings.save_settings()
-	_rpc_request_champion.rpc_id(1, champion_id, Settings.look_of(StringName(champion_id)))
+	_rpc_request_champion.rpc_id(1, champion_id, Settings.look_of(StringName(champion_id)), Profile.level(champion_id))
 
 
 func request_spells(spells: PackedStringArray) -> void:
@@ -455,7 +455,7 @@ func _rpc_lobby_state(state: Dictionary, match_running: bool, new_mode: String) 
 	in_match = match_running
 	if was_empty and not in_match:
 		_change_scene(LOBBY_SCENE)
-		_rpc_request_champion.rpc_id(1, Settings.last_champion, Settings.look_of(StringName(Settings.last_champion)))
+		_rpc_request_champion.rpc_id(1, Settings.last_champion, Settings.look_of(StringName(Settings.last_champion)), Profile.level(Settings.last_champion))
 		_rpc_request_spells.rpc_id(1, Settings.last_spells)
 	lobby_changed.emit()
 
@@ -474,12 +474,13 @@ func _rpc_request_team(team: int) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func _rpc_request_champion(champion_id: String, look: int = 0) -> void:
+func _rpc_request_champion(champion_id: String, look: int = 0, mastery: int = 0) -> void:
 	var id: int = _sender()
 	if not multiplayer.is_server() or in_match or not players.has(id) or not ChampionDB.has_champion(StringName(champion_id)):
 		return
 	players[id]["champion"] = champion_id
 	players[id]["look"] = SkinDB.checked(champion_id, look)
+	players[id]["mastery"] = clampi(mastery, 0, Profile.STEPS.size())
 	_broadcast_lobby()
 
 
@@ -608,7 +609,8 @@ func _make_player(id: int, player_name: String, team: int, champion_id: String, 
 	if is_bot:
 		spells = PackedStringArray(["flash", ["snowball", "heal", "barrier", "ignite", "exhaust", "ghost"].pick_random()])
 	var look: int = randi() % SkinDB.PER_HERO if is_bot else Settings.look_of(StringName(champion_id)) if id == 1 and not dedicated else 0
-	return {"id": id, "name": player_name, "team": team, "champion": champion_id, "bot": is_bot, "spells": spells, "look": look}
+	return {"id": id, "name": player_name, "team": team, "champion": champion_id, "bot": is_bot, "spells": spells, "look": look,
+			"mastery": Profile.level(champion_id) if id == 1 and not dedicated else 0}
 
 
 func _add_bot(team: int) -> void:

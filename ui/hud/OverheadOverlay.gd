@@ -5,6 +5,9 @@ extends Control
 
 static var current: OverheadOverlay
 
+const NEMESIS: Texture2D = preload("res://assets/ui/signs/nemesis.svg")
+const CREST_TIME: float = 3.0
+
 var _game: Game
 var _delayed_health: Dictionary = {}  # net_id -> float (lagging health value)
 var _delay_timers: Dictionary = {}   # net_id -> float (hold time before draining)
@@ -120,7 +123,24 @@ func _draw() -> void:
 		_draw_entity_bar(entity, screen_pos, local_team)
 
 	_draw_popups(camera)
+	_draw_crests(camera)
 	_draw_stickers(camera)
+
+
+## Whoever dances shows how well the hero is mastered.
+func _draw_crests(camera: Camera3D) -> void:
+	var now: float = Time.get_ticks_msec() / 1000.0
+	for champion: Champion in _game.champions:
+		var age: float = now - champion.crest_since
+		if age > CREST_TIME or champion.dead or (champion.is_concealed and champion.team != _game.local_team()):
+			continue
+		var head: Vector3 = champion.display_position() + Vector3(0.0, champion.bar_height, 0.0)
+		if camera.is_position_behind(head):
+			continue
+		var p: float = clampf(age / 0.3, 0.0, 1.0) - 1.0
+		var zoom: float = (1.0 + 2.7 * p * p * p + 1.7 * p * p) * smoothstep(0.0, 0.22, CREST_TIME - age)
+		if zoom > 0.02:
+			MasteryCrest.paint(self, camera.unproject_position(head) + Vector2(0.0, -74.0), 38.0 * zoom, champion.mastery)
 
 
 ## Stickers hop up over the head, wobble, and shrink away. A fallen hero may still show one.
@@ -275,6 +295,8 @@ func _draw_champion_extras(champion: Champion, frame: Rect2, mine: bool, tint: C
 	gem.append(gem[0])
 	draw_polyline(gem, Color(0.95, 0.76, 0.38) if mine else tint.lerp(Color(0.75, 0.78, 0.85), 0.35), 1.8, true)
 	_centered(str(champion.level), at + Vector2(0.0, 4.6), 13, Color(1.0, 0.95, 0.82))
+	if _game.is_nemesis(champion):
+		draw_texture_rect(NEMESIS, Rect2(frame.get_center().x - 11.0, frame.position.y - 43.0 + 1.5 * sin(Time.get_ticks_msec() * 0.006), 22.0, 22.0), false)
 	_centered(champion.player_name, Vector2(frame.get_center().x, frame.position.y - 6.0), 13, Color(1.0, 0.92, 0.70) if mine else Color(0.94, 0.95, 0.98))
 
 
