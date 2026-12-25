@@ -141,7 +141,7 @@ const ITEMS: Dictionary = {
 	# --- Legendary: tank ---
 	"titan_plate": {"name": "Titan Plate", "tier": Tier.LEGENDARY, "cost": 2700, "for": "tank", "from": ["ember_cinder", "chain_mail"],
 		"stats": {"hp": 380, "armor": 45},
-		"damage": 14.0, "damage_grow": 1.2, "share": 0.006, "reach": 3.4,
+		"damage": 12.0, "damage_grow": 1.0, "share": 0.005, "reach": 3.4,
 		"text": "You are on fire: {damage} and {share%} of your health as magic damage every second to everybody around you."},
 	"thorn_mail": {"name": "Thorn Mail", "tier": Tier.LEGENDARY, "cost": 2500, "for": "tank", "from": ["chain_mail", "giants_belt"],
 		"stats": {"hp": 300, "armor": 60},

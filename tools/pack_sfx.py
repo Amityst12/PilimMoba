@@ -209,6 +209,50 @@ M |= {
     "duckduck_shout": lambda: mix("spell", [(x, g, at) for y in [shout("report")] for x, g, at in ((y, 1.0, .45), (band(y, 200, 3000), .25, .85), (band(y, 250, 1800), .12, 1.25))] + [(thump(64, 23, 1.1), .55, .47), (band(rec("explosion", .85, own=True), 20, 220), .25, .47)], 2.9, .16, 1.4, 6),
     "duckduck_ram": lambda: mix("impact", [(rec("creature_monster_03", .6, .9), .9, 0), (thump(100, 40, .16), .7, 0), (thump(95, 38, .16), .7, .07), (thump(92, 30, .5), 1.0, .13), (rec("rock_breaking_02", .85), .5, .13), (rec("stones_03", .9), .3, .2)], 1.15, .12, .5, 1),
 }
+def arc(dur=.22, f=170):
+    """An electric spark: a rough buzz that stutters, and a hiss above it."""
+    t = t_of(dur); knots = np.arange(int(dur / .006) + 2) * .006; gate = np.interp(t, knots, rng.random(len(knots)) ** 2)
+    buzz = band(np.sign(np.sin(2 * np.pi * np.cumsum(f * (1 + 1.6 * np.exp(-t * 30)) * (1 + .25 * gate)) / SR)), 300, 9000)
+    return norm((buzz + 1.3 * band(rng.normal(0, 1, len(t)), 2500, 12000)) * gate * np.exp(-t * 3.2 / dur))
+
+
+def back(x): return norm(x[::-1])
+
+
+# Hero spells (spell_*), and what items and augments do (perk_*).
+M |= {
+    "spell_flash": lambda: mix("blink", [(back(air(.16, 900, 9000, .15)), .7, 0), (arc(.14, 320), .35, .10), (thump(210, 52, .26), 1.0, .14), (air(.34, 700, 7000, .06), .6, .15), (bells([1976, 2637, 3951], .7, .03), .28, .15)], .85, .22, .8, 1),
+    "spell_snowball": lambda: mix("shoot", [(rec("swing", .8, .3), 1.0, 0), (air(.34, 250, 2400, .25), .7, .02), (rec("footstep05", 1.1, .2), .5, 0)], .45),
+    "spell_ghost": lambda: mix("buff", [(air(.9, 350, 3600, .35), 1.0, 0), (back(bells([587, 880, 1175], .7, .08)), .20, 0), (bells([1175, 1760], .7, .1), .14, .5)], 1.25, .35, 1.2),
+    "spell_heal": lambda: mix("heal", [(bells([523, 659, 784, 1047], 1.1, .07), .8, 0), (bells([1568, 2093], .8, .12), .2, .3), (air(.7, 500, 4000, .3), .3, 0)], 1.4, .3, 1.2, 1),
+    "spell_barrier": lambda: mix("buff", [(thump(140, 60, .3), .7, 0), (rec("glass_hit_01", .8, .4), .5, .01), (bells([392, 587, 784], 1.1, .015), .6, .02), (back(air(.22, 1200, 9000, .2)), .3, 0)], 1.2, .3, 1.0, 1),
+    "spell_ignite": lambda: mix("spell", [(rec("spell_fire_05", 1.0, 1.4), 1.0, 0), (rec("spell_fire_04", .8, 1.2), .7, .05), (band(rec("spell_fire_05", .6, 1.4), 60, 900), .5, .1)], 1.4, .08, .5),
+    "spell_exhaust": lambda: mix("spell", [(norm(np.sin(2 * np.pi * np.cumsum(420 * np.exp(-t_of(.8) * 1.9)) / SR) * np.exp(-t_of(.8) * 3)), .35, 0), (back(air(.7, 200, 1800, .3)), .9, 0), (thump(95, 34, .5), .8, .05), (bells([392, 311, 233], .8, .11), .3, 0)], 1.1, .25),
+    "spell_cleanse": lambda: mix("buff", [(rec("splash_02", 1.05, .8), 1.0, 0), (rec("splash_01", 1.2, .6), .6, .08), (rec("bubble2", 1.3, .4), .4, .2), (bells([1319, 1760, 2349], .8, .07), .16, .14)], 1.2, .2),
+    "perk_bell": lambda: mix("impact", [(rec("gong_02", .62, 2.0), 1.0, 0), (bells([110, 220, 277], 1.9, 0), .8, 0), (thump(80, 30, .6), .8, 0)], 2.2, .35, 1.6, 1),
+    "perk_phoenix": lambda: mix("impact", [(back(air(.5, 300, 5000, .2)), .4, 0), (rec("spell_fire_05", .8, 1.4), 1.0, .35), (rec("spell_fire_04", 1.0, 1.0), .6, .4), (bells([523, 784, 1047, 1568, 2093], 1.3, .06), .35, .4), (thump(90, 32, .5), .7, .42)], 2.0, .3, 1.4, 1),
+    "perk_black_hole": lambda: mix("impact", [(back(air(1.3, 120, 1500, .12)), 1.0, 0), (norm(np.sin(2 * np.pi * np.cumsum(38 + 60 * (t_of(1.4) / 1.4) ** 2) / SR) * (t_of(1.4) / 1.4)), .7, 0), (thump(70, 24, .8), 1.0, 1.32)], 2.2, .35, 1.6, 1),
+    "perk_raise": lambda: mix("buff", [(rec("elephant_trumpeting", 1.75, .8), .6, .1), (back(air(.6, 300, 3000, .2)), .5, 0), (bells([440, 659, 880], 1.0, .09), .22, .12)], 1.4, .5, 1.5),
+    "perk_heart": lambda: mix("impact", [(thump(72, 40, .22), .8, 0), (thump(64, 34, .34), 1.0, .2), (thump(120, 26, .9), 1.0, .46), (rec("rock_hit_01", .7, .4), .35, .46)], 1.4, .2, .9, 1),
+    "perk_frost_wave": lambda: mix("impact", [(rec("glass_breaking_01", .8, 1.1), 1.0, 0), (rec("glass_breaking_03", .7, 1.0), .7, .05), (rec("glass_falling_04", 1.0, 1.0), .7, .15), (band(air(.7, 900, 6000, .3), 800, 6000), .3, 0), (thump(95, 34, .5), .5, 0)], 1.5, .25, 1.1),
+    "perk_used": lambda: mix("buff", [(rec("metalClick", .9, .25), 1.0, 0), (rec("metalClick", 1.2, .2), .6, .07), (bells([784, 1175], .6, .05), .26, .06)], .75, .2),
+    "perk_drum": lambda: mix("buff", [(dum(), 1.0, 0), (dum(.8), .8, .19), (tek(.6), .5, .29), (dum(), 1.0, .38), (rec("elephant_trumpeting", 1.05, 1.1), .28, .42)], 1.7, .35, 1.2, 2),
+    "perk_lantern": lambda: mix("buff", [(bells([659, 988, 1319], 1.2, .12), .6, 0), (back(air(.7, 400, 3000, .25)), .5, 0), (rec("spell_fire_04", 1.5, .4), .2, 0)], 1.5, .4, 1.3),
+    "perk_tea": lambda: mix("buff", [(rec("dishes_01", 1.05, .5), 1.0, 0), (rec("dishes_03", 1.2, .4), .6, .12), (rec("bubble", 1.0, .4), .5, .2), (bells([1047, 1319], .6, .08), .10, .2)], .95, .12),
+    "perk_mirror": lambda: mix("buff", [(rec("glass_hit_02", 1.1, .4), .9, 0), (bells([2093, 3136], .6, .03), .4, .01), (rec("metalClick", 1.4, .15), .3, 0)], .7, .2),
+    "perk_aid": lambda: mix("heal", [(bells([784, 988, 1319], .9, .06), .8, 0), (air(.45, 700, 5000, .3), .3, 0)], 1.0, .3, 1.0),
+    "perk_coins": lambda: mix("gold", [(rec("handleCoins2", 1.0, .5), 1.0, 0), (rec("handleCoins", 1.15, .4), .8, .16), (bells([2093, 2637, 3136], .7, .06), .22, .1), (rec("handleCoins", 1.3, .3), .6, .34)], .95, .12, .5, 2),
+}
+for i, p in enumerate((.94, 1.07)):
+    k = i + 1
+    M |= {
+        f"perk_zap_{k}": lambda p=p: mix("impact", [(arc(.24, 160 * p), 1.0, 0), (thump(180 * p, 55, .14), .6, 0), (fizz(.35, 5000), .3, .02)], .42, .12, .4),
+        f"perk_quack_{k}": lambda p=p, k=k: mix("impact", [(rec(f"duck_quack_{k}", 1.35 * p, .3), 1.0, 0), (thump(140 * p, 60, .12), .5, 0)], .36),
+        f"perk_snow_hit_{k}": lambda p=p, k=k: mix("impact", [(rec("footstep02" if k == 1 else "footstep04", .9 * p, .25), 1.0, 0), (rec("cloth1", .8 * p, .3), .6, .01), (thump(120 * p, 45, .2), .7, 0), (air(.25, 800, 6000, .05), .4, .01)], .5),
+        f"perk_tusk_{k}": lambda p=p, k=k: mix("slash", [(rec(f"blade_0{k + 1}", 1.15 * p, .4), 1.0, 0), (rec("knifeSlice2", 1.1 * p, .3), .6, .05), (thump(150 * p, 60, .14), .4, .02)], .45),
+        f"perk_cleave_{k}": lambda p=p, k=k: mix("slash", [(rec(f"blade_0{k}", .72 * p, .5), 1.0, 0), (air(.36, 250, 2600, .3), .8, 0), (rec("metal_hit_03", .8 * p, .4), .35, .05), (thump(110 * p, 40, .22), .6, .04)], .6),
+        f"perk_crit_{k}": lambda p=p, k=k: mix("slash", [(rec(f"blade_0{k + 1}", .92 * p, .4), .9, 0), (rec("metal_slam_01", 1.3 * p, .35), .6, 0), (thump(170 * p, 40, .3), 1.0, 0), (rec("glass_hit_01", 1.5 * p, .2), .2, .01)], .55, .1, .4, 2),
+    }
 if __name__ == "__main__":
     for name in [a for a in sys.argv[1:]] or list(M):
         x = M[name]()

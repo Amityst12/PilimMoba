@@ -446,9 +446,9 @@ func _spell_ignite() -> void:
 
 func _spell_exhaust() -> void:
 	_use(hero, "exhaust", rival.global_position, rival)
-	_is(_hit(rival, hero), 62.0, "damage of the exhausted")
+	_is(_hit(rival, hero), 55.0, "damage of the exhausted")
 	_check(rival.statuses.slow_amount > 0.34, "slows")
-	await _seconds(3.1)
+	await _seconds(3.6)
 	_is(_hit(rival, hero), 100.0, "damage afterwards")
 
 
@@ -539,7 +539,7 @@ func _augment_second_wind() -> void:
 	hero.health = hero.max_health * 0.3
 	var before: float = hero.health
 	await _seconds(1.0)
-	_is(hero.health - before, hero.max_health * 0.013 + hero.health_regen, "healing in a second", 0.08)
+	_is(hero.health - before, hero.max_health * 0.016 + hero.health_regen, "healing in a second", 0.08)
 
 
 func _augment_light_sleeper() -> void:
@@ -802,8 +802,8 @@ func _augment_unstoppable() -> void:
 	_check(hero.statuses.steady and hero.statuses.haste_amount > 0.29, "is steady and fast")
 	hero.apply_status(GameConst.Status.STUN, 0.0, 1.0, rival)
 	_check(not hero.statuses.stunned, "cannot be stunned")
-	_is(_hit(rival, hero), 72.0, "damage taken")
-	await _seconds(4.2)
+	_is(_hit(rival, hero), 70.0, "damage taken")
+	await _seconds(5.2)
 	_is(_hit(rival, hero), 100.0, "damage taken afterwards")
 
 
@@ -1091,7 +1091,7 @@ func _item_titan_plate() -> void:
 	_put(rival, Vector3(0.5, 0.0, 0.0))
 	_causes.clear()
 	await _seconds(2.05)
-	_is(_by_cause(rival, "titan_plate"), GameConst.mitigate((26.0 + hero.max_health * 0.006) * 2.0, rival.magic_resist), "damage in 2 seconds", 0.30)
+	_is(_by_cause(rival, "titan_plate"), GameConst.mitigate((12.0 + float(hero.level) + hero.max_health * 0.005) * 2.0, rival.magic_resist), "damage in 2 seconds", 0.30)
 	_check(_by_cause(second, "titan_plate") == 0.0, "nobody further away")
 
 

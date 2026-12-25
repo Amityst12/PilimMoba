@@ -28,7 +28,9 @@ func spawn_combat_text(world_pos: Vector3, text: String, color: Color, weight: f
 		row += 1
 	_popups.append({
 		"world_pos": world_pos,
-		"text": text,
+		"text": text.trim_suffix("g") if text.begins_with("+") else text,
+		"coin": text.begins_with("+") and text.ends_with("g"),
+		"crit": text.ends_with("!"),
 		"color": color,
 		"elapsed": 0.0,
 		"duration": 0.95,
@@ -134,10 +136,29 @@ func _draw_popups(camera: Camera3D) -> void:
 		var size_px: int = p["size"]
 		var width: float = font.get_string_size(p["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
 		var color: Color = p["color"]
-		draw_set_transform(at, 0.0, Vector2(zoom, zoom))
+		draw_set_transform(at, deg_to_rad(-7.0) if p["crit"] else 0.0, Vector2(zoom, zoom))
+		if p["crit"]:
+			_draw_burst(Vector2(0.0, -0.36 * size_px), Vector2(width * 0.5 + 15.0, size_px * 0.98), side, fade)
 		draw_string_outline(font, Vector2(-width * 0.5, 0.0), p["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, 6, Color(0.02, 0.01, 0.03, fade * 0.9))
 		draw_string(font, Vector2(-width * 0.5, 0.0), p["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, Color(color.lightened(0.35 * (1.0 - smoothstep(0.0, 0.2, t))), color.a * fade))
+		if p["coin"]:
+			var coin: float = size_px * 0.95
+			var middle := Vector2(width * 0.5 + 3.0 + coin * 0.42, -coin * 0.38)
+			draw_circle(middle, coin * 0.46, Color(0.16, 0.08, 0.01, 0.9 * fade), true, -1.0, true)
+			draw_circle(middle, coin * 0.39, Color(0.93, 0.62, 0.14, fade), true, -1.0, true)
+			draw_circle(middle, coin * 0.28, Color(1.0, 0.84, 0.36, fade), true, -1.0, true)
+			draw_circle(middle - Vector2(coin, coin) * 0.10, coin * 0.09, Color(1.0, 0.98, 0.82, fade), true, -1.0, true)
 	draw_set_transform(Vector2.ZERO)
+
+
+## The jagged star behind the number of a critical strike.
+func _draw_burst(center: Vector2, reach: Vector2, spin: float, fade: float) -> void:
+	for layer: int in range(2):
+		var star := PackedVector2Array()
+		for i: int in range(18):
+			var long: float = 1.0 if i % 2 == 0 else 0.60 + 0.10 * float(i % 3)
+			star.append(center + Vector2.from_angle(TAU * float(i) / 18.0 + spin * 0.05) * reach * long * (1.0 - 0.17 * float(layer)))
+		draw_colored_polygon(star, Color(0.16, 0.02, 0.01, 0.80 * fade) if layer == 0 else Color(0.74, 0.17, 0.04, 0.86 * fade))
 
 
 func _draw_entity_bar(entity: Entity, center: Vector2, local_team: int) -> void:

@@ -27,7 +27,7 @@ const SPELLS: Dictionary = {
 		"power": 60.0, "grow": 22.0, "wound": 0.4, "time": 5.0,
 		"text": "Sets an enemy hero on fire: {amount} true damage over {time} seconds, and healing works {wound%} worse on it."},
 	"exhaust": {"name": "Exhaust", "aim": AbilityData.Targeting.UNIT, "range": 6.5, "cooldown": 110.0, "color": Color(0.85, 0.65, 0.30),
-		"slow": 0.35, "weaken": 0.38, "time": 3.0,
+		"slow": 0.38, "weaken": 0.45, "time": 3.5,
 		"text": "An enemy hero gets {slow%} slower and deals {weaken%} less damage for {time} seconds."},
 	"cleanse": {"name": "Shake It Off", "aim": AbilityData.Targeting.NONE, "range": 0.0, "cooldown": 100.0, "color": Color(0.80, 0.95, 1.0),
 		"time": 1.5,

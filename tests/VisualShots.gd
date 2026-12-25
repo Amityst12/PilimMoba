@@ -78,7 +78,7 @@ func _run() -> void:
 	if NetworkManager.launch_options.has("hero"):
 		NetworkManager.request_champion(String(NetworkManager.launch_options["hero"]))
 	await _wait(float(NetworkManager.launch_options.get("lobby-time", 0.3)))
-	if "kits" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list or "light" in shot_list or "angles" in shot_list or "sides" in shot_list:
+	if "kits" in shot_list or "feel" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list or "light" in shot_list or "angles" in shot_list or "sides" in shot_list:
 		await _fill_lobby()
 	if "film" in shot_list:
 		await _film_lobby()
@@ -297,6 +297,10 @@ func _run() -> void:
 				await _music(game, hud, rig)
 			"voices":
 				await _voices(game, hud, rig)
+			"map":
+				await _map(game, hud)
+			"feel":
+				await _feel(game, hud, rig)
 			"announcer":
 				await _announcer(game, hud)
 			"film":
@@ -973,6 +977,51 @@ func _finale(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 		await _save("finale_%d" % shot)
 	print("FINALE speeds ", speeds, " mvp ", game.mvp.player_name if game.mvp else "nobody")
 	await _measure("finale", 1.5)
+
+
+## Numbers of a critical strike, of a kill and of a last hit.
+func _feel(game: Game, hud: HUD, rig: CameraRig) -> void:
+	hud.visible = true
+	for c: Champion in game.champions:
+		c.brain = null
+	var hero: Champion = game.local_champion
+	var foe: Champion = game.champions.filter(func(c: Champion) -> bool: return c.team != hero.team)[0]
+	hero.blink_to(Vector3(-2.0, 0.0, 1.0))
+	foe.blink_to(Vector3(1.2, 0.0, 0.4))
+	await _look(rig, Vector3(0.0, 0.0, 0.0), 17.0)
+	await _wait(0.8)
+	hero.critting = true
+	game.on_damage_dealt(hero, foe, 312.0, GameConst.DamageType.PHYSICAL, false)
+	hero.critting = false
+	await _wait(0.12)
+	await _save("feel_crit")
+	game.on_damage_dealt(hero, foe, 148.0, GameConst.DamageType.MAGIC, true)
+	game._send_float_text(1, foe.global_position + Vector3(0.0, 3.0, 0.0), "+300g", GameConst.COLOR_GOLD, 48)
+	game._send_float_text(1, foe.global_position + Vector3(3.0, 1.0, 1.0), "+21g", GameConst.COLOR_GOLD, 36)
+	await _wait(0.2)
+	await _save("feel_kill")
+
+
+## The arena from straight above, 144 x 81 metres. tools/make_map_art.py makes the picture of the minimap out of it.
+func _map(game: Game, hud: HUD) -> void:
+	hud.visible = false
+	for entity: Entity in game.entities.values():
+		entity.visible = false  # Towers fall; the map shows them with signs.
+	var env: Environment = (game.arena.get_node("WorldEnvironment") as WorldEnvironment).environment
+	game.arena.set_process(false)
+	game.arena.set_daylight(0.45)
+	env.volumetric_fog_enabled = false
+	env.fog_enabled = false
+	env.glow_enabled = false
+	var above := Camera3D.new()
+	above.projection = Camera3D.PROJECTION_ORTHOGONAL
+	above.size = 81.0
+	above.far = 200.0
+	add_child(above)
+	above.look_at_from_position(Vector3(0.0, 70.0, 0.0), Vector3.ZERO, Vector3.FORWARD)
+	above.make_current()
+	await _wait(0.6)
+	await _save("map")
 
 
 ## Makes things happen and writes down what the voice of the arena says about them.

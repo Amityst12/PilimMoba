@@ -56,7 +56,7 @@ func show_amount(value: float, maximum: float, delta: float, shield: float = 0.0
 	_material.set_shader_parameter("shield", shield / full)
 	_material.set_shader_parameter("ticks", full / tick if tick > 0.0 else 0.0)
 	_material.set_shader_parameter("gain", _gain)
-	label.text = "%d / %d" % [ceili(value), roundi(maximum)]
+	label.text = "%d / %d" % [mini(ceili(value), roundi(maximum)), roundi(maximum)]
 	if regen > 0.0 and value < maximum - 0.5:
 		label.text += "   +%.1f" % regen
 

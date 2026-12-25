@@ -28,6 +28,7 @@ var minimap_peek_pos: Vector3 = Vector3.ZERO
 var _minimap_linger_timer: float = 0.0
 
 var _trauma: float = 0.0
+var _punch: float = 0.0  # Share of the distance by which the camera is closer right now.
 var _watching: bool = false
 var _watch_point: Vector3 = Vector3.ZERO
 var _noise_time: float = 0.0
@@ -93,6 +94,12 @@ func add_trauma(amount: float) -> void:
 		_trauma = minf(1.0, _trauma + amount)
 
 
+## A short jolt towards the ground, for a hit that counts. 0.05 is five percent closer.
+func punch(amount: float) -> void:
+	if Settings.screen_shake:
+		_punch = maxf(_punch, amount)
+
+
 func toggle_lock() -> void:
 	locked = not locked
 	cancel_minimap_peek()
@@ -146,6 +153,7 @@ func _process(delta: float) -> void:
 		var amount: float = _trauma * _trauma
 		shake = Vector3(sin(_noise_time * 1.3), 0.0, cos(_noise_time * 1.7)) * amount * 0.6
 		_trauma = maxf(0.0, _trauma - delta * 1.8)
+	_punch = move_toward(_punch * exp(-delta * 7.0), 0.0, delta * 0.01)
 	_apply(shake)
 
 
@@ -153,7 +161,7 @@ func _apply(shake: Vector3) -> void:
 	if camera == null:
 		return
 	var pitch: float = deg_to_rad(pitch_degrees)
-	var offset: Vector3 = (Vector3.UP * sin(pitch) - screen_up() * cos(pitch)) * distance
+	var offset: Vector3 = (Vector3.UP * sin(pitch) - screen_up() * cos(pitch)) * distance * (1.0 - _punch)
 	camera.global_position = focus + offset + shake
 	camera.look_at(focus + shake, Vector3.UP)
 

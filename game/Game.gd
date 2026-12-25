@@ -1140,7 +1140,7 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 		"heal":
 			Sfx.play_at("heal", pos, -6.0)
 		"aid":
-			Sfx.play_at("heal", pos, -11.0)
+			Sfx.play_at("perk_aid", pos, -8.0)
 		"buff":
 			Sfx.play_at("buff", pos, -6.0)
 		"sparkle":
@@ -1211,6 +1211,16 @@ func _rpc_sound(sound: String, pos: Vector3) -> void:
 @rpc("authority", "call_remote", "unreliable")
 func _rpc_float_text(pos: Vector3, text: String, color: Color, size: int) -> void:
 	Fx.floating_text(local_fx, pos, text, color, size)
+	if text.ends_with("!"):  # A critical strike of this player.
+		Sfx.play_at("perk_crit", pos, -5.0)
+		Fx.star(local_fx, pos + Vector3(0.0, -0.9, 0.0), color, 2.4, 0.2)
+		Fx.burst(local_fx, pos + Vector3(0.0, -0.9, 0.0), color, 9, 6.5, 0.35, 0.07)
+		shake_camera_at(pos, 0.28)
+	elif size >= 48 and text.ends_with("g"):  # This player brought down a hero.
+		Sfx.play("perk_coins", -6.0)
+		Fx.burst(local_fx, pos + Vector3(0.0, -1.6, 0.0), GameConst.COLOR_GOLD, 22, 6.0, 0.9, 0.11, -11.0)
+		if camera_rig:
+			camera_rig.punch(0.05)
 
 
 @rpc("authority", "call_local", "reliable")

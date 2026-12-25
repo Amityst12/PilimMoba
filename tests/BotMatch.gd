@@ -1,7 +1,7 @@
 extends Node
 ## Plays a whole match between bots without a picture, as fast as the computer can, and prints one line of numbers.
 ## The balance and the pace of the game are tuned with it:
-##   godot --headless --fixed-fps 60 --path . -- --bot-match --seed=1 [--minutes=30] [--teams=erez,amit,...] [--without=rogo]
+##   godot --headless --fixed-fps 60 --path . -- --bot-match --seed=1 [--minutes=30] [--teams=erez,amit,...] [--without=rogo] [--mirror]
 
 const SAMPLE: float = 0.5
 
@@ -58,6 +58,8 @@ func _draw() -> Array:
 		sides[i] = ChampionDB.IDS.duplicate()
 		sides[i].erase(StringName(NetworkManager.launch_options.get("without", "")))
 		sides[i].shuffle()
+	if NetworkManager.launch_options.has("mirror"):  # The same heroes on both sides: shows whether one side is better off.
+		sides[1] = sides[0]
 	var cast: Array = []
 	for i: int in range(5):
 		cast.append(String(sides[0][i]))

@@ -8,6 +8,9 @@ const BANNER: Shader = preload("res://assets/shaders/ui_banner.gdshader")
 ## The map is turned like the camera, so that every direction is the same on the map and on the screen.
 const MINIMAP := Vector2(196.0, 196.0)
 const MAP_Z: float = Arena.BASE_HALF_Z + 1.5
+## The arena from above (tools/make_map_art.py), and how many metres of it the picture shows.
+const MAP_ART: Texture2D = preload("res://assets/ui/minimap.webp")
+const MAP_ART_SPAN := Vector2(144.0, 81.0)
 const KEYS: Array[String] = ["Q", "W", "E", "R"]
 const SPELL_KEYS: Array[String] = ["D", "F"]
 const STATS: Array = [
@@ -554,6 +557,7 @@ func _build_minimap(parent: Control) -> void:
 	_minimap_view = Control.new()
 	_minimap_view.custom_minimum_size = MINIMAP
 	_minimap_view.clip_contents = true
+	_minimap_view.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_minimap_view.draw.connect(_draw_minimap)
 	_minimap_view.gui_input.connect(_on_minimap_input)
 	frame.add_child(_minimap_view)
@@ -589,20 +593,22 @@ func _draw_minimap() -> void:
 	# The abyss: a glow in the corner of each team.
 	view.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(span.x, 0.0), span, Vector2(0.0, span.y)]),
 			PackedColorArray([Color(0.016, 0.034, 0.066), Color(0.115, 0.030, 0.058), Color(0.016, 0.034, 0.066), Color(0.020, 0.075, 0.165)]))
-	for walk: Rect2 in Arena.walkable_rects():
-		view.draw_colored_polygon(_patch(walk.grow(0.9)), Color(0.52, 0.66, 0.82))
-	for walk: Rect2 in Arena.walkable_rects():
-		view.draw_colored_polygon(_patch(walk), Color(0.135, 0.195, 0.300))
+	var picture := PackedVector2Array()
+	var corners := PackedVector2Array([Vector2.ZERO, Vector2(1.0, 0.0), Vector2.ONE, Vector2(0.0, 1.0)])
+	for corner: Vector2 in corners:
+		var spot: Vector2 = (corner - Vector2(0.5, 0.5)) * MAP_ART_SPAN
+		picture.append(_to_map(Vector3(spot.x, 0.0, spot.y), false))
+	view.draw_colored_polygon(picture, Color.WHITE, corners, MAP_ART)
 	# The lane, tinted towards the side that owns it.
 	for i: int in range(24):
 		var t: float = (float(i) + 0.5) / 24.0
 		var tint: Color = GameConst.team_color(GameConst.TEAM_BLUE).lerp(GameConst.team_color(GameConst.TEAM_RED), t)
 		var from: float = lerpf(-0.8, 0.8, float(i) / 24.0) * Arena.HALF_X
-		view.draw_line(_to_map(Vector3(from, 0.0, 0.0)), _to_map(Vector3(from + 3.2, 0.0, 0.0)), Color(tint, 0.35), 2.0, true)
+		view.draw_line(_to_map(Vector3(from, 0.0, 0.0)), _to_map(Vector3(from + 3.2, 0.0, 0.0)), Color(tint, 0.30), 1.6, true)
 	for brush: Dictionary in _game.arena.brushes:
 		var at: Vector2 = brush["center"]
 		var size := Vector2(brush["size"])
-		view.draw_colored_polygon(_patch(Rect2(at - size * 0.5, size)), Color(0.20, 0.55, 0.42, 0.75))
+		view.draw_colored_polygon(_patch(Rect2(at - size * 0.5, size)), Color(0.16, 0.62, 0.45, 0.42))
 	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED]:
 		view.draw_circle(_to_map(Arena.fountain_position(team)), 6.0, Color(GameConst.team_color(team), 0.35), true, -1.0, true)
 	for relic: HealthRelic in _game.relics:
