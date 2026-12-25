@@ -221,7 +221,7 @@ namespace PilimMoba
                         Log.Write("no version in the answer " + (int)answer.StatusCode);
                     }
                 }
-                catch (WebException error) { Log.Write("asked for the version: " + error.Message); }
+                catch (Exception error) { Log.Write("asked for the version: " + error.Message); }  // Also a broken proxy: the installed version still starts.
             }
             return null;
         }

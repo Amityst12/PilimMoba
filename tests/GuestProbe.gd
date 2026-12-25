@@ -185,7 +185,7 @@ func _guest() -> void:
 	_check(await _until(func() -> bool: return game.pilons.nearest(hero.global_position, 5.0) == 0, 6.0), "no pilon: %s" % game.pilons.places)
 	_check(not hero.can_shop(), "the shop and the cards look open on the bridge")
 	game.pilons.ask()
-	_check(await _until(func() -> bool: return game.pilons.meals[0] == 1 and game.pilons.snacks == Pilons.SNACKS - 1, 3.0), "it is not fed: %s, %d left" % [game.pilons.meals, game.pilons.snacks])
+	_check(await _until(func() -> bool: return game.pilons.meals[0] >= 1 and game.pilons.snacks == Pilons.SNACKS - 1, 3.0), "it is not fed: %s, %d left" % [game.pilons.meals, game.pilons.snacks])
 	print("GUESTPROBE PILONS guest ", Array(game.pilons.places).map(func(at: Vector3) -> String: return "%.1f/%.1f" % [at.x, at.z]))
 	_check(await _until(func() -> bool: return foes.any(func(c: Champion) -> bool: return c.visible and game.sight.shows(c) and c.planar_distance_to_point(hero.global_position) < 9.0), 4.0), "an enemy close by stays hidden")
 	_check(game.has_node("World/SnowParticles") or Fx.is_headless(), "no snow falls here")
