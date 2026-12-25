@@ -5,7 +5,7 @@ extends Node3D
 ## they fall and who gets them; every screen lets them fall by itself, from the same list.
 
 const FIRST: float = 150.0
-const EVERY: float = 200.0
+const EVERY: float = 200.0   ## Also in a stampede: it is over too soon to stop for a feast every two minutes.
 const WARNING: float = 8.0   ## Seconds between the announcement and the first peanut.
 const SHOWER: float = 4.0    ## From the first one to the last one.
 const LASTS: float = 24.0    ## They lie this long after the last one fell.
@@ -43,6 +43,8 @@ var _beams: MultiMeshInstance3D
 func _init(game: Game) -> void:
 	_game = game
 	name = "PeanutRain"  # The same path on every screen, for the calls over the network.
+	if NetworkManager.launch_options.has("no-rain"):
+		next_at = INF
 
 
 func is_coming() -> bool:
@@ -71,8 +73,8 @@ func nearest(from: Vector3, reach: float) -> Vector3:
 func _physics_process(_delta: float) -> void:
 	if not multiplayer.is_server() or _game.phase != Game.Phase.PLAYING or not _game.has_augments():
 		return
-	if _game.game_time >= next_at:
-		next_at = _game.game_time + EVERY / _game.rush()
+	if _game.game_time >= next_at / (_game.rush() if next_at == FIRST else 1.0):
+		next_at = _game.game_time + EVERY
 		begin(_between_the_armies())
 	if points.is_empty() or _game.game_time < starts_at:
 		return

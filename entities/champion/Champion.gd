@@ -1270,6 +1270,10 @@ func pose(from: Array, to: Array, part: float) -> void:
 	is_concealed = from[9] and not puppet
 
 
+func is_own() -> bool:
+	return is_local()
+
+
 func be_puppet(on: bool) -> void:
 	puppet = on
 	_step_from = global_position

@@ -1611,9 +1611,42 @@ func _rpc_command_failed(slot: int, reason: String) -> void:
 	command_failed.emit(slot, reason)
 
 
+# --- The clock of a guest --------------------------------------------------------------------------------------
+
+## In which step the host is, as far as a guest can tell: it runs evenly and follows what the packets say only slowly.
+var host_step: float = -1000.0
+## How unevenly the packets come, in steps.
+var unrest: float = 0.5
+var _steps_heard: float = 0.0
+var _packets: int = 0
+
+
+func hear_step(step: int) -> void:
+	if host_step < 0.0:
+		host_step = float(step)
+	_steps_heard += float(step)
+	_packets += 1
+
+
+func _keep_clock(delta: float) -> void:
+	host_step += delta * float(Engine.physics_ticks_per_second)
+	if _packets == 0:
+		return
+	var off: float = _steps_heard / float(_packets) - host_step
+	_steps_heard = 0.0
+	_packets = 0
+	if absf(off) > 30.0:  # After a silence, or a connection that has become much slower.
+		host_step += off
+	else:
+		host_step += off * 0.05
+		unrest = lerpf(unrest, minf(absf(off), 4.0), 0.03)
+
+
 # --- Local player binding ------------------------------------------------------------------------------------
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not multiplayer.is_server():
+		_keep_clock(delta)
 	if local_champion == null:
 		for champion: Champion in champions:
 			if champion.is_local():

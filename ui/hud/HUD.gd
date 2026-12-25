@@ -12,6 +12,7 @@ const MAP_Z: float = Arena.BASE_HALF_Z + 1.5
 const MAP_ART: Texture2D = preload("res://assets/ui/minimap.webp")
 const MAP_ART_SPAN := Vector2(144.0, 81.0)
 const KEYS: Array[String] = ["ability_q", "ability_w", "ability_e", "ability_r"]
+const SLOW_LINE: int = 220  ## Milliseconds from which on a player is told that the connection is slow.
 const SPELL_KEYS: Array[String] = ["spell_1", "spell_2"]
 const STATS: Array = [
 	["ad", "Attack Damage", Color(1.0, 0.62, 0.45)], ["ap", "Ability Power", Color(0.66, 0.72, 1.0)],
@@ -34,6 +35,8 @@ var _saturation: float = -1.0
 
 # Score plate
 var _clock_label: Label
+var _line_label: Label  ## Frames per second and the delay of the connection.
+var _line_wait: float = 0.0
 var _blue_score_label: Label
 var _red_score_label: Label
 var _faces: Dictionary = {}          # Champion -> HeroBadge
@@ -244,12 +247,30 @@ func _process(delta: float) -> void:
 		if _score_wait <= 0.0:
 			_refresh_scoreboard()
 	_update_pings(delta)
+	_update_line(delta)
 	_minimap_view.queue_redraw()
 	if _minimap_dragging and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_minimap_dragging = false
 		var hold_duration: float = (Time.get_ticks_msec() / 1000.0) - _minimap_drag_start_time
 		if _game and _game.camera_rig:
 			_game.camera_rig.end_minimap_peek(hold_duration)
+
+
+## Shown when the player wants it, and without being asked when the connection is bad.
+func _update_line(delta: float) -> void:
+	_line_wait -= delta
+	if _line_wait > 0.0:
+		return
+	_line_wait = 0.5
+	var delay: int = NetworkManager.delay(NetworkManager.local_id())
+	var slow: bool = delay >= SLOW_LINE
+	var words: PackedStringArray = []
+	if slow:
+		words.append("SLOW CONNECTION")
+	if Settings.show_fps or slow:
+		words.append(("%d FPS" % Engine.get_frames_per_second() if Settings.show_fps else "") + ("   %d ms" % delay if delay > 0 else ""))
+	_line_label.text = "\n".join(words).strip_edges()
+	_line_label.add_theme_color_override("font_color", UI.delay_tint(delay))
 
 
 func _update_pings(delta: float) -> void:
@@ -352,7 +373,17 @@ func _build_score_plate(parent: Control) -> void:
 	sides.add_theme_constant_override("margin_right", 8)
 	sides.add_child(line)
 	mine.add_child(sides)
-	_chrome.append_array([plate, mine])
+	_line_label = UI.outlined(UI.label("", 11, UITheme.TEXT, true), 4)
+	_line_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_line_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_line_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_line_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_line_label.offset_left = -346.0
+	_line_label.offset_right = -240.0
+	_line_label.offset_top = 6.0
+	_line_label.offset_bottom = 40.0
+	parent.add_child(_line_label)
+	_chrome.append_array([plate, mine, _line_label])
 	line.add_child(Glyph.make("swords", 17, UITheme.ACCENT))
 	_kda_label = UI.label("0 / 0 / 0", 15, UITheme.TEXT, true)
 	line.add_child(_kda_label)

@@ -40,6 +40,15 @@ func _run() -> void:
 	if NetworkManager.launch_options.has("lod"):
 		get_tree().root.mesh_lod_threshold = float(NetworkManager.launch_options["lod"])
 	print("LOD threshold ", get_tree().root.mesh_lod_threshold, " quality ", Settings.effective_quality())
+	if NetworkManager.launch_options.has("newer"):  # As if a newer version were out.
+		Updates.latest = "9.8.7"
+		(get_tree().current_scene as Node).call("_show_update")
+	if "server" in shot_list:
+		await _wait(1.6)
+		(get_tree().current_scene as Node).call("_on_server")
+		await _wait(0.6)
+		await _save("server")
+		(get_tree().current_scene as Node)._modal.queue_free()
 	if "menu" in shot_list:
 		await _wait(3.4)
 		await _save("menu")
@@ -75,6 +84,8 @@ func _run() -> void:
 	var with_client: bool = NetworkManager.launch_options.has("wait-client")
 	if with_client:
 		NetworkManager.host(GameConst.DEFAULT_PORT, "Shots")
+	elif NetworkManager.launch_options.has("hosted"):  # With --bind=127.0.0.1 --hidden: a lobby others could join.
+		NetworkManager.host(25390, "Shots")
 	else:
 		NetworkManager.start_practice("Shots")
 	while get_tree().current_scene == null or get_tree().current_scene.name != "Lobby":
@@ -490,7 +501,18 @@ func _observe() -> void:
 		await _wait(0.5)
 		await _save("client_locked")
 		await _match_open()
+		Settings.show_fps = true
+		await _wait(0.8)
 		await _save("client_first")
+		var hud: Node = Game.current.get_node("HUD")
+		hud._refresh_scoreboard()
+		hud._scoreboard_modal.visible = true
+		await _wait(0.4)
+		await _save("client_scores")
+		hud._scoreboard_modal.visible = false
+		if NetworkManager.launch_options.has("first-only"):
+			get_tree().quit()
+			return
 		while Game.current != null and Game.current.phase != Game.Phase.ENDED:
 			await _wait(0.1)
 		if Game.current != null:

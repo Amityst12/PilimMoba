@@ -20,6 +20,7 @@ const GAME_SCENE: String = "res://game/Game.tscn"
 const CONNECT_TIMEOUT: float = 8.0
 ## After a broken connection the game tries this often to get back into the match, with a pause before each time.
 const COMEBACK_TRIES: int = 5
+const HOME: String = "In the same network"
 const COMEBACK_PAUSE: float = 2.0
 const BOT_NAMES: Array[String] = ["Aria", "Bram", "Cora", "Dax", "Elin", "Finn", "Gwen", "Hugo", "Iris", "Juno"]
 
@@ -30,7 +31,7 @@ var in_match: bool = false
 ## Peers whose match scene is ready. It lives here because a fast client can finish before the host does.
 var loaded_peers: Dictionary = {}
 ## Words on the command line that start a test instead of a game.
-const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "guest-probe", "server-probe", "ui-audit", "perk-test"]
+const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "guest-probe", "server-probe", "line-probe", "ui-audit", "perk-test"]
 
 ## A server of its own: nobody plays on this copy, it only keeps the lobby and the matches going.
 var dedicated: bool = false
@@ -64,6 +65,9 @@ var _screenshot_dir: String = ""
 var _run_time: float = 0.0
 ## One of GameConst.MODES.
 var match_mode: String = "mayhem"
+## Player id -> milliseconds to the host and back. The host itself and the bots are not in it.
+var delays: Dictionary = {}
+var _delay_wait: float = 0.0
 
 
 func _ready() -> void:
@@ -247,7 +251,7 @@ static func local_places() -> Array:
 			# 192.168.56 is the network of VirtualBox, whatever Windows calls it.
 			if address.count(".") == 3 and not ["127.", "169.254.", "192.168.56."].any(func(start: String) -> bool: return address.begins_with(start)):
 				var far: bool = ["radmin", "hamachi", "tailscale", "zerotier"].any(func(word: String) -> bool: return title.to_lower().contains(word))
-				result.append([address, title if far else "In the same network"])
+				result.append([address, title if far else HOME])
 	return result
 
 
@@ -289,6 +293,11 @@ func request_spells(spells: PackedStringArray) -> void:
 
 func request_mode(new_mode: String) -> void:
 	_rpc_request_mode.rpc_id(1, new_mode)
+
+
+## New teams by lot.
+func request_mix() -> void:
+	_rpc_request_mix.rpc_id(1)
 
 
 func request_add_bot(team: int) -> void:
@@ -410,7 +419,36 @@ func _process(delta: float) -> void:
 		_come_back(delta)
 	if dedicated:
 		_mind_the_server(delta)
+	_measure_delays(delta)
 	_process_dev_options()
+
+
+## The host tells everybody every two seconds how good each connection is.
+func _measure_delays(delta: float) -> void:
+	_delay_wait -= delta
+	if _delay_wait > 0.0:
+		return
+	_delay_wait = 2.0
+	if mode == Mode.NONE:
+		delays.clear()
+	var line := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if mode != Mode.HOST or line == null:
+		return
+	delays.clear()
+	for id: int in multiplayer.get_peers():
+		delays[id] = int(line.get_peer(id).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
+	if not delays.is_empty():
+		_rpc_delays.rpc(delays)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_delays(all: Dictionary) -> void:
+	delays = all
+
+
+## In milliseconds, 0 where there is none to speak of.
+func delay(id: int) -> int:
+	return int(delays.get(id, 0))
 
 
 ## Nobody sits at a server of its own, so it cleans up by itself.
@@ -456,7 +494,7 @@ func _rpc_register(player_name: String, version: String, key: String) -> void:
 		return
 	var id: int = multiplayer.get_remote_sender_id()
 	if version != GameConst.GAME_VERSION:
-		_reject(id, "Version mismatch: host runs %s, you run %s." % [GameConst.GAME_VERSION, version])
+		_reject(id, "You have version %s, this game needs %s. Get it at github.com/Amityst12/PilimMoba" % [version.left(12), GameConst.GAME_VERSION])
 		return
 	key = key.left(64)
 	if in_match:
@@ -590,6 +628,23 @@ func _rpc_request_mode(new_mode: String) -> void:
 		Settings.last_mode = new_mode
 		Settings.save_settings()
 		_broadcast_lobby()
+
+
+## First the people, so that both teams get as many of them, then the bots.
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_request_mix() -> void:
+	if not multiplayer.is_server() or _sender() != leader or in_match:
+		return
+	var people: Array = players.keys().filter(func(id: int) -> bool: return not bool(players[id]["bot"]))
+	var bots: Array = players.keys().filter(func(id: int) -> bool: return bool(players[id]["bot"]))
+	people.shuffle()
+	bots.shuffle()
+	var blue: bool = randf() < 0.5
+	for id: int in people + bots:
+		players[id]["team"] = GameConst.TEAM_BLUE if blue else GameConst.TEAM_RED
+		blue = not blue
+	_system_chat("New teams were drawn.")
+	_broadcast_lobby()
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -790,6 +845,8 @@ func _parse_launch_options() -> void:
 			add_child.call_deferred(probe)
 	if launch_options.has("server-probe"):
 		add_child.call_deferred((load("res://tests/ServerProbe.gd") as GDScript).new())
+	if launch_options.has("line-probe"):
+		add_child.call_deferred((load("res://tests/LineProbe.gd") as GDScript).new())
 	if launch_options.has("guest-probe"):
 		add_child.call_deferred((load("res://tests/GuestProbe.gd") as GDScript).new())
 	if launch_options.has("return-probe"):

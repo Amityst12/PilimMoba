@@ -111,6 +111,11 @@ func _build_ui() -> void:
 	var version := UI.outlined(UI.label("Version %s   -   everyone in a match needs the same version" % GameConst.GAME_VERSION, 12, Color(0.75, 0.82, 0.92, 0.8)), 3)
 	_enter(version, Rect2(LEFT, 690.0, 420.0, 18.0))
 
+	var updates := Updates.new()
+	updates.known.connect(_show_update)
+	add_child(updates)
+	_show_update()  # Known since the last visit.
+
 	_hero_name = UI.outlined(UI.gild(UI.title("", 40), 54.0), 8)
 	_hero_title = UI.outlined(UI.title("", 15, Color(0.86, 0.94, 1.0)), 5)
 	for spec: Array in [[_hero_name, 628.0, 54.0], [_hero_title, 680.0, 22.0]]:
@@ -121,6 +126,15 @@ func _build_ui() -> void:
 		text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_root.add_child(text)
 	_present(_hero)
+
+
+## A golden button in the corner as soon as something newer is out.
+func _show_update() -> void:
+	if not Updates.is_old():
+		return
+	var button := ForgedButton.make("VERSION %s IS OUT" % Updates.latest, func() -> void: OS.shell_open(Updates.PAGE + "/latest"), Vector2(236.0, 44.0), 14, true)
+	button.tooltip_text = "Opens the download page. Everybody in a match needs the same version."
+	_enter(button, Rect2(1000.0, 24.0, 236.0, 44.0))
 
 
 func _field(value: String, hint: String, longest: int) -> LineEdit:

@@ -46,6 +46,9 @@ var _looks: LookPicker
 var _mine_before: String = ""
 var _crest: MasteryCrest
 var _mode_chips: Dictionary = {}      # mode id -> ForgedButton
+var _mix: ForgedButton
+var _delay_labels: Dictionary = {}    # player id -> Label
+var _delay_wait: float = 0.0
 
 
 func _ready() -> void:
@@ -75,6 +78,10 @@ func _process(delta: float) -> void:
 		_countdown = maxf(0.0, _countdown - delta)
 		_timer_label.text = str(ceili(_countdown))
 		_timer_label.modulate = Color(1.0, 0.45, 0.40) if _countdown <= 5.0 else Color.WHITE
+	_delay_wait -= delta
+	if _delay_wait <= 0.0:
+		_delay_wait = 1.0
+		_show_delays()
 	var mine := StringName(NetworkManager.local_player().get("champion", ""))
 	for id: StringName in _frames:
 		(_frames[id] as AbilitySlot).show_state(0.0, true, true, id == mine, false, delta)
@@ -137,7 +144,14 @@ func _build_header() -> void:
 	var info := UI.outlined(UI.title(mode, 14, UITheme.ICE), 5)
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_place(info, Rect2(964.0, 12.0, 300.0, 32.0))
+	_place(info, Rect2(1074.0, 12.0, 190.0, 32.0))
+	_mix = ForgedButton.make("MIX TEAMS", func() -> void: NetworkManager.request_mix(), Vector2(108.0, 32.0), 11)
+	_mix.tooltip_text = "Draws new teams. Both get as many people."
+	_place(_mix, Rect2(836.0, 12.0, 108.0, 32.0))
+	if NetworkManager.mode != NetworkManager.Mode.OFFLINE:
+		var invite := ForgedButton.make("INVITE", _on_invite, Vector2(108.0, 32.0), 11)
+		invite.tooltip_text = "Copies a message for your friends: where to get the game, how to start it and where to join."
+		_place(invite, Rect2(950.0, 12.0, 108.0, 32.0))
 
 
 func _build_team(team: int, x: float) -> void:
@@ -262,7 +276,7 @@ func _build_center() -> void:
 ## The two hero spells beside the start button, and the book in which they are chosen.
 func _build_spells() -> void:
 	for i: int in range(2):
-		var slot := AbilitySlot.make(44.0, HUD.SPELL_KEYS[i])
+		var slot := AbilitySlot.make(44.0, Keys.label(HUD.SPELL_KEYS[i]))
 		slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		slot.gui_input.connect(func(event: InputEvent) -> void:
 			var click := event as InputEventMouseButton
@@ -336,7 +350,24 @@ func _build_modes() -> void:
 		_mode_chips[id] = chip
 
 
+func _on_invite() -> void:
+	var port: int = NetworkManager.host_port if NetworkManager.mode == NetworkManager.Mode.HOST else Settings.port
+	if ServerPanel.copy_invitation(port):
+		_on_chat("", -1, "The invitation is copied. Paste it in your group.")
+
+
+## How good the connection of each player is.
+func _show_delays() -> void:
+	for id: int in _delay_labels:
+		var text: Variant = _delay_labels[id]
+		var delay: int = NetworkManager.delay(id)
+		if is_instance_valid(text):
+			(text as Label).text = "%d ms" % delay if delay > 0 else ""
+			(text as Label).add_theme_color_override("font_color", UI.delay_tint(delay))
+
+
 func _refresh_choices() -> void:
+	_mix.visible = NetworkManager.leads() and NetworkManager.players.size() > 2
 	for i: int in range(_spell_slots.size()):
 		var id: String = Settings.last_spells[i]
 		_spell_slots[i].show_icon(SpellDB.icon(id), SpellDB.color(id), SpellDB.describe(id, 1))
@@ -459,6 +490,7 @@ func _take_look(look: int) -> void:
 
 
 func _refresh() -> void:
+	_delay_labels.clear()
 	for team: int in _rows:
 		var rows := _rows[team] as VBoxContainer
 		for child: Node in rows.get_children():
@@ -483,6 +515,7 @@ func _refresh() -> void:
 		_select_preview(StringName(mine))
 
 	_refresh_choices()
+	_show_delays()
 	if NetworkManager.leads():
 		_lock_in_button.text = "START THE MATCH"
 		_lock_in_button.disabled = NetworkManager.players.is_empty()
@@ -546,6 +579,13 @@ func _build_player_row(info: Dictionary, team: int) -> Control:
 		text.position = Vector2(12.0, spec[1])
 		text.size = Vector2(SLOT.x - 24.0, spec[2])
 		inside.add_child(text)
+	if not is_bot:
+		var delay := UI.outlined(UI.label("", 11, UITheme.TEXT, true), 5)
+		delay.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if is_blue else HORIZONTAL_ALIGNMENT_LEFT
+		delay.position = Vector2(SLOT.x - 116.0 if is_blue else 38.0, 8.0)
+		delay.size = Vector2(76.0, 18.0)
+		inside.add_child(delay)
+		_delay_labels[int(info["id"])] = delay
 	if int(info.get("mastery", 0)) > 0:
 		var crest := MasteryCrest.make(int(info["mastery"]), 27.0)
 		crest.position = Vector2(SLOT.x - 36.0 if is_blue else 7.0, 4.0)

@@ -7,6 +7,9 @@ signal go_in
 
 const LEASE: int = 43200  ## Seconds for which the router is asked to let friends in.
 
+## The address of this home on the internet, once the router has let the port in.
+static var outside: String = ""
+
 var _port: int = GameConst.DEFAULT_PORT
 var _state: Label
 var _rows: VBoxContainer
@@ -48,6 +51,12 @@ func _build() -> void:
 		_add_row("No network was found", "")
 	_router = _add_row("Over the internet", "", "OPEN", _ask)[0]
 	_router.text = "closed. Your router has to let UDP port %d in." % _port
+	var invite := ForgedButton.make("COPY AN INVITATION FOR YOUR FRIENDS", Callable(), Vector2(620.0, 38.0), 13)
+	invite.tooltip_text = "Everything they need to know in one message: where to get the game, how to start it and where to join."
+	invite.pressed.connect(func() -> void:
+		if copy_invitation(_port):
+			invite.text = "COPIED. PASTE IT IN YOUR GROUP")
+	page.add_child(invite)
 	var note := UI.label("If Windows asks about the firewall, allow it. Without a router that can be opened, a virtual network such as Radmin VPN or Hamachi works as well.", 12, UITheme.TEXT_DIM)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = 620.0
@@ -162,9 +171,18 @@ func _router_said(address: String) -> void:
 	elif is_shared(address):
 		_router.text = "your provider shares its address, nobody can get in."
 	else:
+		outside = address
 		_router.text = address if _port == GameConst.DEFAULT_PORT else "%s:%d" % [address, _port]
 		DisplayServer.clipboard_set(_router.text)
 		_open.text = "COPIED"
+
+
+## Puts a message for the friends on the clipboard. False without any network.
+static func copy_invitation(port: int) -> bool:
+	var place: Array = Updates.meeting_place()
+	if not place.is_empty():
+		DisplayServer.clipboard_set(Updates.invitation(place[0], place[1], port))
+	return not place.is_empty()
 
 
 ## Addresses that only exist inside a home or inside the network of a provider.

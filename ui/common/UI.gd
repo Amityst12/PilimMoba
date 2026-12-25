@@ -3,6 +3,11 @@ extends RefCounted
 ## Small factory helpers for building UI in code.
 
 
+## Green, yellow or red for the delay of a connection.
+static func delay_tint(milliseconds: int) -> Color:
+	return Color(0.55, 0.92, 0.66) if milliseconds < 80 else Color(1.0, 0.84, 0.42) if milliseconds < 160 else Color(1.0, 0.48, 0.42)
+
+
 static func label(text: String, size: int = 15, color: Color = UITheme.TEXT, bold: bool = false) -> Label:
 	var l := Label.new()
 	l.text = text

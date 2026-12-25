@@ -66,6 +66,8 @@ func _ready() -> void:
 		await _cards()
 	if only.is_empty() or only.has("abilities"):
 		await _abilities()
+	if only.is_empty() or only.has("updates"):
+		_updates()
 	if only.is_empty() or only.has("rain"):
 		await _rain()
 	if only.is_empty() or only.has("effects"):
@@ -106,6 +108,24 @@ func _ready() -> void:
 func _on_damaged(amount: float, _source: Entity, target: Champion) -> void:
 	var log: Dictionary = _causes.get_or_add(target, {})
 	log[target.last_cause] = float(log.get(target.last_cause, 0.0)) + amount
+
+
+## Versions on GitHub and the message for the friends. Nothing is asked over the network here.
+func _updates() -> void:
+	_subject = "updates"
+	_check(Updates.read("{\"tag_name\":\"v2.10.3\",\"html_url\":\"https://bad.example\"}") == "2.10.3", "the version is not read")
+	for junk: String in ["", "[]", "{}", "nothing", "{\"tag_name\":7}", "{\"tag_name\":\"v2.1\"}", "{\"tag_name\":\"v2.1.0; rm\"}", "{\"tag_name\":\"v2.1.0\\n\"}"]:
+		_check(Updates.read(junk) == "", "read %s out of %s" % [Updates.read(junk), junk])
+	_check(Updates.is_newer("2.10.0", "2.9.9") and Updates.is_newer("3.0.0", "2.9.9") and Updates.is_newer("2.1.1", "2.1.0"), "newer")
+	_check(not Updates.is_newer("2.1.0", "2.1.0") and not Updates.is_newer("2.0.9", "2.1.0") and not Updates.is_newer("", "2.1.0"), "not newer")
+	var before: String = Updates.latest
+	Updates.latest = GameConst.GAME_VERSION
+	var text: String = Updates.invitation("26.10.20.30", "Radmin VPN", GameConst.DEFAULT_PORT)
+	_check(text.contains("/download/v%s/PilimMoba-%s.zip" % [GameConst.GAME_VERSION, GameConst.GAME_VERSION]) and text.contains("Radmin VPN") and text.ends_with("\n26.10.20.30"), text)
+	Updates.latest = "0.0.1"
+	text = Updates.invitation("192.168.1.7", NetworkManager.HOME, 7800)
+	_check(not text.contains("http") and text.contains(GameConst.GAME_VERSION) and text.ends_with("\n192.168.1.7:7800"), text)
+	Updates.latest = before
 
 
 ## Golden peanuts: fair places, a warning first, one taker each, and all gone in the end.

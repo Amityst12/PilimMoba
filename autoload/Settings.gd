@@ -59,6 +59,7 @@ var screen_shake: bool = true
 ## The hints of the first match. They go away for good when they are through or closed.
 var first_steps: bool = true
 var quick_cast: bool = false  ## Abilities go off when the key goes down, without aiming first.
+var look_for_updates: bool = true  ## The main menu asks GitHub which version is the newest.
 var keys: Dictionary = {}     ## action -> physical key, only what differs from the usual keys (Keys)
 var _quality_override: int = -1
 
@@ -110,6 +111,7 @@ func load_settings() -> void:
 	camera_locked = config.get_value("game", "camera_locked", camera_locked)
 	screen_shake = config.get_value("game", "screen_shake", screen_shake)
 	quick_cast = config.get_value("game", "quick_cast", quick_cast)
+	look_for_updates = config.get_value("game", "look_for_updates", look_for_updates)
 	first_steps = config.get_value("game", "first_steps", first_steps)
 	keys = config.get_value("game", "keys", keys)
 
@@ -151,6 +153,7 @@ func save_settings() -> void:
 	config.set_value("game", "camera_locked", camera_locked)
 	config.set_value("game", "screen_shake", screen_shake)
 	config.set_value("game", "quick_cast", quick_cast)
+	config.set_value("game", "look_for_updates", look_for_updates)
 	config.set_value("game", "first_steps", first_steps)
 	config.set_value("game", "keys", keys)
 	config.save(SETTINGS_PATH)

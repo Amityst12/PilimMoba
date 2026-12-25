@@ -309,6 +309,7 @@ func _on_velocity_computed(safe_velocity: Vector3) -> void:
 		if not is_winding_up():
 			turn_towards_direction(velocity, get_physics_process_delta_time(), 10.0)
 	net_position = global_position
+	net_tick = Engine.get_physics_frames()
 	net_velocity = velocity
 
 

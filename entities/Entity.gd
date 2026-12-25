@@ -15,6 +15,7 @@ enum Kind { CHAMPION, MINION, TOWER, NEXUS }
 const CONTROL: Array[int] = [GameConst.Status.SLOW, GameConst.Status.STUN, GameConst.Status.ROOT, GameConst.Status.SILENCE]
 const FLASH_TIME: float = 0.08
 const FLASH_PAUSE: float = 0.14  ## A body under constant fire blinks instead of staying white.
+const WALKS_ON: float = 8.0  ## Steps that a guest lets a unit walk on without having heard of it.
 
 ## Gameplay collision radius (all gameplay hit tests are 2D circles on the XZ plane).
 @export var radius: float = 0.5
@@ -38,6 +39,7 @@ var push: Vector3 = Vector3.ZERO
 static var swings: int = 0
 static var whiffs: int = 0
 var net_velocity: Vector3 = Vector3.ZERO
+var net_tick: int = 0  ## The step of the host in which the unit was there.
 var net_yaw: float = 0.0
 var health: float = 100.0
 var max_health: float = 100.0
@@ -77,7 +79,12 @@ var _windup_end: float = -1.0
 var _windup_target_id: int = -1
 
 # --- Client-side presentation ---------------------------------------------------
-var _since_sync: float = 0.0
+## What a guest heard about the place of this unit: where it was, in which step of the host, and where it was going.
+var _heard: PackedVector3Array = []
+var _heard_at: PackedInt32Array = []
+var _heard_speed: Vector3 = Vector3.ZERO
+var _drift: Vector3 = Vector3.ZERO  ## How far the unit is still shown from there. Fades.
+var _astray: bool = true            ## Something else moved the unit here, or nothing has been heard yet.
 var _flash_left: float = -FLASH_PAUSE
 var _seen_health: float = -1.0
 var _squash: float = 0.0
@@ -147,6 +154,7 @@ func _simulate(delta: float) -> void:
 		statuses.dirty = false
 		_on_effects_changed()
 	net_position = global_position
+	net_tick = Engine.get_physics_frames()
 	net_velocity = velocity + push if push.length_squared() > 0.6 else velocity
 	if visual:
 		net_yaw = visual.rotation.y
@@ -202,16 +210,50 @@ func is_solid() -> bool:
 
 
 func _process(delta: float) -> void:
-	if not multiplayer.is_server() and mobile and not carried and not puppet:
-		_since_sync += delta
-		var target: Vector3 = net_position + net_velocity * minf(_since_sync, 0.12)
-		if global_position.distance_squared_to(target) > 16.0:
-			global_position = target
+	if not multiplayer.is_server() and mobile:
+		if carried or puppet:
+			_astray = true
 		else:
-			global_position = global_position.lerp(target, 1.0 - exp(-delta * 18.0))
-		if visual:
-			visual.rotation.y = lerp_angle(visual.rotation.y, net_yaw, 1.0 - exp(-delta * 14.0))
+			_follow(delta)
 	_update_presentation(delta)
+
+
+## A guest shows a unit where it was a moment ago, between two places it has heard of. That way it walks as evenly as
+## on the host, however unevenly the packets come. Only when one is lost does the unit simply walk on for a while.
+func _follow(delta: float) -> void:
+	var seen: Vector3 = _heard_place(Game.current.host_step - _behind()) if Game.current else net_position
+	if _astray:
+		_astray = false
+		_drift = global_position - seen
+	_drift = Vector3.ZERO if _drift.length_squared() > 16.0 else _drift * exp(-delta * 18.0)
+	global_position = seen + _drift
+	if visual:
+		visual.rotation.y = lerp_angle(visual.rotation.y, net_yaw, 1.0 - exp(-delta * 14.0))
+
+
+## In steps of the host. The own hero answers almost at once; the others are shown a little later, so that they are
+## hardly ever in a wrong place. tests/LineProbe.gd measures both.
+func _behind() -> float:
+	return 0.5 if is_own() else 0.5 * synchronizer.replication_interval * 60.0 + Game.current.unrest * 2.0
+
+
+func is_own() -> bool:
+	return false
+
+
+func _heard_place(step: float) -> Vector3:
+	var last: int = _heard.size() - 1
+	if last < 0:
+		return net_position
+	if step >= _heard_at[last]:
+		return _heard[last] + _heard_speed * minf(step - _heard_at[last], WALKS_ON) / 60.0
+	for i: int in range(last, 0, -1):
+		if step >= _heard_at[i - 1]:
+			var part: float = (step - _heard_at[i - 1]) / float(_heard_at[i] - _heard_at[i - 1])
+			if _heard[i].distance_squared_to(_heard[i - 1]) > 16.0:  # A jump stays a jump.
+				return _heard[i - 1] if part < 0.5 else _heard[i]
+			return _heard[i - 1].lerp(_heard[i], part)
+	return _heard[0]
 
 
 ## Where the unit is seen on screen. Camera, health bars and rings follow this position.
@@ -220,7 +262,19 @@ func display_position() -> Vector3:
 
 
 func _on_synchronized() -> void:
-	_since_sync = 0.0
+	var game := Game.current
+	if not mobile or game == null or (not _heard_at.is_empty() and net_tick <= _heard_at[-1]):
+		return
+	game.hear_step(net_tick)
+	var shown: float = game.host_step - _behind()
+	var before: Vector3 = _heard_place(shown)
+	_heard.append(net_position)
+	_heard_at.append(net_tick)
+	_heard_speed = net_velocity
+	if _heard.size() > 5:
+		_heard.remove_at(0)
+		_heard_at.remove_at(0)
+	_drift += before - _heard_place(shown)
 
 
 # --- Virtual hooks ------------------------------------------------------------------

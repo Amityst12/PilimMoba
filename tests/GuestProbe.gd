@@ -17,6 +17,7 @@ func _ready() -> void:
 	Profile._data = {"counts": {}, "heroes": {}, "cards": {}, "trophies": {}}
 	if NetworkManager.launch_options.has("host"):
 		await _host()
+		print("GUESTPROBE HOST %d checks, %d failed%s" % [_checks, _failed.size(), "" if _failed.is_empty() else ": " + "; ".join(_failed)])
 	else:
 		await _guest()
 		print("GUESTPROBE %d checks, %d failed%s" % [_checks, _failed.size(), "" if _failed.is_empty() else ": " + "; ".join(_failed)])
@@ -55,6 +56,11 @@ func _host() -> void:
 	for i: int in range(6):
 		NetworkManager.request_add_bot(GameConst.TEAM_BLUE if i % 2 == 0 else GameConst.TEAM_RED)
 	await _wait(3.0)
+	for draw: int in range(6):  # Whoever sits where: both teams get as many people and as many heroes.
+		NetworkManager.request_mix()
+		var sides: Array = NetworkManager.players.values().filter(func(info: Dictionary) -> bool: return not bool(info["bot"])).map(func(info: Dictionary) -> int: return int(info["team"]))
+		_check(sides.size() == 2 and sides[0] != sides[1], "both people in one team")
+		_check(absi(NetworkManager.team_count(GameConst.TEAM_BLUE) - NetworkManager.team_count(GameConst.TEAM_RED)) <= 1, "uneven teams")
 	NetworkManager.start_match()
 	await _until(_playing, 40.0)
 	var game := Game.current
@@ -102,6 +108,7 @@ func _guest() -> void:
 	NetworkManager.request_spells(PackedStringArray(["ghost", "barrier"]))
 	NetworkManager.send_chat("שלום לכולם")
 	await _wait(1.2)
+	_check(await _until(func() -> bool: return NetworkManager.delay(multiplayer.get_unique_id()) > 0, 4.0), "no delay told")
 	var mine: Dictionary = NetworkManager.players[multiplayer.get_unique_id()]
 	_check(mine["champion"] == "duckduck" and int(mine["look"]) == 2, "hero or look: %s" % [mine])
 	_check(int(mine["mastery"]) == Profile.level("duckduck") and int(mine["mastery"]) > 0, "the mastery in the lobby")

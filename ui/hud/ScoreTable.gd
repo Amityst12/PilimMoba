@@ -70,6 +70,11 @@ func _row(champion: Champion, tint: Color, game: Game) -> Control:
 		sign.tooltip_text = "Your nemesis: get even for %d gold" % GameConst.REVENGE_GOLD
 		top.add_child(sign)
 	top.add_child(player)
+	var delay: int = NetworkManager.delay(champion.owner_peer_id)
+	if delay > 0:
+		var line_label := UI.label("%d ms" % delay, 10, UI.delay_tint(delay))
+		line_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(line_label)
 	for id: String in champion.augments:
 		var gem := UI.panel(_cell_style(AugmentDB.color(id)))
 		gem.custom_minimum_size = Vector2(18, 18)
