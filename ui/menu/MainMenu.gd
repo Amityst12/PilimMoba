@@ -48,6 +48,7 @@ func _enter(control: Control, rect: Rect2) -> Control:
 	control.size = rect.size
 	control.modulate.a = 0.0
 	_root.add_child(control)
+	control.size = rect.size  # Outside the tree it was measured with a wider font.
 	var tween := control.create_tween().set_parallel()
 	tween.tween_property(control, "position:x", rect.position.x, 0.55).set_delay(_stagger).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(control, "modulate:a", 1.0, 0.4).set_delay(_stagger)

@@ -393,7 +393,10 @@ func _build_score_plate(parent: Control) -> void:
 	var settings := UI.button("", _open_settings, 34)
 	settings.flat = true
 	settings.tooltip_text = "Settings (Esc)"
-	settings.add_child(UI.full_rect(Glyph.make("gear", 18, UITheme.ACCENT)))
+	var middle := UI.full_rect(CenterContainer.new())
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	middle.add_child(Glyph.make("gear", 20, UITheme.ACCENT))
+	settings.add_child(middle)
 	line.add_child(settings)
 	for side: Control in [line.get_child(0), settings]:
 		side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -504,6 +507,7 @@ func _build_hotbar(parent: Control) -> void:
 		style.set_content_margin_all(2)
 		_shop_button.add_theme_stylebox_override(look, style)
 	_place(dock, _shop_button, Rect2(738, 104, 60, 23))
+	_shop_button.size = Vector2(60, 23)  # Outside the tree it was measured with a wider font.
 
 	_recall_container = Control.new()
 	_recall_container.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -613,7 +617,7 @@ func _build_scoreboard(parent: Control) -> void:
 # --- Minimap ----------------------------------------------------------------------------------
 
 func _build_minimap(parent: Control) -> void:
-	var frame := ForgedPanel.make(6, 12.0, 0.0)
+	var frame := ForgedPanel.make(6, 6.0, 0.0)
 	frame.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	frame.offset_left = -MINIMAP.x - 22.0
 	frame.offset_top = -MINIMAP.y - 22.0

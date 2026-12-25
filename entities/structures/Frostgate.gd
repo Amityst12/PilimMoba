@@ -29,6 +29,7 @@ func _ready() -> void:
 	var swirl := ShaderMaterial.new()
 	swirl.shader = preload("res://assets/shaders/vortex.gdshader")
 	swirl.set_shader_parameter("tint", GameConst.team_color(team).lightened(0.12))
+	light.light_color = GameConst.team_color(team)
 	var pad := PlaneMesh.new()
 	pad.size = Vector2(4.0, 4.0)
 	var gate := QuadMesh.new()

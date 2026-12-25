@@ -145,6 +145,7 @@ func _dropdown_row(text: String, items: Array[String], selected_idx: int, on_sel
 	l.custom_minimum_size.x = 140
 	row.add_child(l)
 	var opt := OptionButton.new()
+	opt.fit_to_longest_item = false
 	for i in range(items.size()):
 		opt.add_item(items[i], i)
 	opt.selected = clampi(selected_idx, 0, items.size() - 1)

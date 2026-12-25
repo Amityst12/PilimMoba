@@ -31,11 +31,11 @@ func setup(game: Game) -> void:
 			func() -> bool: return _walked > 14.0],
 		["Your abilities", "[b]%s  %s  %s[/b]: hold the key to aim, let go to cast. After a level up click the [b]+[/b] above one of them." % [_key("ability_q"), _key("ability_w"), _key("ability_e")],
 			func() -> bool: return _casts >= 3],
-		["Let the minions go first", "Towers shoot at whoever comes near without minions. The big [b]elephants[/b] break them: walk with those.",
+		["Minions go first", "Towers shoot at whoever comes near without minions. The big [b]elephants[/b] break them: walk with those.",
 			func() -> bool: return _shown_for > 14.0],
 		["Spend your gold", "After a fall the shop is open: [b]%s[/b]. What it recommends suits your hero." % _key("shop"),
 			func() -> bool: return _game.local_champion.items.size() > _bag],
-		["Talk to your friends", "Hold [b]%s[/b] for signals, [b]%s[/b] for stickers. [b]%s[/b] writes." % [_key("ping"), _key("taunt"), _key("chat")],
+		["Talk to friends", "Hold [b]%s[/b] for signals, [b]%s[/b] for stickers. [b]%s[/b] writes." % [_key("ping"), _key("taunt"), _key("chat")],
 			func() -> bool: return _shown_for > 14.0],
 	]
 	if not game.has_augments():

@@ -17,6 +17,12 @@ const MINION_SIZE: Vector2 = Vector2(44.0, 5.0)
 const STRUCTURE_SIZE: Vector2 = Vector2(112.0, 9.0)
 const CHAMPION_SIZE: Vector2 = Vector2(98.0, 11.0)
 const MONSTER_SIZE: Vector2 = Vector2(60.0, 7.0)
+## The tallest heroes reach over the common height of a bar: so many meters on top of it.
+const LIFT: Dictionary = {"duckduck": 0.8, "rogo": 0.65, "oran": 0.4}
+
+
+static func _bar_height(entity: Entity) -> float:
+	return entity.bar_height + (float(LIFT.get((entity as Champion).champion_id, 0.0)) if entity is Champion else 0.0)
 
 
 ## `weight` scales the size: 1 for normal text, more for abilities and kills.
@@ -100,7 +106,10 @@ func _draw() -> void:
 	var local_team: int = _game.local_team()
 	var vp_size: Vector2 = get_viewport_rect().size
 
-	for entity: Entity in _game.entities.values():
+	# Heroes last: their bars lie on top of those of the lane.
+	var bars: Array = _game.entities.values().filter(func(one: Variant) -> bool: return not one is Champion)
+	bars.append_array(_game.champions)
+	for entity: Entity in bars:
 		if entity == null or entity.dead or not entity.is_inside_tree() or not entity.visible:
 			continue
 
@@ -108,7 +117,7 @@ func _draw() -> void:
 		if not _game.sight.shows(entity) or (entity.is_structure() and _game.sight.hides(entity.global_position)):
 			continue
 
-		var head_pos: Vector3 = entity.display_position() + Vector3(0.0, entity.bar_height, 0.0)
+		var head_pos: Vector3 = entity.display_position() + Vector3(0.0, _bar_height(entity), 0.0)
 		if camera.is_position_behind(head_pos):
 			continue
 
@@ -131,7 +140,7 @@ func _draw_crests(camera: Camera3D) -> void:
 		var age: float = now - champion.crest_since
 		if age > CREST_TIME or champion.dead or not _game.sight.shows(champion):
 			continue
-		var head: Vector3 = champion.display_position() + Vector3(0.0, champion.bar_height, 0.0)
+		var head: Vector3 = champion.display_position() + Vector3(0.0, _bar_height(champion), 0.0)
 		if camera.is_position_behind(head):
 			continue
 		var p: float = clampf(age / 0.3, 0.0, 1.0) - 1.0
@@ -147,7 +156,7 @@ func _draw_stickers(camera: Camera3D) -> void:
 		var age: float = now - champion.sticker_since
 		if champion.sticker < 0 or age > StickerDB.TIME or not _game.sight.shows(champion):
 			continue
-		var head: Vector3 = champion.display_position() + Vector3(0.0, champion.bar_height, 0.0)
+		var head: Vector3 = champion.display_position() + Vector3(0.0, _bar_height(champion), 0.0)
 		if camera.is_position_behind(head):
 			continue
 		var p: float = clampf(age / 0.24, 0.0, 1.0) - 1.0

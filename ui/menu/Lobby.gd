@@ -130,12 +130,12 @@ func _build_ui() -> void:
 
 func _build_header() -> void:
 	_place(ForgedButton.make("LEAVE", _on_leave, Vector2(92.0, 32.0), 13), Rect2(16.0, 12.0, 92.0, 32.0))
-	var heading := UI.outlined(UI.gild(UI.title("CHOOSE YOUR CHAMPION", 25), 34.0), 6)
+	var heading := UI.outlined(UI.gild(UI.title("CHOOSE YOUR CHAMPION", 22), 34.0), 6)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(heading, Rect2(340.0, 10.0, 600.0, 34.0))
 	_timer_label = UI.outlined(UI.title("30", 24, Color(1.0, 0.93, 0.76)), 6)
 	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_timer_label, Rect2(600.0, 44.0, 80.0, 30.0))
+	_place(_timer_label, Rect2(836.0, 48.0, 108.0, 30.0))
 	var mode: String = "PRACTICE"
 	if NetworkManager.mode == NetworkManager.Mode.HOST:
 		mode = "YOU HOST   PORT %d" % NetworkManager.host_port

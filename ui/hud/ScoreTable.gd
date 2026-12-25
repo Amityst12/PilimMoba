@@ -64,6 +64,7 @@ func _row(champion: Champion, tint: Color, game: Game) -> Control:
 	player.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	player.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var top := UI.hbox(2)
+	top.custom_minimum_size.y = 18.0  # The rows stay level, with or without augments.
 	middle.add_child(top)
 	if game.is_nemesis(champion):
 		var sign := UI.texture_rect(NEMESIS, Vector2(17, 17))
@@ -100,6 +101,7 @@ func _row(champion: Champion, tint: Color, game: Game) -> Control:
 			cell.add_child(UI.texture_rect(ItemDB.icon(champion.items[i]), Vector2(18, 18)))
 		bag.add_child(cell)
 	var numbers := UI.vbox(1)
+	numbers.custom_minimum_size.x = 80.0
 	numbers.alignment = BoxContainer.ALIGNMENT_CENTER
 	line.add_child(numbers)
 	var kda := UI.label("%d / %d / %d" % [champion.kills, champion.deaths, champion.assists], 15, UITheme.TEXT, true)

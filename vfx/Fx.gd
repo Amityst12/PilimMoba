@@ -325,6 +325,9 @@ static func shards(parent: Node, pos: Vector3, color: Color, amount: int, speed:
 	particles.angular_velocity_min = -400.0
 	particles.angular_velocity_max = 400.0
 	particles.angle_max = 360.0
+	particles.particle_flag_rotate_y = true  # Without it solid pieces do not turn, and look like one block.
+	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	particles.emission_sphere_radius = size * 2.0
 	var key: String = "shard_%s_%.2f" % [color.to_html(false), size]
 	if not _materials.has(key):
 		var prism := PrismMesh.new()
@@ -398,9 +401,9 @@ static func shockwave(parent: Node, pos: Vector3, radius: float, color: Color) -
 	holder.global_position = Vector3(pos.x, 0.0, pos.z)
 	var ring: MeshInstance3D = ground_decal(holder, radius, SHAPE_RING, Color(color.lightened(0.3), 1.0))
 	var material: ShaderMaterial = ring.material_override
-	material.set_shader_parameter("edge_width", 0.18)
+	material.set_shader_parameter("edge_width", 0.18 * minf(1.0, 3.4 / radius))
 	ring.scale = Vector3(0.3, 1.0, 0.3)
-	var filled: float = 0.6 * minf(1.0, 2.6 / radius)  # A wide one stays a wave and does not cover the fight.
+	var filled: float = 0.6 * minf(1.0, 2.6 / radius) if radius < 8.0 else 0.0  # A wide one stays a wave and does not cover the fight.
 	var disc: MeshInstance3D = ground_decal(holder, radius, SHAPE_DISC, Color(color, filled))
 	var disc_material: ShaderMaterial = disc.material_override
 	disc_material.set_shader_parameter("fill_alpha", 0.55)

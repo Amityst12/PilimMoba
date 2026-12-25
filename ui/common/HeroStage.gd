@@ -97,6 +97,6 @@ func show_hero(data: ChampionData, tint: Color, look: int = 0) -> RiggedChampion
 		head = (skeleton.global_transform * skeleton.get_bone_global_rest(skeleton.find_bone("head"))).origin.y
 	_plinth.scale = Vector3.ONE * clampf(head / 1.4, 0.9, 1.6)
 	var target := Vector3(0.0, head * 0.74, 0.0)
-	var eye: Vector3 = target + Vector3(0.0, 0.13, 1.0).normalized() * head * 5.1
+	var eye: Vector3 = target + Vector3(0.0, 0.13, 1.0).normalized() * head * 5.5
 	_camera.transform = Transform3D(Basis.looking_at(target - eye), eye)
 	return _model
