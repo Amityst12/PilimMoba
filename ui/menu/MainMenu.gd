@@ -92,14 +92,16 @@ func _build_ui() -> void:
 	_enter(_address_edit, Rect2(LEFT, 418.0, 244.0, 48.0))
 	_enter(ForgedButton.make("JOIN", _on_join, Vector2(100.0, 48.0), 17), Rect2(LEFT + 252.0, 418.0, 100.0, 48.0))
 
-	var part: float = (WIDE - 18.0) / 4.0
-	var small: Array = [["VOICES", _on_voices], ["SETTINGS", _on_settings], ["CONTROLS", _toggle_controls], ["QUIT", func() -> void: get_tree().quit()]]
-	for i: int in range(4):
-		_enter(ForgedButton.make(small[i][0], small[i][1], Vector2(part, 38.0), 11), Rect2(LEFT + float(i) * (part + 6.0), 482.0, part, 38.0))
+	var small: Array = [[["YOUR MATCHES", _on_history], ["VOICES", _on_voices]],
+		[["SETTINGS", _on_settings], ["CONTROLS", _toggle_controls], ["QUIT", func() -> void: get_tree().quit()]]]
+	for row: int in range(small.size()):
+		var part: float = (WIDE + 6.0) / float(small[row].size()) - 6.0
+		for i: int in range(small[row].size()):
+			_enter(ForgedButton.make(small[row][i][0], small[row][i][1], Vector2(part, 38.0), 12), Rect2(LEFT + float(i) * (part + 6.0), 482.0 + 44.0 * float(row), part, 38.0))
 
 	_status = UI.outlined(UI.label("", 15, UITheme.TEXT, true), 5)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_enter(_status, Rect2(LEFT, 530.0, WIDE, 60.0))
+	_enter(_status, Rect2(LEFT, 574.0, WIDE, 60.0))
 
 	var version := UI.outlined(UI.label("Version %s   -   everyone in a match needs the same version" % GameConst.GAME_VERSION, 12, Color(0.75, 0.82, 0.92, 0.8)), 3)
 	_enter(version, Rect2(LEFT, 690.0, 420.0, 18.0))
@@ -225,6 +227,10 @@ func _on_join() -> void:
 
 func _on_settings() -> void:
 	_open(SettingsPanel.new())
+
+
+func _on_history() -> void:
+	_open(HistoryPanel.new())
 
 
 func _on_voices() -> void:

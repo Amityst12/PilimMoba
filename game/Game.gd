@@ -379,6 +379,11 @@ func rush() -> float:
 	return GameConst.RUSH if NetworkManager.match_mode == "stampede" else 1.0
 
 
+## What is left of the damage that a tower or the Nexus takes at this time of the match.
+func siege_factor() -> float:
+	return GameConst.siege_factor(game_time * rush()) * (GameConst.RUSH_WALLS if rush() > 1.0 else 1.0)
+
+
 func has_augments() -> bool:
 	return NetworkManager.match_mode != "aram"
 
@@ -1319,6 +1324,7 @@ func _rpc_match_over(winner: int, time: float, best_id: int, numbers: Dictionary
 	mvp = get_entity(best_id) as Champion
 	game_time = time
 	phase_changed.emit(phase)
+	MatchLog.add(self)
 	if Settings.music_volume < 0.02:  # Otherwise the music says it.
 		Sfx.play("victory" if winner == local_team() else "defeat")
 	_play_finale(winner)

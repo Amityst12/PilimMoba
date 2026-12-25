@@ -82,6 +82,7 @@ const RUSH_HASTE: float = 100.0
 const RUSH_ATTACK_SPEED: float = 1.25
 const RUSH_RESPAWN: float = 0.7
 const RUSH_SPELLS: float = 0.55
+const RUSH_WALLS: float = 0.62   ## Damage to towers and the Nexus, or the first good fight would decide everything.
 
 enum PingType { ALERT, DANGER, ON_MY_WAY, ASSIST, ALL_IN, DEFEND, WAIT }
 

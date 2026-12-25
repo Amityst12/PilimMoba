@@ -44,6 +44,8 @@ func _run() -> void:
 		await _wait(3.4)
 		await _save("menu")
 		await _measure("menu", 1.5)
+	if "history" in shot_list:
+		await _history()
 	if "booth" in shot_list:
 		await _booth(String(NetworkManager.launch_options.get("say", "")))
 	if NetworkManager.launch_options.has("join"):
@@ -1194,6 +1196,26 @@ func _booth(folder: String) -> void:
 	print("BOOTH pick after delete: ", Voices.has("amit/pick"))
 	booth.close()
 	await _wait(0.3)
+
+
+## The page of past matches with made-up ones.
+func _history() -> void:
+	var menu: Variant = get_tree().current_scene
+	menu._on_history()
+	await _wait(0.4)
+	await _save("history_empty")
+	(menu._modal.get_child(1).get_child(0) as HistoryPanel).closed.emit()
+	await _wait(0.2)
+	seed(4)
+	for i: int in range(17):
+		MatchLog.sample.append({"when": int(Time.get_unix_time_from_system()) - (17 - i) * 21000, "mode": ["mayhem", "stampede", "aram"][i % 3 if i % 5 == 0 else 0], "hero": String(ChampionDB.IDS[[0, 7, 2, 7, 4][i % 5]]),
+				"won": randf() < 0.6, "k": randi_range(2, 19), "d": randi_range(3, 14), "a": randi_range(8, 34), "level": randi_range(14, 18), "time": randi_range(540, 1400), "best": randf() < 0.25, "damage": randi_range(21000, 88000), "gold": 12000})
+	menu._on_history()
+	await _wait(0.4)
+	await _save("history")
+	MatchLog.sample.clear()
+	(menu._modal.get_child(1).get_child(0) as HistoryPanel).closed.emit()
+	await _wait(0.2)
 
 
 ## Everything that makes a hero speak.

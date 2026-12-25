@@ -314,7 +314,7 @@ func _build_modes() -> void:
 	var row := UI.hbox(6)
 	_place(row, Rect2(118.0, 12.0, 306.0, 32.0))
 	for id: String in GameConst.MODES:
-		var chip := ForgedButton.make(String(GameConst.MODES[id]["name"]).to_upper(), func() -> void: NetworkManager.request_mode(id), Vector2(150.0, 32.0), 12)
+		var chip := ForgedButton.make(String(GameConst.MODES[id]["name"]).to_upper(), func() -> void: NetworkManager.request_mode(id), Vector2(126.0, 32.0), 11)
 		chip.tooltip_text = GameConst.MODES[id]["text"]
 		row.add_child(chip)
 		_mode_chips[id] = chip
