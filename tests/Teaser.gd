@@ -54,12 +54,16 @@ func run(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 		if pet is Node3D:
 			(pet as Node3D).visible = false
 	var wanted: String = String(NetworkManager.launch_options.get("take", ""))
-	for take: Array in [["yard", _yard], ["title", _title], ["wrench", _wrench], ["grow", _grow], ["ram", _ram], ["ride", _ride],
-			["land", _land], ["drone", _drone], ["strike", _strike], ["player", _player], ["finale", _finale]]:
+	for take: Array in _takes():
 		if wanted == "" or String(take[0]) in wanted.split(","):
 			await _set_up()
 			await (take[1] as Callable).call()
 	Engine.time_scale = 1.0
+
+
+func _takes() -> Array:
+	return [["yard", _yard], ["title", _title], ["wrench", _wrench], ["grow", _grow], ["ram", _ram], ["ride", _ride],
+			["land", _land], ["drone", _drone], ["strike", _strike], ["player", _player], ["finale", _finale]]
 
 
 # --- The tools of the trade ---------------------------------------------------------------------------

@@ -119,6 +119,12 @@ func _run() -> void:
 		await _film_lobby()
 	if "reel" in shot_list:
 		await _reel_lobby()
+	if "trailer" in shot_list:
+		await _trailer_lobby()
+		NetworkManager.request_mode("aram")
+		await _wait(0.3)
+		for id: int in NetworkManager.players:
+			NetworkManager.players[id]["look"] = 0
 	if "tease" in shot_list:
 		await _reel_lobby(["duckduck", "erez"] as Array[String])
 		NetworkManager.request_mode("aram")
@@ -362,6 +368,10 @@ func _run() -> void:
 				await _siege(game, rig)
 			"reel":
 				await _reel(game, rig)
+			"trailer":
+				var trailer: Node = load("res://tests/Trailer.gd").new()
+				add_child(trailer)
+				await trailer.run(game, hud, rig)
 			"tease":
 				var film: Node = preload("res://tests/Teaser.gd").new()
 				add_child(film)
@@ -1803,6 +1813,25 @@ func _reel_lobby(friends: Array[String] = []) -> void:
 	for i: int in range(cast.size()):
 		NetworkManager.request_add_bot(GameConst.TEAM_BLUE if i < friends.size() else GameConst.TEAM_RED)
 		await _wait(0.1)
+	for id: int in NetworkManager.players.keys():
+		if id != 1:
+			NetworkManager.request_bot_champion(id, cast.pop_front())
+	await _wait(0.2)
+
+
+## All nine heroes, five in blue (--hero and --friends=a,b,c,d) and the others in red.
+func _trailer_lobby() -> void:
+	var blue: Array = Array(String(NetworkManager.launch_options.get("friends", "erez,yakir,edgy,oran")).split(","))
+	var red: Array = ChampionDB.IDS.map(func(id: StringName) -> String: return String(id)).filter(func(id: String) -> bool:
+		return not id in blue and id != String(NetworkManager.launch_options.get("hero", "")))
+	for id: int in NetworkManager.players.keys():
+		if id != 1:
+			NetworkManager.request_remove(id)
+	await _wait(0.2)
+	for i: int in range(blue.size() + red.size()):
+		NetworkManager.request_add_bot(GameConst.TEAM_BLUE if i < blue.size() else GameConst.TEAM_RED)
+		await _wait(0.1)
+	var cast: Array = blue + red
 	for id: int in NetworkManager.players.keys():
 		if id != 1:
 			NetworkManager.request_bot_champion(id, cast.pop_front())
