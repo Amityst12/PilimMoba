@@ -107,6 +107,10 @@ var last_kill_time: float = -100.0
 var last_combat_time: float = -100.0
 var last_damaged_time: float = -100.0
 var next_taunt_time: float = 0.0
+var next_ping_time: float = 0.0
+var next_sticker_time: float = 0.0  # Server.
+var sticker: int = -1  # What is shown over the head on this computer, and since when.
+var sticker_since: float = -100.0
 var damage_dealt: float = 0.0            # To champions, over the whole match.
 var damage_taken: float = 0.0
 var gold_earned: int = GameConst.STARTING_GOLD
@@ -251,9 +255,13 @@ func castable_wait(slot: int) -> float:
 	return get_cooldown_remaining(slot)
 
 
+func in_a_rush() -> bool:
+	return Game.current != null and Game.current.rush() > 1.0
+
+
 func mana_cost(slot: int) -> float:
 	var ability: AbilityData = get_ability(slot)
-	return 0.0 if ability == null or augments.has("bottomless_trunk") else ability.get_mana_cost(maxi(ability_ranks[slot], 1))
+	return 0.0 if ability == null or augments.has("bottomless_trunk") or in_a_rush() else ability.get_mana_cost(maxi(ability_ranks[slot], 1))
 
 
 ## Which stat makes the hero stronger, going by its abilities.
@@ -377,7 +385,7 @@ func _clear_actions() -> void:
 func _server_tick(delta: float, now: float) -> void:
 	health = minf(max_health, health + health_regen * delta)
 	mana = minf(max_mana, mana + mana_regen * delta)
-	_gold_accumulator += GameConst.PASSIVE_GOLD_PER_SEC * delta
+	_gold_accumulator += GameConst.PASSIVE_GOLD_PER_SEC * Game.current.rush() * delta
 	if _gold_accumulator >= 1.0:
 		var whole: int = int(_gold_accumulator)
 		gold += whole
@@ -613,7 +621,7 @@ func mark(target: Entity, seconds: float) -> void:
 
 
 func spell_cooldown_factor(spell: String) -> float:
-	var factor: float = 1.0
+	var factor: float = GameConst.RUSH_SPELLS if in_a_rush() else 1.0
 	for perk: Perk in perks:
 		factor *= perk.spell_cooldown_factor(self, spell)
 	return factor
@@ -1044,6 +1052,9 @@ func recalc_stats() -> void:
 	if statuses.has_boss_buff:
 		attack_damage *= 1.15
 		ability_power = (ability_power + 25.0) * 1.2
+	if in_a_rush():
+		haste += GameConst.RUSH_HASTE
+		base_attack_speed *= GameConst.RUSH_ATTACK_SPEED
 	cdr = haste / (100.0 + haste)
 	attack_range = data.attack_range + plus.call("range")
 	if max_health > previous_max_health:
@@ -1259,7 +1270,7 @@ func _on_death(_killer: Entity) -> void:
 	fall_streak += 1
 	has_left_fountain = false
 	kill_streak = 0
-	var wait: float = GameConst.respawn_time(level)
+	var wait: float = GameConst.respawn_time(level) * (GameConst.RUSH_RESPAWN if in_a_rush() else 1.0)
 	for perk: Perk in perks:
 		wait *= perk.respawn_factor(self)
 	respawn_at = Game.current.game_time + wait if Game.current else 0.0

@@ -25,6 +25,7 @@ var announcer: Announcer
 var _game: Game
 var _champion: Champion
 var _controller: PlayerController
+var _radial: RadialMenu
 var _vignette: ShaderMaterial
 var _hurt: float = 0.0
 var _hurt_seen: float = -1.0
@@ -116,6 +117,7 @@ func _ready() -> void:
 	for i: int in range(24):
 		_circle.append(Vector2.from_angle(TAU * float(i) / 24.0))
 	_build_ui()
+	_radial.setup(_game, _controller)
 	_build_damage_vignette()
 
 
@@ -256,6 +258,8 @@ func _build_ui() -> void:
 	var speaker := SpeakerCard.new()
 	root.add_child(speaker)
 	_chrome.append(speaker)
+	_radial = RadialMenu.new()
+	root.add_child(_radial)
 	_augments = AugmentPanel.new()
 	_augments.setup(_game)
 	root.add_child(_augments)
@@ -645,7 +649,7 @@ func _draw_minimap() -> void:
 		var left: float = float(ping["time_left"])
 		var pulse: float = fmod((4.0 - left) * 2.0, 1.0)
 		view.draw_arc(at, 3.0 + pulse * 14.0, 0.0, TAU, 24, Color(ping["color"], (1.0 - pulse) * clampf(left, 0.0, 1.0)), 2.0, true)
-		view.draw_circle(at, 3.5, Color(ping["color"], clampf(left, 0.0, 1.0)), true, -1.0, true)
+		view.draw_texture_rect(GameConst.ping_sign(int(ping["type"])), Rect2(at - Vector2(9.0, 9.0), Vector2(18.0, 18.0)), false, Color(ping["color"], clampf(left, 0.0, 1.0)))
 
 
 func _is_seen(champion: Champion) -> bool:
@@ -1015,5 +1019,8 @@ func _on_ping_received(sender_name: String, sender_team: int, ping_type: int, wo
 	var row := _feed_row(tint, false)
 	var line := row.find_child("Line", true, false) as HBoxContainer
 	line.add_child(UI.label(sender_name, 13, GameConst.team_color(sender_team).lightened(0.35), true))
+	var sign := UI.texture_rect(GameConst.ping_sign(ping_type), Vector2(18, 18))
+	sign.modulate = tint.lightened(0.2)
+	line.add_child(sign)
 	line.add_child(UI.label(GameConst.ping_label(ping_type), 13, tint.lightened(0.2), true))
 	_add_feed_row(row, 4.5, tint)

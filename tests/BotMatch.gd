@@ -1,7 +1,7 @@
 extends Node
 ## Plays a whole match between bots without a picture, as fast as the computer can, and prints one line of numbers.
 ## The balance and the pace of the game are tuned with it:
-##   godot --headless --fixed-fps 60 --path . -- --bot-match --seed=1 [--minutes=30] [--teams=erez,amit,...] [--without=rogo] [--mirror]
+##   godot --headless --fixed-fps 60 --path . -- --bot-match --seed=1 [--minutes=30] [--teams=erez,amit,...] [--without=rogo] [--mirror] [--mode=stampede]
 
 const SAMPLE: float = 0.5
 
@@ -26,6 +26,8 @@ func _ready() -> void:
 		if id != 1:
 			NetworkManager.request_remove(id)
 	await get_tree().create_timer(0.1).timeout
+	if options.has("mode"):
+		NetworkManager.request_mode(String(options["mode"]))
 	var cast: Array = Array(String(options["teams"]).split(",")) if options.has("teams") else _draw()
 	for i: int in range(cast.size() - 1):
 		NetworkManager.request_add_bot(GameConst.TEAM_BLUE if (i + 1) % 2 == 0 else GameConst.TEAM_RED)

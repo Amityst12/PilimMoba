@@ -253,6 +253,17 @@ for i, p in enumerate((.94, 1.07)):
         f"perk_cleave_{k}": lambda p=p, k=k: mix("slash", [(rec(f"blade_0{k}", .72 * p, .5), 1.0, 0), (air(.36, 250, 2600, .3), .8, 0), (rec("metal_hit_03", .8 * p, .4), .35, .05), (thump(110 * p, 40, .22), .6, .04)], .6),
         f"perk_crit_{k}": lambda p=p, k=k: mix("slash", [(rec(f"blade_0{k + 1}", .92 * p, .4), .9, 0), (rec("metal_slam_01", 1.3 * p, .35), .6, 0), (thump(170 * p, 40, .3), 1.0, 0), (rec("glass_hit_01", 1.5 * p, .2), .2, .01)], .55, .1, .4, 2),
     }
+# Stickers over the head: short and funny.
+M |= {
+    "sticker_laugh": lambda: mix("buff", [(rec("duck_laugh", 1.12, 1.1), 1.0, 0), (bells([1047, 1319, 1568], .5, .08), .12, 0)], 1.2, .1),
+    "sticker_well_played": lambda: mix("buff", [(bells([523, 659, 784, 1047], .8, .09), .8, 0), (rec("elephant_trumpeting", 1.7, .5), .45, .3)], 1.1, .2, .8),
+    "sticker_cry": lambda: mix("buff", [(rec("elephant_trumpeting", 1.25, .6, .1) * np.linspace(1, .4, len(rec("elephant_trumpeting", 1.25, .6, .1))), .8, 0), (rec("elephant_trumpeting", 1.05, .8, .1), .8, .5), (rec("splash_02", 1.6, .3), .3, .3)], 1.4, .2, .8),
+    "sticker_angry": lambda: mix("buff", [(rec("creature_monster_03", 1.05, .8), .9, 0), (rec("elephant_trumpeting", .9, .7), .6, .1), (thump(110, 50, .18), .7, 0), (thump(110, 50, .18), .7, .16)], 1.0, .1),
+    "sticker_love": lambda: mix("buff", [(bells([659, 880, 1109, 1319], 1.0, .10), .8, 0), (thump(80, 50, .16), .7, .05), (thump(74, 46, .2), .8, .25)], 1.2, .3, 1.0),
+    "sticker_huh": lambda: mix("buff", [(rec("duck_quack_1", 1.0, .3), .8, 0), (rec("duck_quack_2", 1.45, .3), 1.0, .26)], .7, .1),
+    "sticker_sleepy": lambda: mix("buff", [(band(rec("creature_misc_05", .62, 1.2), 60, 1800), 1.0, 0), (band(air(.7, 200, 1400, .5), 200, 1400), .4, .5)], 1.4, .1),
+    "sticker_cool": lambda: mix("buff", [(guitar(power(A2), .5, 7.0, slide=0.4), .8, 0), (tek(.6), .4, 0), (dum(), .6, .02), (bells([1760, 2637], .7, .1), .14, .2)], .9, .2, .8),
+}
 if __name__ == "__main__":
     for name in [a for a in sys.argv[1:]] or list(M):
         x = M[name]()

@@ -120,6 +120,24 @@ func _draw() -> void:
 		_draw_entity_bar(entity, screen_pos, local_team)
 
 	_draw_popups(camera)
+	_draw_stickers(camera)
+
+
+## Stickers hop up over the head, wobble, and shrink away. A fallen hero may still show one.
+func _draw_stickers(camera: Camera3D) -> void:
+	var now: float = Time.get_ticks_msec() / 1000.0
+	for champion: Champion in _game.champions:
+		var age: float = now - champion.sticker_since
+		if champion.sticker < 0 or age > StickerDB.TIME or (champion.is_concealed and champion.team != _game.local_team()):
+			continue
+		var head: Vector3 = champion.display_position() + Vector3(0.0, champion.bar_height, 0.0)
+		if camera.is_position_behind(head):
+			continue
+		var p: float = clampf(age / 0.24, 0.0, 1.0) - 1.0
+		var zoom: float = (1.0 + 2.7 * p * p * p + 1.7 * p * p) * smoothstep(0.0, 0.18, StickerDB.TIME - age)
+		draw_set_transform(camera.unproject_position(head) + Vector2(0.0, -24.0), sin(age * 11.0) * 0.16 * exp(-age * 2.2), Vector2(zoom, zoom))
+		draw_texture_rect(StickerDB.picture(champion.sticker), Rect2(-54.0, -108.0, 108.0, 108.0), false)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## Damage and gold: jumps out big, settles, then drifts away to the side. Bigger hits are bigger.

@@ -78,7 +78,7 @@ func _run() -> void:
 	if NetworkManager.launch_options.has("hero"):
 		NetworkManager.request_champion(String(NetworkManager.launch_options["hero"]))
 	await _wait(float(NetworkManager.launch_options.get("lobby-time", 0.3)))
-	if "kits" in shot_list or "feel" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list or "light" in shot_list or "angles" in shot_list or "sides" in shot_list:
+	if "kits" in shot_list or "wheel" in shot_list or "feel" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list or "light" in shot_list or "angles" in shot_list or "sides" in shot_list:
 		await _fill_lobby()
 	if "film" in shot_list:
 		await _film_lobby()
@@ -301,6 +301,8 @@ func _run() -> void:
 				await _map(game, hud)
 			"feel":
 				await _feel(game, hud, rig)
+			"wheel":
+				await _wheel(game, hud, rig)
 			"announcer":
 				await _announcer(game, hud)
 			"film":
@@ -977,6 +979,45 @@ func _finale(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 		await _save("finale_%d" % shot)
 	print("FINALE speeds ", speeds, " mvp ", game.mvp.player_name if game.mvp else "nobody")
 	await _measure("finale", 1.5)
+
+
+## Every sticker over a head, the two wheels and the signals on the ground.
+func _wheel(game: Game, hud: HUD, rig: CameraRig) -> void:
+	hud.visible = true
+	var i: int = 0
+	for c: Champion in game.champions:
+		c.brain = null
+		c.augment_offer = []
+		c.blink_to(Vector3(-7.5 + 5.0 * float(i % 4), 0.0, 4.0 * float(i / 4) - 1.0))
+		i += 1
+	await _look(rig, Vector3(0.0, 0.0, 0.5), 21.0)
+	for n: int in range(mini(StickerDB.IDS.size(), game.champions.size())):
+		game.champions[n].next_sticker_time = 0.0
+		game.show_sticker(game.champions[n], n)
+	await _wait(0.6)
+	await _save("wheel_heads")
+	await _wait(2.6)
+	for type: int in GameConst.PingType.values():
+		game._rpc_ping("Shots", game.local_champion.team, type, Vector3(-9.0 + 3.0 * float(type), 0.0, -1.0 + 1.5 * float(type % 2)))
+	await _wait(0.5)
+	await _save("wheel_signals")
+	var wheel: RadialMenu = hud._radial
+	for key: StringName in [&"ping", &"taunt"]:
+		wheel._wheel = key
+		wheel._center = Vector2(640.0, 330.0)
+		wheel._spread()
+		await _wait(0.1)
+		wheel.set_process(false)
+		wheel._open = 1.0
+		wheel._pick = 1
+		wheel._grow[1] = 1.0
+		wheel.visible = true
+		wheel.queue_redraw()
+		await _wait(0.05)
+		await _save("wheel_%s" % key)
+		wheel.set_process(true)
+		wheel._close()
+		await _wait(0.3)
 
 
 ## Numbers of a critical strike, of a kill and of a last hit.

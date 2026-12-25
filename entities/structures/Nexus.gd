@@ -33,7 +33,7 @@ func is_vulnerable() -> bool:
 func _modify_incoming_damage(amount: float, _source: Entity, _damage_type: int) -> float:
 	var game := Game.current
 	if game:
-		amount *= GameConst.siege_factor(game.game_time)
+		amount *= GameConst.siege_factor(game.game_time * game.rush())
 		for minion: Entity in game.minions:
 			if minion.team != team and not minion.dead \
 					and planar_distance_to_point(minion.global_position) < GameConst.BACKDOOR_MINION_RADIUS + 2.0:

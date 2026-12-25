@@ -287,10 +287,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if champion == null:
 		return
 
-	if event.is_action_pressed("ping"):
-		_game.cmd_ping.rpc_id(1, GameConst.PingType.ALERT, _rig.mouse_ground_position())
-		get_viewport().set_input_as_handled()
-		return
 	if event.is_action_pressed("ping_danger"):
 		_game.cmd_ping.rpc_id(1, GameConst.PingType.DANGER, _rig.mouse_ground_position())
 		get_viewport().set_input_as_handled()
@@ -342,10 +338,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		cancel_aim()
 		mode = Mode.NORMAL
 		_game.cmd_stop.rpc_id(1)
-		return
-	if event.is_action_pressed("taunt"):
-		cancel_aim()
-		_game.cmd_taunt.rpc_id(1)
 		return
 	if event.is_action_pressed("attack_move"):
 		cancel_aim()

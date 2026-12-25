@@ -72,10 +72,18 @@ const FLAG_WOUNDED: int = 131072
 ## The ways to play, chosen by the host in the lobby.
 const MODES: Dictionary = {
 	"mayhem": {"name": "Mayhem", "text": "ARAM with augments: at level 3, 7, 11 and 15 everybody picks one of three cards."},
+	"stampede": {"name": "Stampede", "text": "Mayhem at full speed: abilities cost no mana and come back twice as fast, gold and levels pour in, and it is all over in ten minutes."},
 	"aram": {"name": "Classic ARAM", "text": "One bridge, no augments. Just you, your friends and the elephants."},
 }
 
-enum PingType { ALERT, DANGER, ON_MY_WAY, ASSIST }
+## A stampede: how much faster the clock of the match runs (waves, gold, levels, sieges), and what every hero gets.
+const RUSH: float = 1.6
+const RUSH_HASTE: float = 100.0
+const RUSH_ATTACK_SPEED: float = 1.25
+const RUSH_RESPAWN: float = 0.7
+const RUSH_SPELLS: float = 0.55
+
+enum PingType { ALERT, DANGER, ON_MY_WAY, ASSIST, ALL_IN, DEFEND, WAIT }
 
 static func ping_color(type: int) -> Color:
 	match type:
@@ -83,6 +91,9 @@ static func ping_color(type: int) -> Color:
 		PingType.DANGER: return Color(1.0, 0.25, 0.2)
 		PingType.ON_MY_WAY: return Color(0.2, 0.85, 1.0)
 		PingType.ASSIST: return Color(0.3, 1.0, 0.4)
+		PingType.ALL_IN: return Color(1.0, 0.52, 0.15)
+		PingType.DEFEND: return Color(0.50, 0.66, 1.0)
+		PingType.WAIT: return Color(0.86, 0.72, 1.0)
 	return Color.WHITE
 
 static func ping_label(type: int) -> String:
@@ -90,8 +101,21 @@ static func ping_label(type: int) -> String:
 		PingType.ALERT: return "Alert"
 		PingType.DANGER: return "Danger!"
 		PingType.ON_MY_WAY: return "On My Way"
-		PingType.ASSIST: return "Assist Me"
+		PingType.ASSIST: return "Help Me!"
+		PingType.ALL_IN: return "All In!"
+		PingType.DEFEND: return "Defend"
+		PingType.WAIT: return "Wait"
 	return "Ping"
+
+
+static var _ping_signs: Array[Texture2D] = []
+
+
+static func ping_sign(type: int) -> Texture2D:
+	if _ping_signs.is_empty():
+		for sign: String in ["alert", "danger", "on_my_way", "assist", "all_in", "defend", "wait"]:
+			_ping_signs.append(load("res://assets/ui/signs/%s.svg" % sign) as Texture2D)
+	return _ping_signs[clampi(type, 0, _ping_signs.size() - 1)]
 
 # --- Economy & progression ---------------------------------------------------
 const ARAM_MODE: bool = true

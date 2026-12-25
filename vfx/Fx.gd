@@ -519,9 +519,9 @@ static func ping_marker(parent: Node, pos: Vector3, type: int, color: Color) -> 
 	holder.global_position = Vector3(pos.x, 0.0, pos.z)
 
 	# Expanding ground ring
-	var ring: MeshInstance3D = ground_decal(holder, 1.8, SHAPE_RING, color)
+	var ring: MeshInstance3D = ground_decal(holder, 1.5, SHAPE_RING, color)
 	var material: ShaderMaterial = ring.material_override
-	material.set_shader_parameter("edge_width", 0.22)
+	material.set_shader_parameter("edge_width", 0.12)
 	ring.scale = Vector3(0.2, 1.0, 0.2)
 
 	# Vertical beacon pillar
@@ -543,16 +543,28 @@ static func ping_marker(parent: Node, pos: Vector3, type: int, color: Color) -> 
 	label.no_depth_test = true
 	label.modulate = color
 	label.outline_modulate = Color(0.05, 0.05, 0.08, 0.95)
-	label.outline_size = 10
-	label.font_size = 42
+	label.outline_size = 12
+	label.font_size = 34
 	label.pixel_size = 0.009
-	label.position = Vector3(0.0, 3.4, 0.0)
+	label.position = Vector3(0.0, 3.0, 0.0)
 	holder.add_child(label)
+	var sign := Sprite3D.new()
+	sign.texture = GameConst.ping_sign(type)
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.no_depth_test = true
+	sign.pixel_size = 0.0105
+	sign.modulate = color.lightened(0.15)
+	sign.position = Vector3(0.0, 3.9, 0.0)
+	sign.scale = Vector3.ONE * 0.2
+	holder.add_child(sign)
 
 	var tween: Tween = holder.create_tween().set_parallel(true)
 	tween.tween_property(ring, "scale", Vector3(1.3, 1.0, 1.3), 0.7).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tween.tween_property(column, "scale", Vector3(0.25, 1.2, 0.25), 2.2).set_trans(Tween.TRANS_SINE)
-	tween.tween_property(label, "position:y", 4.0, 2.2).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(label, "position:y", 3.4, 2.2).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(sign, "position:y", 4.3, 2.2).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(sign, "scale", Vector3.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(sign, "modulate:a", 0.0, 0.6).set_delay(1.6)
 	tween.tween_method(func(a: float) -> void: material.set_shader_parameter("color", Color(color, a)), 1.0, 0.0, 0.6).set_delay(1.6)
 	tween.tween_property(col_mat, "albedo_color:a", 0.0, 0.6).set_delay(1.6)
 	tween.tween_property(label, "modulate:a", 0.0, 0.6).set_delay(1.6)

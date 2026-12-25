@@ -374,8 +374,13 @@ func _begin_match() -> void:
 	_rpc_sound.rpc("horn", Vector3.INF)
 
 
+## How fast the match runs: 1, or more in a stampede.
+func rush() -> float:
+	return GameConst.RUSH if NetworkManager.match_mode == "stampede" else 1.0
+
+
 func has_augments() -> bool:
-	return NetworkManager.match_mode == "mayhem"
+	return NetworkManager.match_mode != "aram"
 
 
 ## Everybody gets cards of the same tier in the same round.
@@ -418,9 +423,9 @@ func _run_rules(delta: float) -> void:
 	_settle_crowd()
 	if game_time >= _next_wave_time:
 		_wave_number += 1
-		_next_wave_time += GameConst.WAVE_INTERVAL
+		_next_wave_time += GameConst.WAVE_INTERVAL / rush()
 		_queue_wave()
-		if game_time >= GameConst.CRACK_TIME:
+		if game_time * rush() >= GameConst.CRACK_TIME:
 			_crack_towers()
 		if _wave_number == 1:
 			announce("Minions have spawned!", Color(0.85, 0.9, 1.0), false, "minions")
@@ -441,7 +446,7 @@ func _run_rules(delta: float) -> void:
 		_ambient_xp_timer = 1.0
 		for champion: Champion in champions:
 			if not champion.dead:
-				champion.add_xp(GameConst.PASSIVE_XP_PER_SEC)
+				champion.add_xp(GameConst.PASSIVE_XP_PER_SEC * rush())
 	if game_time >= float(_lead_log.size()) * LEAD_STEP:
 		_lead_log.append(_gold_lead())
 	_clock_timer -= delta
@@ -451,7 +456,7 @@ func _run_rules(delta: float) -> void:
 
 
 func _crack_towers() -> void:
-	if game_time < GameConst.CRACK_TIME + GameConst.WAVE_INTERVAL:
+	if game_time * rush() < GameConst.CRACK_TIME + GameConst.WAVE_INTERVAL:
 		announce("The cold is cracking the towers!", Color(0.65, 0.9, 1.0), true, "cold")
 	for structure: Entity in structures.duplicate():
 		if structure is Tower and not structure.dead and structure.is_vulnerable():
@@ -672,6 +677,8 @@ func _on_champion_killed(victim: Champion, killer: Entity) -> void:
 			champion.add_gold(assist_gold)
 			champion.add_xp(kill_xp * 0.4 * GameConst.catch_up(champion.level, victim.level))
 			champion.fall_streak = maxi(0, champion.fall_streak - 1)
+	if killer_champion and killer_champion.is_bot and randf() < 0.3:
+		show_sticker(killer_champion, StickerDB.IDS.find([&"laugh", &"cool", &"well_played"].pick_random()))
 	for champion: Champion in (assisters if killer_champion == null else assisters + ([killer_champion] as Array[Champion])):
 		for perk: Perk in champion.perks:
 			perk.on_takedown(champion, victim, champion == killer_champion)
@@ -968,6 +975,45 @@ func _rpc_taunt(champion_id: int) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
+func cmd_sticker(index: int) -> void:
+	var champion: Champion = _commanding_champion()
+	if champion:
+		show_sticker(champion, index)
+		_answer_sticker(champion, index)
+
+
+## Server: a sticker over the head of a hero, for everybody who sees the hero.
+func show_sticker(champion: Champion, index: int) -> void:
+	if index < 0 or index >= StickerDB.IDS.size() or game_time < champion.next_sticker_time:
+		return
+	champion.next_sticker_time = game_time + StickerDB.PAUSE
+	_rpc_sticker.rpc(champion.net_id, index)
+
+
+## A bot nearby likes to answer.
+func _answer_sticker(champion: Champion, index: int) -> void:
+	if index < 0 or index >= StickerDB.IDS.size():
+		return
+	for friend: Champion in champions:
+		if friend.is_bot and friend.team == champion.team and not friend.dead and friend.planar_distance_to(champion) < 16.0 and randf() < 0.5:
+			await get_tree().create_timer(randf_range(0.6, 1.4)).timeout
+			if is_instance_valid(friend) and is_playing():
+				show_sticker(friend, StickerDB.answer(index))
+			return
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_sticker(champion_id: int, index: int) -> void:
+	var champion := get_entity(champion_id) as Champion
+	if champion == null or index < 0 or index >= StickerDB.IDS.size():
+		return
+	champion.sticker = index
+	champion.sticker_since = Time.get_ticks_msec() / 1000.0
+	if not champion.is_concealed or champion.team == local_team():
+		Sfx.play_at("sticker_%s" % StickerDB.IDS[index], champion.display_position(), -6.0)
+
+
+@rpc("any_peer", "call_local", "reliable")
 func cmd_cast(slot: int, point: Vector3, target_id: int) -> void:
 	var champion: Champion = _commanding_champion()
 	if champion == null or not point.is_finite():
@@ -1033,7 +1079,8 @@ func cmd_sell(index: int) -> void:
 @rpc("any_peer", "call_local", "reliable")
 func cmd_ping(ping_type: int, point: Vector3) -> void:
 	var champion: Champion = _commanding_champion()
-	if champion and point.is_finite():
+	if champion and point.is_finite() and ping_type in GameConst.PingType.values() and game_time >= champion.next_ping_time:
+		champion.next_ping_time = game_time + 0.35
 		_rpc_ping.rpc(champion.player_name, champion.team, ping_type, point)
 
 

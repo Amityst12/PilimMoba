@@ -155,7 +155,7 @@ func _build_controls() -> void:
 	box.add_child(UI.gild(UI.title("CONTROLS", 20), 28.0))
 	for line: Array in [
 		["Right click", "Move, or attack a target"], ["Q W E R", "Hold to aim, let go to cast"], ["Ctrl + Q W E R", "Upgrade an ability"],
-		["A", "Attack on the way"], ["S", "Stop"], ["T", "Dance and taunt"], ["P", "Shop"], ["Tab", "Score"], ["Y  /  Space", "Lock or centre the camera"], ["G   V   Alt + click", "Signal your team"],
+		["A", "Attack on the way"], ["S", "Stop"], ["T", "Dance; hold it for stickers"], ["P", "Shop"], ["Tab", "Score"], ["Y  /  Space", "Lock or centre the camera"], ["G", "Signal; hold it for more signals"],
 	]:
 		var row := UI.hbox(10)
 		var key := UI.label(line[0], 14, UITheme.ACCENT, true)
