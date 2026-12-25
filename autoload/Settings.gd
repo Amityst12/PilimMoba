@@ -32,6 +32,8 @@ const WINDOW_MODES: Array[String] = [
 ]
 
 var player_name: String = ""
+## A secret number of this copy of the game. The host remembers it, so a player whose connection broke gets the same hero back.
+var player_key: String = ""
 var last_address: String = "127.0.0.1"
 var port: int = GameConst.DEFAULT_PORT
 var last_champion: String = "erez"
@@ -64,6 +66,9 @@ func _ready() -> void:
 		if system_name.is_empty():
 			system_name = OS.get_environment("USER")
 		player_name = system_name.substr(0, 16) if not system_name.is_empty() else "Player%d" % (randi() % 900 + 100)
+	if player_key.length() < 16:
+		player_key = Crypto.new().generate_random_bytes(12).hex_encode()
+		save_settings()
 	apply()
 	get_tree().root.theme = UITheme.shared()
 	UICursor.set_attack(false)
@@ -74,6 +79,7 @@ func load_settings() -> void:
 	if config.load(SETTINGS_PATH) != OK:
 		return
 	player_name = config.get_value("player", "name", player_name)
+	player_key = str(config.get_value("player", "key", player_key))
 	last_address = config.get_value("network", "address", last_address)
 	port = config.get_value("network", "port", port)
 	last_champion = config.get_value("player", "champion", last_champion)
@@ -102,6 +108,7 @@ func save_settings() -> void:
 		return  # The settings belong to the player.
 	var config := ConfigFile.new()
 	config.set_value("player", "name", player_name)
+	config.set_value("player", "key", player_key)
 	config.set_value("player", "champion", last_champion)
 	config.set_value("player", "spells", last_spells)
 	config.set_value("game", "mode", last_mode)

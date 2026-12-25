@@ -1313,6 +1313,16 @@ func convert_to_bot() -> void:
 		brain = BotBrain.new(self)
 
 
+## The other way round: a player takes over from a bot.
+func hand_to(peer: int, who: String) -> void:
+	brain = null
+	is_bot = false
+	owner_peer_id = peer
+	player_name = who
+	order = Order.IDLE
+	head_for(global_position)
+
+
 
 func is_targetable_by(other_team: int) -> bool:
 	if not super.is_targetable_by(other_team):

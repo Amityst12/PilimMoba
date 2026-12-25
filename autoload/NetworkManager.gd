@@ -9,6 +9,8 @@ signal lobby_changed
 signal status_changed(text: String, is_error: bool)
 signal chat_received(sender: String, team: int, text: String)
 signal peer_left(peer_id: int, player_name: String)
+## A player whose match scene came up while the match was already running.
+signal peer_arrived(peer_id: int)
 
 enum Mode { NONE, HOST, CLIENT, OFFLINE }
 
@@ -16,6 +18,9 @@ const MENU_SCENE: String = "res://ui/menu/MainMenu.tscn"
 const LOBBY_SCENE: String = "res://ui/menu/Lobby.tscn"
 const GAME_SCENE: String = "res://game/Game.tscn"
 const CONNECT_TIMEOUT: float = 8.0
+## After a broken connection the game tries this often to get back into the match, with a pause before each time.
+const COMEBACK_TRIES: int = 5
+const COMEBACK_PAUSE: float = 2.0
 const BOT_NAMES: Array[String] = ["Aria", "Bram", "Cora", "Dax", "Elin", "Finn", "Gwen", "Hugo", "Iris", "Juno"]
 
 var mode: Mode = Mode.NONE
@@ -33,6 +38,12 @@ var launch_consumed: bool = false
 
 var _pending_name: String = ""
 var _connect_elapsed: float = -1.0
+var _comeback: int = 0
+var _comeback_wait: float = 0.0
+var _host_said_bye: bool = false
+var _host_address: Array = ["", 0]
+var _keys: Dictionary = {}  # Host only: peer id -> secret number of that player's copy.
+var _away: Dictionary = {}  # Host only: secret number -> the entry of a player who left during this match.
 var _next_bot_id: int = -1
 var _quit_after: float = -1.0
 var _screenshot_times: Array[float] = []
@@ -55,6 +66,7 @@ func _ready() -> void:
 # --- Public API -------------------------------------------------------------------------------------
 
 func host(port: int, player_name: String, as_dedicated: bool = false) -> Error:
+	_comeback = 0
 	close_connection()
 	var peer := ENetMultiplayerPeer.new()
 	var error: Error = peer.create_server(port, GameConst.MAX_PLAYERS)
@@ -75,7 +87,11 @@ func host(port: int, player_name: String, as_dedicated: bool = false) -> Error:
 	return OK
 
 
-func join(address: String, port: int, player_name: String) -> Error:
+func join(address: String, port: int, player_name: String, again: bool = false) -> Error:
+	if not again:
+		_comeback = 0
+	_host_said_bye = false
+	_host_address = [address, port]
 	close_connection()
 	address = address.strip_edges()
 	if address.is_empty():
@@ -89,11 +105,13 @@ func join(address: String, port: int, player_name: String) -> Error:
 	mode = Mode.CLIENT
 	_pending_name = player_name
 	_connect_elapsed = 0.0
-	status_changed.emit("Connecting to %s:%d..." % [address, port], false)
+	if not again:
+		status_changed.emit("Connecting to %s:%d..." % [address, port], false)
 	return OK
 
 
 func start_practice(player_name: String) -> void:
+	_comeback = 0
 	close_connection()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	mode = Mode.OFFLINE
@@ -117,7 +135,13 @@ func leave(message: String = "") -> void:
 
 func close_connection() -> void:
 	var peer: MultiplayerPeer = multiplayer.multiplayer_peer
+	if mode == Mode.HOST and peer is ENetMultiplayerPeer and not multiplayer.get_peers().is_empty():
+		_rpc_farewell.rpc()  # Or the guests would try to come back.
+		(peer as ENetMultiplayerPeer).host.flush()
+		OS.delay_msec(40)
 	mode = Mode.NONE
+	_keys.clear()
+	_away.clear()
 	if peer != null and not (peer is OfflineMultiplayerPeer):
 		peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -129,7 +153,7 @@ func close_connection() -> void:
 
 ## A run of one of the test tools, started from the command line.
 func is_test() -> bool:
-	for tool: String in ["visual-shots", "autotest", "bot-match", "pair-probe", "ui-audit", "perk-test"]:
+	for tool: String in ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "ui-audit", "perk-test"]:
 		if launch_options.has(tool):
 			return true
 	return false
@@ -241,6 +265,7 @@ func start_match() -> void:
 	if not is_host() or in_match or players.is_empty():
 		return
 	loaded_peers.clear()
+	_away.clear()
 	in_match = true
 	_broadcast_lobby()
 	_rpc_load_game.rpc()
@@ -267,6 +292,9 @@ func _on_peer_disconnected(id: int) -> void:
 	if not multiplayer.is_server() or not players.has(id):
 		return
 	var player_name: String = players[id]["name"]
+	if in_match and _keys.has(id):
+		_away[_keys[id]] = players[id]
+	_keys.erase(id)
 	players.erase(id)
 	if in_match:
 		peer_left.emit(id, player_name)
@@ -276,18 +304,43 @@ func _on_peer_disconnected(id: int) -> void:
 
 func _on_connected_to_server() -> void:
 	_connect_elapsed = -1.0
-	status_changed.emit("Connected! Joining lobby...", false)
-	_rpc_register.rpc_id(1, _pending_name, GameConst.GAME_VERSION)
+	status_changed.emit("Connected!", false)
+	_rpc_register.rpc_id(1, _pending_name, GameConst.GAME_VERSION, String(launch_options.get("key", Settings.player_key)))
 
 
 func _on_connection_failed() -> void:
 	if mode == Mode.CLIENT:
-		leave("Could not connect to the server. Check the address, port and firewall.")
+		_give_up("Could not connect to the server. Check the address, port and firewall.")
 
 
 func _on_server_disconnected() -> void:
-	if mode == Mode.CLIENT:
-		leave("Disconnected: the host closed the game.")
+	if mode != Mode.CLIENT:
+		return
+	if _host_said_bye or not in_match:
+		_comeback = 0
+		leave("The host closed the game.")
+		return
+	_comeback = COMEBACK_TRIES
+	_comeback_wait = COMEBACK_PAUSE
+	leave("The connection broke. Getting you back into the match...")
+
+
+## The host cannot be reached: the next try, or back to the menu.
+func _give_up(message: String) -> void:
+	if _comeback <= 0:
+		leave(message)
+		return
+	close_connection()
+	_comeback_wait = COMEBACK_PAUSE
+
+
+func _come_back(delta: float) -> void:
+	_comeback_wait -= delta
+	if _comeback_wait > 0.0:
+		return
+	status_changed.emit("The connection broke. Getting you back into the match (try %d of %d)..." % [COMEBACK_TRIES - _comeback + 1, COMEBACK_TRIES], false)
+	_comeback -= 1
+	join(_host_address[0], _host_address[1], _pending_name, true)
 
 
 func _process(delta: float) -> void:
@@ -295,7 +348,9 @@ func _process(delta: float) -> void:
 	if _connect_elapsed >= 0.0:
 		_connect_elapsed += delta
 		if _connect_elapsed > CONNECT_TIMEOUT and mode == Mode.CLIENT:
-			leave("Connection timed out. Make sure the host is running and the port is open.")
+			_give_up("Connection timed out. Make sure the host is running and the port is open.")
+	elif _comeback > 0 and mode == Mode.NONE:
+		_come_back(delta)
 	_process_dev_options()
 
 
@@ -307,15 +362,20 @@ func _sender() -> int:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_register(player_name: String, version: String) -> void:
+func _rpc_register(player_name: String, version: String, key: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id: int = multiplayer.get_remote_sender_id()
 	if version != GameConst.GAME_VERSION:
 		_reject(id, "Version mismatch: host runs %s, you run %s." % [GameConst.GAME_VERSION, version])
 		return
+	key = key.left(64)
 	if in_match:
-		_reject(id, "A match is in progress. Try again when it ends.")
+		if not _seat_latecomer(id, player_name, key):
+			_reject(id, "A match is running, and every hero is taken. Try again when it ends.")
+			return
+		_broadcast_lobby()
+		_rpc_load_game.rpc_id(id)
 		return
 	var team: int = GameConst.TEAM_BLUE if team_count(GameConst.TEAM_BLUE) <= team_count(GameConst.TEAM_RED) else GameConst.TEAM_RED
 	if team_count(team) >= GameConst.MAX_TEAM_SIZE:
@@ -328,9 +388,44 @@ func _rpc_register(player_name: String, version: String) -> void:
 			_reject(id, "The lobby is full.")
 			return
 		players.erase(bot_id)
+	_keys[id] = key
 	players[id] = _make_player(id, sanitize_name(player_name, id), team, String(ChampionDB.default_id()), false)
 	_broadcast_lobby()
 	_system_chat("%s joined the lobby." % players[id]["name"])
+
+
+## Somebody comes in while a match is running: back to the hero they left, or in the place of a bot.
+func _seat_latecomer(id: int, player_name: String, key: String) -> bool:
+	for other: int in _keys.keys():
+		if other != id and _keys[other] == key and players.has(other):
+			_on_peer_disconnected(other)  # The old connection is dead, this host has just not noticed yet.
+			(multiplayer.multiplayer_peer as ENetMultiplayerPeer).disconnect_peer(other)
+	var seat: Dictionary = {}
+	if _away.has(key):
+		seat = _away[key]
+		_away.erase(key)
+	else:
+		var people := func(team: int) -> int:
+			return players.values().filter(func(info: Dictionary) -> bool: return not bool(info["bot"]) and int(info["team"]) == team).size()
+		var short: int = GameConst.TEAM_BLUE if people.call(GameConst.TEAM_BLUE) <= people.call(GameConst.TEAM_RED) else GameConst.TEAM_RED
+		var bot_id: int = _find_bot(short)
+		if bot_id == 0:
+			bot_id = _find_bot(GameConst.enemy_team(short))
+		if bot_id != 0:
+			seat = players[bot_id]
+			players.erase(bot_id)
+		elif not _away.is_empty():
+			var gone: String = _away.keys()[0]
+			seat = _away[gone]
+			_away.erase(gone)
+	if seat.is_empty():
+		return false
+	seat["id"] = id
+	seat["bot"] = false
+	seat["name"] = sanitize_name(player_name, id)
+	players[id] = seat
+	_keys[id] = key
+	return true
 
 
 func _reject(id: int, reason: String) -> void:
@@ -341,13 +436,20 @@ func _reject(id: int, reason: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_farewell() -> void:
+	_host_said_bye = true
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_rejected(reason: String) -> void:
+	_comeback = 0
 	leave(reason)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_lobby_state(state: Dictionary, match_running: bool, new_mode: String) -> void:
 	match_mode = new_mode
+	_comeback = 0
 	var was_empty: bool = players.is_empty()
 	players = state
 	in_match = match_running
@@ -474,7 +576,9 @@ func report_loaded() -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_loaded() -> void:
 	if multiplayer.is_server():
-		loaded_peers[multiplayer.get_remote_sender_id()] = true
+		var peer: int = multiplayer.get_remote_sender_id()
+		loaded_peers[peer] = true
+		peer_arrived.emit(peer)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -583,6 +687,8 @@ func _parse_launch_options() -> void:
 			var probe: Node = probe_script.new()
 			probe.name = "PairProbe"
 			add_child.call_deferred(probe)
+	if launch_options.has("return-probe"):
+		add_child.call_deferred((load("res://tests/ReturnProbe.gd") as GDScript).new())
 	if launch_options.has("autotest"):
 		var script: GDScript = load("res://tests/%s.gd" % ("PerkTest" if launch_options.has("perk-test") else "AutoTest")) as GDScript
 		if script:

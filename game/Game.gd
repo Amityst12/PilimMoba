@@ -105,6 +105,7 @@ func _ready() -> void:
 	monster_spawner.spawn_function = _spawn_monster
 	relic_spawner.spawn_function = _spawn_relic
 	NetworkManager.peer_left.connect(_on_peer_left)
+	NetworkManager.peer_arrived.connect(_on_peer_arrived)
 	NetworkManager.report_loaded.call_deferred()
 
 
@@ -160,6 +161,20 @@ func unregister_entity(entity: Entity) -> void:
 
 # --- Spawn functions (run on every peer) --------------------------------------------------------
 
+## The world is only sent to players whose match scene is there to receive it. Somebody who comes in later gets all of it then.
+func _guarded(node: Node) -> Node:
+	var sync := node.get_node_or_null("Sync") as MultiplayerSynchronizer
+	if sync and multiplayer.is_server():
+		sync.visibility_update_mode = MultiplayerSynchronizer.VISIBILITY_PROCESS_NONE
+		sync.add_visibility_filter(_can_see)
+		sync.add_to_group(&"guarded")
+	return node
+
+
+func _can_see(peer: int) -> bool:
+	return NetworkManager.loaded_peers.has(peer)
+
+
 func _spawn_champion(data: Dictionary) -> Node:
 	var champion := CHAMPION_SCENE.instantiate() as Champion
 	champion.name = "C%d" % int(data["id"])
@@ -172,7 +187,7 @@ func _spawn_champion(data: Dictionary) -> Node:
 	champion.spells = data.get("spells", SpellDB.DEFAULT)
 	champion.position = data["pos"]
 	champion.net_position = data["pos"]
-	return champion
+	return _guarded(champion)
 
 
 func _spawn_minion(data: Dictionary) -> Node:
@@ -184,7 +199,7 @@ func _spawn_minion(data: Dictionary) -> Node:
 	minion.wave = int(data["wave"])
 	minion.position = data["pos"]
 	minion.net_position = data["pos"]
-	return minion
+	return _guarded(minion)
 
 
 func _spawn_structure(data: Dictionary) -> Node:
@@ -194,7 +209,7 @@ func _spawn_structure(data: Dictionary) -> Node:
 		gate.net_id = int(data["id"])
 		gate.team = int(data["team"])
 		gate.position = data["pos"]
-		return gate
+		return _guarded(gate)
 	var structure: Entity
 	if String(data["kind"]) == "tower":
 		var tower := TOWER_SCENE.instantiate() as Tower
@@ -207,7 +222,7 @@ func _spawn_structure(data: Dictionary) -> Node:
 	structure.team = int(data["team"])
 	structure.position = data["pos"]
 	structure.net_position = data["pos"]
-	return structure
+	return _guarded(structure)
 
 
 func _spawn_projectile(data: Dictionary) -> Node:
@@ -238,7 +253,7 @@ func _spawn_monster(data: Dictionary) -> Node:
 	monster.monster_type = int(data["type"]) as JungleMonster.MonsterType
 	monster.position = data["pos"]
 	monster.net_position = data["pos"]
-	return monster
+	return _guarded(monster)
 
 
 func _spawn_relic(data: Dictionary) -> Node:
@@ -247,7 +262,7 @@ func _spawn_relic(data: Dictionary) -> Node:
 	relic.net_id = int(data["id"])
 	relic.position = data["pos"]
 	relics.append(relic)
-	return relic
+	return _guarded(relic)
 
 
 # --- Server spawning API ---------------------------------------------------------------------------
@@ -350,8 +365,9 @@ func _begin_match() -> void:
 		team_slots[team] = slot + 1
 		var angle: float = TAU * float(slot) / 5.0
 		var offset := Vector3(cos(angle), 0.0, sin(angle)) * (2.2 if slot > 0 else 0.0)
+		info["hero"] = _alloc_id()
 		champion_spawner.spawn({
-			"id": _alloc_id(), "team": team, "champion": String(info["champion"]), "name": String(info["name"]),
+			"id": info["hero"], "team": team, "champion": String(info["champion"]), "name": String(info["name"]),
 			"owner": 0 if bool(info["bot"]) else id, "bot": bool(info["bot"]),
 			"spells": SpellDB.checked(info.get("spells", SpellDB.DEFAULT)),
 			"pos": Arena.fountain_position(team) + offset,
@@ -1387,3 +1403,23 @@ func _on_peer_left(peer_id: int, player_name: String) -> void:
 		if champion.owner_peer_id == peer_id:
 			champion.convert_to_bot()
 			announce("%s disconnected - a bot took over." % player_name, Color(0.8, 0.8, 0.8), false)
+
+
+## A player whose scene came up while the match is running: sees the world from now on, and takes over a hero.
+func _on_peer_arrived(peer: int) -> void:
+	if not multiplayer.is_server() or phase == Phase.LOADING or not NetworkManager.players.has(peer):
+		return
+	for sync: MultiplayerSynchronizer in get_tree().get_nodes_in_group(&"guarded"):
+		sync.update_visibility(peer)
+	_rpc_phase.rpc_id(peer, phase, game_time)
+	var info: Dictionary = NetworkManager.players[peer]
+	var hero := get_entity(int(info.get("hero", 0))) as Champion
+	if hero == null or not hero.is_bot:
+		return
+	info["bot"] = false
+	var player: String = String(info["name"])
+	if hero.player_name == player:
+		announce("%s is back!" % player, Color(0.7, 1.0, 0.8), false)
+	else:
+		announce("%s takes over from %s" % [player, hero.player_name], Color(0.7, 1.0, 0.8), false)
+	hero.hand_to(peer, player)

@@ -16,6 +16,7 @@ func _ready() -> void:
 	super._ready()
 	if visual:
 		visual.add_child(StructureModel.build_nexus(team))
+		_on_dead_changed()
 
 
 func get_kind() -> Kind:

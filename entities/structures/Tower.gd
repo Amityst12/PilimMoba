@@ -38,6 +38,7 @@ func _ready() -> void:
 	super._ready()
 	if visual:
 		visual.add_child(StructureModel.build_tower(team))
+		_on_dead_changed()  # Rubble from the start, for somebody who comes in later.
 
 
 func get_kind() -> Kind:
