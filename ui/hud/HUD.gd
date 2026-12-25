@@ -97,6 +97,7 @@ var _chat: ChatBox
 var _game_over_modal: EndScreen
 var _effect_bar: EffectBar
 var _moments: MomentBanner
+var _news: Control  # Announcements and moments. They step back while the cards are open.
 var _settings_modal: Control
 var _chrome: Array[Control] = []     # Everything that leaves when the match ends.
 
@@ -235,6 +236,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_update_damage_vignette(delta)
+	_news.modulate.a = move_toward(_news.modulate.a, 0.0 if _augments.is_open() else 1.0, delta * 8.0)
 	_update_scores()
 	if _champion != null and is_instance_valid(_champion):
 		_update_hero(delta)
@@ -294,9 +296,12 @@ func _build_ui() -> void:
 	_build_score_plate(root)
 	_build_hotbar(root)
 	_build_minimap(root)
+	_news = UI.full_rect(Control.new())
+	_news.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_news)
 	_build_messages(root)
 	_moments = MomentBanner.new()
-	root.add_child(_moments)
+	_news.add_child(_moments)
 	_chrome.append(_moments)
 	_moments.hidden.connect(func() -> void:
 		if not _announcement_waiting.is_empty() and _game.is_playing():
@@ -538,7 +543,7 @@ func _build_messages(parent: Control) -> void:
 	_announcement_box.offset_bottom = 152.0
 	_announcement_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_announcement_box.modulate.a = 0.0
-	parent.add_child(_announcement_box)
+	_news.add_child(_announcement_box)
 	var band := _band(UITheme.ACCENT)
 	_announcement_band = band.material as ShaderMaterial
 	_announcement_box.add_child(band)
@@ -622,6 +627,14 @@ func _build_minimap(parent: Control) -> void:
 	frame.offset_bottom = -8.0
 	parent.add_child(frame)
 	_chrome.append(frame)
+	var vote := VotePanel.new(_game.give_up)
+	vote.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	vote.offset_right = -8.0
+	vote.offset_left = -8.0 - VotePanel.SIZE.x
+	vote.offset_bottom = -MINIMAP.y - 32.0
+	vote.offset_top = vote.offset_bottom - VotePanel.SIZE.y
+	parent.add_child(vote)
+	_chrome.append(vote)
 	_minimap_view = Control.new()
 	_minimap_view.custom_minimum_size = MINIMAP
 	_minimap_view.clip_contents = true

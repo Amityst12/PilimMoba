@@ -90,6 +90,7 @@ var replay: Replay
 var rain: PeanutRain
 var pilons: Pilons
 var sight: Sight
+var give_up: GiveUp
 var _best_worth: float = 0.0
 var _row_from: Dictionary = {}  # net_id -> when the current row of kills began
 
@@ -110,6 +111,8 @@ func _enter_tree() -> void:
 	add_child(pilons)
 	sight = Sight.new(self)
 	add_child(sight)
+	give_up = GiveUp.new(self)
+	add_child(give_up)
 	current = self
 
 

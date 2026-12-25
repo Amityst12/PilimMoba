@@ -3,6 +3,7 @@ extends Control
 ## The three augment cards. They are chosen while the hero is down or before it leaves its base, like items: then they
 ## open by themselves. On the battlefield a small sign says that cards are waiting. C opens and closes, 1 to 3 choose.
 
+const WELCOME: float = 2.8  # The first cards wait until the bridge has said hello.
 const CARD := Vector2(236.0, 336.0)
 const GAP: float = 22.0
 const TOP: float = 122.0
@@ -99,7 +100,7 @@ func toggle() -> void:
 func _process(delta: float) -> void:
 	_locked = maxf(0.0, _locked - delta)
 	_champion = _game.local_champion if _game != null else null
-	var ready: bool = waiting() and _game.is_playing()
+	var ready: bool = waiting() and _game.is_playing() and _game.game_time > WELCOME
 	var may: bool = ready and _champion.can_shop()
 	_nudge = move_toward(_nudge, 0.0, delta * 2.5)
 	_sign.visible = ready and not may

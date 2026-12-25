@@ -98,7 +98,9 @@ func _host() -> void:
 		guest.take_damage(99999.0, GameConst.DamageType.TRUE, foe, true)
 		await _wait(0.4)
 	await _wait(1.5)
-	game.end_match(guest.team)
+	game.game_time = maxf(game.game_time, game.give_up.opens_at())
+	game.give_up.say(true)  # Nobody else is in the host's team, so that is enough.
+	_check(game.phase == Game.Phase.ENDED and game.winner_team == guest.team, "giving up does not end it")
 	await _wait(9.0)
 	NetworkManager.return_to_lobby()
 	await _wait(3.0)
@@ -194,6 +196,11 @@ func _guest() -> void:
 	_check(await _until(func() -> bool: return game.champions.any(func(c: Champion) -> bool: return game.is_nemesis(c)), 9.0), "no nemesis")
 	_check(await _until(func() -> bool: return hero.dead, 3.0) and hero.can_shop(), "the shop looks closed while down")
 	_check(_falls.size() >= GameConst.NEMESIS_FROM, "%d reports of a fall" % _falls.size())
+	var said: Array = []
+	game.command_failed.connect(func(_slot: int, reason: String) -> void: said.append(reason))
+	if game.game_time < game.give_up.opens_at():
+		game.give_up.say(true)
+		_check(await _until(func() -> bool: return said.any(func(text: String) -> bool: return text.begins_with("Your team can vote")), 2.0), "a guest gets no answer to a vote: %s" % [said])
 	# The end.
 	_check(await _until(func() -> bool: return game.phase == Game.Phase.ENDED, 9.0), "no end")
 	_check(await _until(func() -> bool: return game.champions.all(func(c: Champion) -> bool: return c.visible), 1.0), "still dark after the end")

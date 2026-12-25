@@ -132,8 +132,14 @@ func _build_ui() -> void:
 func _show_update() -> void:
 	if not Updates.is_old():
 		return
-	var button := ForgedButton.make("VERSION %s IS OUT" % Updates.latest, func() -> void: OS.shell_open(Updates.PAGE + "/latest"), Vector2(236.0, 44.0), 14, true)
-	button.tooltip_text = "Opens the download page. Everybody in a match needs the same version."
+	var launcher: String = Updates.launcher()
+	var button := ForgedButton.make(("UPDATE TO %s" if not launcher.is_empty() else "VERSION %s IS OUT") % Updates.latest, func() -> void:
+		if launcher.is_empty():
+			OS.shell_open(Updates.PAGE + "/latest")
+		elif OS.create_process(launcher, []) > 0:
+			get_tree().quit()
+	, Vector2(236.0, 44.0), 14, true)
+	button.tooltip_text = "%s Everybody in a match needs the same version." % ("Closes the game, updates it and opens it again." if not launcher.is_empty() else "Opens the download page.")
 	_enter(button, Rect2(1000.0, 24.0, 236.0, 44.0))
 
 

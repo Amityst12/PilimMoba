@@ -459,6 +459,18 @@ func _run() -> void:
 			"rain":
 				hud.visible = true
 				await _rain(game, rig)
+			"vote":
+				hud.visible = true
+				game.give_up.vote = {"yes": 1, "no": 1, "people": 4, "left": 27.0}
+				game.give_up.changed.emit()
+				await _save("vote_a")
+				game.give_up.has_voted = true
+				game.give_up.changed.emit()
+				hud._open_settings()
+				await _save("vote_b")
+				hud._open_settings()
+				game.give_up.vote = {}
+				game.give_up.changed.emit()
 			"effects":
 				hud.visible = true
 				var bearer: Champion = game.local_champion

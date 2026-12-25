@@ -187,6 +187,8 @@ const SIEGE_TIME: float = 600.0
 const SIEGE_PER_MINUTE: float = 0.2
 const CRACK_TIME: float = 780.0
 const EARLY_SIEGE: float = 90.0  ## Without augments the fights are slower, so in classic ARAM the walls give in earlier.
+const GIVE_UP_FROM: float = 300.0  ## From here on a team can vote to end the match.
+const GIVE_UP_FROM_RUSH: float = 180.0
 const CRACK_PER_WAVE: float = 0.25
 const BACKDOOR_MINION_RADIUS: float = 12.0
 

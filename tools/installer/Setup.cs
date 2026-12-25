@@ -370,6 +370,8 @@ namespace PilimMoba
             bool isNew = newest != null && (have == "" || Net.IsNewer(newest, have));
             if (isNew)
             {
+                // The game itself may have opened this window, and needs a moment to close.
+                for (int turn = 0; turn < 20 && IsInUse(Place.Exe); turn++) Thread.Sleep(250);
                 if (IsInUse(Place.Exe)) throw new Refusal(Say.IsOpen);
                 Get(newest, have != "");
                 Swap(newest);

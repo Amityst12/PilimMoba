@@ -76,6 +76,8 @@ func _ready() -> void:
 		await _rain()
 	if only.is_empty() or only.has("pilons"):
 		await _pilons()
+	if only.is_empty() or only.has("vote"):
+		await _vote()
 	if only.is_empty() or only.has("effects"):
 		await _effects_shown()
 	if only.is_empty() or only.has("sight"):
@@ -130,14 +132,22 @@ func _updates() -> void:
 		_check(Updates.read(junk) == "", "read %s out of %s" % [Updates.read(junk), junk])
 	_check(Updates.is_newer("2.10.0", "2.9.9") and Updates.is_newer("3.0.0", "2.9.9") and Updates.is_newer("2.1.1", "2.1.0"), "newer")
 	_check(not Updates.is_newer("2.1.0", "2.1.0") and not Updates.is_newer("2.0.9", "2.1.0") and not Updates.is_newer("", "2.1.0"), "not newer")
+	_check(Updates.offers_setup("{\"assets\":[{\"name\":\"a.zip\"},{\"name\":\"PilimMoba-Setup.exe\"}]}"), "the installer is overlooked")
+	for junk: String in ["", "[]", "{}", "{\"assets\":7}", "{\"assets\":[7,{}]}", "{\"assets\":[{\"name\":\"a.zip\"}]}"]:
+		_check(not Updates.offers_setup(junk), "an installer in %s" % junk)
 	var before: String = Updates.latest
+	var had_setup: bool = Updates.has_setup
 	Updates.latest = GameConst.GAME_VERSION
+	Updates.has_setup = true
+	_check(Updates.invitation("26.10.20.30", "Radmin VPN", 7777).contains("/latest/download/PilimMoba-Setup.exe\n"), Updates.invitation("26.10.20.30", "Radmin VPN", 7777))
+	Updates.has_setup = false
 	var text: String = Updates.invitation("26.10.20.30", "Radmin VPN", GameConst.DEFAULT_PORT)
 	_check(text.contains("/download/v%s/PilimMoba-%s.zip" % [GameConst.GAME_VERSION, GameConst.GAME_VERSION]) and text.contains("Radmin VPN") and text.ends_with("\n26.10.20.30"), text)
 	Updates.latest = "0.0.1"
 	text = Updates.invitation("192.168.1.7", NetworkManager.HOME, 7800)
 	_check(not text.contains("http") and text.contains(GameConst.GAME_VERSION) and text.ends_with("\n192.168.1.7:7800"), text)
 	Updates.latest = before
+	Updates.has_setup = had_setup
 
 
 ## Everybody sees the own team in blue: the same message, two screens.
@@ -274,6 +284,37 @@ func _rain() -> void:
 
 
 ## Feeding the little mammoths: who may, how often, and what one peanut too many does.
+## Giving up: more than half of the people, not in the first minutes, and not again and again.
+func _vote() -> void:
+	await _reset("vote")
+	for case: Array in [[1, 0, 1, 1], [0, 1, 1, -1], [1, 0, 2, 0], [1, 1, 2, -1], [2, 0, 2, 1], [1, 1, 3, 0], [2, 1, 3, 1], [1, 2, 3, -1], [2, 1, 4, 0], [2, 2, 4, -1], [3, 1, 4, 1]]:
+		_check(GiveUp.outcome(case[0], case[1], case[2]) == case[3], "%d yes and %d no of %d" % [case[0], case[1], case[2]])
+	var give_up: GiveUp = game.give_up
+	var friend: Champion = game.champions.filter(func(one: Champion) -> bool: return one.team == hero.team and one != hero)[0]
+	var before: Array = [friend.is_bot, friend.owner_peer_id, game.game_time]
+	_check(give_up.people_of(hero.team).size() == 1 and give_up.people_of(rival.team).is_empty(), "bots have a say")
+	friend.is_bot = false
+	friend.owner_peer_id = 99
+	game.game_time = give_up.opens_at() - 10.0
+	give_up.say(true)
+	_check(give_up.vote.is_empty(), "a vote in the first minutes")
+	game.game_time = give_up.opens_at() + 1.0
+	give_up.say(false)
+	_check(give_up.vote.is_empty(), "a no opens a vote")
+	give_up.say(true)
+	give_up.say(true)
+	_check(int(give_up.vote.get("yes", 0)) == 1 and int(give_up.vote.get("people", 0)) == 2 and give_up.has_voted, "one voice of two: %s" % give_up.vote)
+	give_up._ballots[hero.team]["left"] = 0.0
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_check(give_up.vote.is_empty() and game.phase == Game.Phase.PLAYING, "nobody answers: %s" % give_up.vote)
+	give_up.say(true)
+	_check(give_up.vote.is_empty(), "the next vote follows at once")
+	friend.is_bot = before[0]
+	friend.owner_peer_id = before[1]
+	game.game_time = before[2]
+
+
 func _pilons() -> void:
 	await _reset("pilons")
 	_towers_rest(true)

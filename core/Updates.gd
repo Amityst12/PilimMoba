@@ -1,15 +1,18 @@
 class_name Updates
 extends Node
 ## Everybody in a match needs the same version, so the main menu asks GitHub once per start which one is the newest.
-## Of the answer only the three numbers of the version are read; the page a player is sent to is written down here.
+## Of the answer only the three numbers of the version are read, and whether the installer lies beside it; the addresses a
+## player is sent to are written down here.
 
 const PAGE: String = "https://github.com/Amityst12/PilimMoba/releases"
+const SETUP: String = "PilimMoba-Setup.exe"  ## Installs the newest version, whichever that is.
 const ASK: String = "https://api.github.com/repos/Amityst12/PilimMoba/releases/latest"
 
 signal known
 
 ## The newest version on GitHub, "" as long as it is not known.
 static var latest: String = ""
+static var has_setup: bool = false
 static var _asked: bool = false
 
 
@@ -23,7 +26,9 @@ func _ready() -> void:
 	add_child(request)
 	request.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
-			latest = read(body.get_string_from_utf8())
+			var answer: String = body.get_string_from_utf8()
+			latest = read(answer)
+			has_setup = offers_setup(answer)
 			known.emit()
 		request.queue_free())
 	if request.request(ASK, ["Accept: application/vnd.github+json", "User-Agent: PilimMoba"]) != OK:
@@ -38,6 +43,18 @@ static func read(answer: String) -> String:
 	var pattern := RegEx.create_from_string("^v?(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})\\z")
 	var found: RegExMatch = pattern.search(str((said as Dictionary).get("tag_name", "")))
 	return found.get_string(1) if found != null else ""
+
+
+static func offers_setup(answer: String) -> bool:
+	var said: Variant = JSON.parse_string(answer)
+	var files: Variant = (said as Dictionary).get("assets") if said is Dictionary else null
+	return files is Array and (files as Array).any(func(file: Variant) -> bool: return file is Dictionary and str((file as Dictionary).get("name")) == SETUP)
+
+
+## What installed this game and can bring it up to date, "" if it was unpacked by hand. See tools/installer.
+static func launcher() -> String:
+	var path: String = OS.get_executable_path().get_base_dir().get_base_dir().path_join("Pilim MOBA.exe")
+	return path if not OS.has_feature("editor") and FileAccess.file_exists(path) else ""
 
 
 static func is_newer(version: String, than: String) -> bool:
@@ -58,7 +75,9 @@ static func is_old() -> bool:
 
 ## Straight to the file, if this very version is the one on GitHub.
 static func link() -> String:
-	return "%s/download/v%s/PilimMoba-%s.zip" % [PAGE, GameConst.GAME_VERSION, GameConst.GAME_VERSION] if latest == GameConst.GAME_VERSION else ""
+	if latest != GameConst.GAME_VERSION:
+		return ""
+	return "%s/latest/download/%s" % [PAGE, SETUP] if has_setup else "%s/download/v%s/PilimMoba-%s.zip" % [PAGE, latest, latest]
 
 
 # --- Bringing friends in --------------------------------------------------------------------------------------------
@@ -92,8 +111,9 @@ static func invitation(address: String, network: String, port: int) -> String:
 	if file.is_empty():
 		lines.append("1. צריך את גרסה %s של המשחק. לוחצים על ה-ZIP עם הכפתור הימני, בוחרים \"חלץ הכל\" ומפעילים את PilimMoba.exe" % GameConst.GAME_VERSION)
 	else:
-		lines.append("1. מורידים: " + file)
-		lines.append("   לוחצים על הקובץ עם הכפתור הימני, בוחרים \"חלץ הכל\" ומפעילים את PilimMoba.exe")
+		lines.append(("1. מורידים ופותחים: " if has_setup else "1. מורידים: ") + file)
+		lines.append("   לחיצה אחת על הכפתור, והמשחק מותקן ונפתח לבד" if has_setup
+				else "   לוחצים על הקובץ עם הכפתור הימני, בוחרים \"חלץ הכל\" ומפעילים את PilimMoba.exe")
 	lines.append("   אם Windows מזהיר: \"מידע נוסף\" ואז \"הפעל בכל זאת\"")
 	var step: int = 2
 	if network == NetworkManager.HOME:

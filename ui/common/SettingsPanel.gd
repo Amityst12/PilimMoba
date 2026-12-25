@@ -94,16 +94,24 @@ func _ready() -> void:
 	page.add_child(HSeparator.new())
 	var last := UI.hbox(10)
 	page.add_child(last)
-	last.add_child(ForgedButton.make("CONTROLS", _on_controls, Vector2(170.0, 36.0), 14))
+	last.add_child(ForgedButton.make("CONTROLS", _on_controls, Vector2(150.0, 36.0), 14))
 	# In-game exit button if inside a match
 	if Game.current != null and is_instance_valid(Game.current):
 		var leave_btn := ForgedButton.make("LEAVE THE MATCH", func() -> void:
 			closed.emit()
 			queue_free()
 			NetworkManager.leave("Left match.")
-		, Vector2(220.0, 36.0), 14)
+		, Vector2(190.0, 36.0), 14)
 		leave_btn.add_theme_color_override("font_color", Color(1.0, 0.52, 0.48))
 		last.add_child(leave_btn)
+		if Game.current.phase == Game.Phase.PLAYING and Game.current.local_champion != null:
+			var give_up := ForgedButton.make("GIVE UP", func() -> void:
+				closed.emit()
+				queue_free()
+				Game.current.give_up.say(true)
+			, Vector2(120.0, 36.0), 14)
+			give_up.tooltip_text = "Asks your team to end the match. More than half of its players have to agree."
+			last.add_child(give_up)
 
 	var close := ForgedButton.make("CLOSE", func() -> void:
 		Settings.save_settings()
