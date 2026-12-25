@@ -1,6 +1,6 @@
 // Magic trail behind a projectile and energy beams: UV.y runs from the head (0) to the tail (1).
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;
+render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never, fog_disabled;
 
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float strength = 1.0;

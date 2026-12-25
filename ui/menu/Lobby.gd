@@ -249,9 +249,10 @@ func _build_center() -> void:
 	_search_input.text_changed.connect(func(_text: String) -> void: _filter_grid())
 	tools.add_child(_search_input)
 
-	var strip := UI.hbox(10)
+	var heroes: int = ChampionDB.IDS.size()
+	var strip := UI.hbox(clampi(int((724.0 - 74.0 * heroes) / (heroes - 1)), 2, 10))
 	strip.alignment = BoxContainer.ALIGNMENT_CENTER
-	_place(strip, Rect2(290.0, 556.0, 700.0, 92.0))
+	_place(strip, Rect2(270.0, 556.0, 740.0, 92.0))
 	for id: StringName in ChampionDB.IDS:
 		var data: ChampionData = ChampionDB.get_champion(id)
 		if data:

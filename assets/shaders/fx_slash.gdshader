@@ -1,6 +1,6 @@
 // Sweeping blade arc on a flat quad: the head runs from right to left in front of the attacker (-Z).
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;
+render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never, fog_disabled;
 
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float progress = 0.0;

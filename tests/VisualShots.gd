@@ -118,6 +118,12 @@ func _run() -> void:
 		await _film_lobby()
 	if "reel" in shot_list:
 		await _reel_lobby()
+	if "tease" in shot_list:
+		await _reel_lobby(["duckduck", "erez"] as Array[String])
+		NetworkManager.request_mode("aram")
+		await _wait(0.3)
+		for id: int in NetworkManager.players:  # The same clothes in every take.
+			NetworkManager.players[id]["look"] = 0
 	NetworkManager.start_match()
 	if "loading" in shot_list:
 		await _wait(0.72)
@@ -352,6 +358,10 @@ func _run() -> void:
 				await _siege(game, rig)
 			"reel":
 				await _reel(game, rig)
+			"tease":
+				var film: Node = preload("res://tests/Teaser.gd").new()
+				add_child(film)
+				await film.run(game, hud, rig)
 			"charge":
 				await _charge(game, rig)
 			"angles":
@@ -1272,7 +1282,7 @@ func _all_looks() -> void:
 	viewport.size = Vector2i(300, 400)
 	var camera: Camera3D = viewport.find_children("*", "Camera3D", true, false)[0]
 	camera.fov = 26.0
-	var sheet := Image.create(300 * 8, 400 * 4, false, Image.FORMAT_RGBA8)
+	var sheet := Image.create(300 * ChampionDB.IDS.size(), 400 * SkinDB.PER_HERO, false, Image.FORMAT_RGBA8)
 	sheet.fill(Color(0.36, 0.42, 0.55))
 	for column: int in range(ChampionDB.IDS.size()):
 		for look: int in range(SkinDB.PER_HERO):
@@ -1775,14 +1785,15 @@ func _film(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 	_mark("end")
 
 
-func _reel_lobby() -> void:
+func _reel_lobby(friends: Array[String] = []) -> void:
 	for id: int in NetworkManager.players.keys():
 		if id != 1:
 			NetworkManager.request_remove(id)
 	await _wait(0.2)
-	var cast: Array[String] = ["rogo", "amit", "nissim", "edgy"]
+	var cast: Array[String] = friends.duplicate()
+	cast.append_array(["rogo", "amit", "nissim", "edgy"])
 	for i: int in range(cast.size()):
-		NetworkManager.request_add_bot(GameConst.TEAM_RED)
+		NetworkManager.request_add_bot(GameConst.TEAM_BLUE if i < friends.size() else GameConst.TEAM_RED)
 		await _wait(0.1)
 	for id: int in NetworkManager.players.keys():
 		if id != 1:

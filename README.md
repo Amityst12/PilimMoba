@@ -1,6 +1,6 @@
 # ⚔️ Pilim MOBA
 
-A small ARAM MOBA for a group of friends: one snowy bridge, eight heroes who are the friends themselves, and bots for whoever is missing. Built in **Godot 4.7** with typed GDScript and an authoritative host.
+A small ARAM MOBA for a group of friends: one snowy bridge, nine heroes who are the friends themselves, and bots for whoever is missing. Built in **Godot 4.7** with typed GDScript and an authoritative host.
 
 ![Pilim MOBA](assets/ui/logo.png)
 
@@ -85,7 +85,7 @@ Voice messages from a phone work too: `python tools/convert_voices.py amit kill 
 
 ## 🔊 Sounds
 
-Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can, Nissim blows a whistle, DuckDuck screams REPORT! down the whole lane (record your own ultimate line for him and it replaces the built-in one), and the war elephants trumpet with the voice of a real elephant. The recordings are public domain (CC0); the list is in [assets/audio/CREDITS.md](assets/audio/CREDITS.md). `tools/pack_sfx.py` mixes them again.
+Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can, Nissim blows a whistle, Oren starts the engines of an elephant, DuckDuck screams REPORT! down the whole lane (record your own ultimate line for him and it replaces the built-in one), and the war elephants trumpet with the voice of a real elephant. The recordings are public domain (CC0); the list is in [assets/audio/CREDITS.md](assets/audio/CREDITS.md). `tools/pack_sfx.py` mixes them again.
 
 ## 🛡️ The Champions
 
@@ -99,12 +99,13 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 | **Yakir** | The Refreshment Specialist | Support |
 | **Edgy** | The Graceful Vanguard | Tank |
 | **DuckDuck** | The Darkest Duck | Tank |
+| **Oren** | The Elephant in Charge | Support |
 
 ---
 
 ## 🎲 Modes
 
-- **Mayhem**: the bridge with **augments**. At levels 3, 7, 11 and 15 everybody gets three cards of the same tier and picks one, before leaving the base or while down. There are 69 of them: plain ones, wild ones, sixteen that belong to one hero alone and change one of his abilities, and quests that pay off when their goal is reached. Every card can be swapped for another one once.
+- **Mayhem**: the bridge with **augments**. At levels 3, 7, 11 and 15 everybody gets three cards of the same tier and picks one, before leaving the base or while down. There are 71 of them: plain ones, wild ones, eighteen that belong to one hero alone and change one of his abilities, and quests that pay off when their goal is reached. Every card can be swapped for another one once.
 - **Stampede**: everything faster, elephants everywhere, over in less than ten minutes.
 - **ARAM**: the bridge without cards.
 

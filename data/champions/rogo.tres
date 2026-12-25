@@ -34,14 +34,14 @@ targeting = 2
 cast_range = 3.8
 cooldown = PackedFloat32Array(7.5, 7, 6.5, 6, 5.5)
 mana_cost = PackedFloat32Array(40, 45, 50, 55, 60)
-base_damage = PackedFloat32Array(95, 126, 156, 186, 216)
+base_damage = PackedFloat32Array(90, 119, 147, 175, 203)
 ad_ratio = 0.45
 damage_type = 0
 target_effects = Array[ExtResource("4_s46b3")]([SubResource("Resource_vn6cb")])
 
 [sub_resource type="Resource" id="Resource_bdy46"]
 script = ExtResource("6_2gqb2")
-shield_amount = PackedFloat32Array(120, 180, 240, 300, 360)
+shield_amount = PackedFloat32Array(115, 170, 225, 280, 335)
 shield_duration = 3.5
 heal_amount = PackedFloat32Array()
 id = &"iron_belly"
@@ -132,7 +132,7 @@ max_health = 930.0
 radius = 0.7
 attack_windup = 0.24
 attack_range = 1.35
-health_per_level = 143.0
+health_per_level = 134.0
 health_regen = 3.4
 max_mana = 300.0
 mana_per_level = 32.0

@@ -312,6 +312,7 @@ static func _beam_material() -> StandardMaterial3D:
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	material.disable_fog = true
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.albedo_color = Color(COLOR, 0.95)
 	material.albedo_texture = ImageTexture.create_from_image(image)

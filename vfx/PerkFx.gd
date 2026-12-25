@@ -211,6 +211,7 @@ static func bolt(root: Node, from: Vector3, to: Vector3, color: Color, duration:
 		_bolt_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_bolt_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_bolt_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_bolt_material.disable_fog = true
 		_bolt_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_bolt_material.vertex_color_use_as_albedo = true
 	var camera: Camera3D = root.get_viewport().get_camera_3d()

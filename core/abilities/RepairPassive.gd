@@ -4,11 +4,11 @@ extends PassiveData
 ## come a second sooner. The seconds live on the champion: passive_stacks counts them, passive_timer holds the running one.
 
 @export var reach: float = 9.0
-@export var health: float = 34.0
-@export var health_per_level: float = 7.0
+@export var health: float = 30.0
+@export var health_per_level: float = 6.0
 @export var ap_ratio: float = 0.25
 ## Share of what the friend has lost.
-@export var missing_ratio: float = 0.07
+@export var missing_ratio: float = 0.06
 
 
 func on_tick(caster: Champion, delta: float) -> void:

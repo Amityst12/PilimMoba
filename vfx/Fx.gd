@@ -139,6 +139,7 @@ static func glow_material(color: Color, additive: bool = true) -> StandardMateri
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if additive:
 		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		material.disable_fog = true  # Fog on something that adds light draws the outline of its square.
 	material.albedo_color = color
 	material.vertex_color_use_as_albedo = true
 	material.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
@@ -218,6 +219,7 @@ static func soft_material(color: Color, additive: bool) -> StandardMaterial3D:
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if additive else BaseMaterial3D.BLEND_MODE_MIX
+	material.disable_fog = additive
 	material.albedo_color = color
 	material.albedo_texture = _soft_texture
 	material.vertex_color_use_as_albedo = true

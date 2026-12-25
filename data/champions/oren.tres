@@ -44,7 +44,7 @@ ap_ratio = 0.6
 damage_type = 0
 target_effects = Array[ExtResource("2_status")]([SubResource("slow_q")])
 friend_reach = 1.0
-friend_heal = PackedFloat32Array(55, 77, 99, 121, 143)
+friend_heal = PackedFloat32Array(50, 70, 90, 110, 130)
 friend_ap_ratio = 0.3
 
 [sub_resource type="Resource" id="haste_w"]
