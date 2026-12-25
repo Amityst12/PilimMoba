@@ -94,6 +94,7 @@ var give_up: GiveUp
 var _best_worth: float = 0.0
 var _row_from: Dictionary = {}  # net_id -> when the current row of kills began
 
+var _silence := SceneReplicationConfig.new()
 @onready var projectile_spawner: MultiplayerSpawner = $ProjectileSpawner
 @onready var effect_spawner: MultiplayerSpawner = $EffectSpawner
 @onready var monster_spawner: MultiplayerSpawner = $MonsterSpawner
@@ -200,6 +201,19 @@ func _guarded(node: Node) -> Node:
 	return node
 
 
+## Shots and effects tell nothing after their birth, but they wait for a player's match scene like everything else: a spawner
+## that was not there when it was first named stays unknown to that player, who then never sees a shot fly.
+func _fleeting(node: Node, data: Dictionary) -> Node:
+	if not data.has("ghost"):
+		var sync := MultiplayerSynchronizer.new()
+		sync.name = "Sync"
+		sync.replication_config = _silence
+		sync.replication_interval = 3600.0
+		sync.delta_interval = 3600.0
+		node.add_child(sync)
+	return _guarded(node)
+
+
 func _can_see(peer: int) -> bool:
 	return NetworkManager.loaded_peers.has(peer)
 
@@ -261,7 +275,7 @@ func _spawn_projectile(data: Dictionary) -> Node:
 	var projectile := Projectile.new()
 	projectile.setup(data)
 	projectile.name = "P%d" % projectile.net_id
-	return projectile
+	return _fleeting(projectile, data)
 
 
 func _spawn_effect(data: Dictionary) -> Node:
@@ -276,7 +290,7 @@ func _spawn_effect(data: Dictionary) -> Node:
 		area.setup(data)
 		node = area
 	node.name = "E%d" % int(data["id"])
-	return node
+	return _fleeting(node, data)
 
 
 func _spawn_monster(data: Dictionary) -> Node:

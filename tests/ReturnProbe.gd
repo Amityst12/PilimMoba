@@ -28,6 +28,7 @@ func _host() -> void:
 	await _running()
 	var game: Game = Game.current
 	(game.structures[0] as Entity).die(null)  # Somebody who comes in later has to see the rubble.
+	_fire(game)
 	print("PROBE host: tower ", game.structures[0].net_id, " is gone")
 	await _wait(17.0)
 	for id: int in NetworkManager.players.keys():
@@ -40,6 +41,14 @@ func _host() -> void:
 		for champion: Champion in game.champions:
 			rows.append("%d %s%s L%d %dg" % [champion.net_id, champion.player_name, " bot" if champion.is_bot else "", champion.level, champion.gold])
 		print("PROBE host %.0fs: " % game.game_time, " | ".join(rows))
+
+
+## There is always something in the air and on the ground, also in the moment somebody comes in.
+func _fire(game: Game) -> void:
+	while is_instance_valid(game) and game.is_playing():
+		game.spawn_projectile({"pos": Vector3(-10.0, 1.0, 0.0), "dir": Vector3.RIGHT, "speed": 10.0, "range": 20.0, "team": GameConst.TEAM_BLUE})
+		game.spawn_area_effect({"pos": Vector3(0.0, 0.0, 5.0), "radius": 2.0, "duration": 1.0, "team": GameConst.TEAM_BLUE})
+		await _wait(0.4)
 
 
 func _crash() -> void:
@@ -72,6 +81,9 @@ func _look(when: String) -> void:
 	print("PROBE %s %s: %s %d %s, level %d, gold %d, time %.0f, sees %d heroes %d minions %d buildings (%d gone), names %s" % [_role, when, hero.player_name, hero.net_id,
 			hero.champion_id, hero.level, hero.gold, game.game_time, game.champions.size(), game.minions.size(), game.structures.size(), rubble,
 			",".join(game.champions.map(func(c: Champion) -> String: return c.player_name))])
+	var seen: Array[int] = [0, 0]
+	game.projectile_spawner.spawned.connect(func(_node: Node) -> void: seen[0] += 1)
+	game.effect_spawner.spawned.connect(func(_node: Node) -> void: seen[1] += 1)
 	var from: Vector3 = hero.global_position
 	var walked: float = 0.0
 	for i: int in range(8):
@@ -81,7 +93,8 @@ func _look(when: String) -> void:
 			break
 		walked += from.distance_to(hero.global_position)
 		from = hero.global_position
-	print("PROBE %s %s: walked %.1f m, minions now %d" % [_role, when, walked, game.minions.size()])
+	print("PROBE %s %s: walked %.1f m, minions now %d, saw %d shots fly and %d effects%s" % [_role, when, walked, game.minions.size(), seen[0], seen[1],
+			"" if seen[0] > 5 and seen[1] > 5 else "  <-- FAILED"])
 
 
 func _running() -> void:

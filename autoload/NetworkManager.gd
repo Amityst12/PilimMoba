@@ -31,7 +31,7 @@ var in_match: bool = false
 ## Peers whose match scene is ready. It lives here because a fast client can finish before the host does.
 var loaded_peers: Dictionary = {}
 ## Words on the command line that start a test instead of a game.
-const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "guest-probe", "server-probe", "line-probe", "twin-probe", "ui-audit", "perk-test"]
+const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "guest-probe", "server-probe", "line-probe", "twin-probe", "ui-audit", "perk-test", "monkey"]
 
 ## A server of its own: nobody plays on this copy, it only keeps the lobby and the matches going.
 var dedicated: bool = false
@@ -558,7 +558,7 @@ func _seat_latecomer(id: int, player_name: String, key: String) -> bool:
 func _reject(id: int, reason: String) -> void:
 	_rpc_rejected.rpc_id(id, reason)
 	get_tree().create_timer(0.5).timeout.connect(func() -> void:
-		if multiplayer.multiplayer_peer != null and mode == Mode.HOST:
+		if multiplayer.multiplayer_peer != null and mode == Mode.HOST and multiplayer.get_peers().has(id):
 			multiplayer.multiplayer_peer.disconnect_peer(id))
 
 
@@ -767,7 +767,7 @@ func _make_player(id: int, player_name: String, team: int, champion_id: String, 
 
 
 func _add_bot(team: int) -> void:
-	if team_count(team) >= GameConst.MAX_TEAM_SIZE or players.size() >= GameConst.MAX_PLAYERS:
+	if not team in [GameConst.TEAM_BLUE, GameConst.TEAM_RED] or team_count(team) >= GameConst.MAX_TEAM_SIZE or players.size() >= GameConst.MAX_PLAYERS:
 		return
 	var id: int = _next_bot_id
 	_next_bot_id -= 1
@@ -862,6 +862,8 @@ func _parse_launch_options() -> void:
 		add_child.call_deferred((load("res://tests/LineProbe.gd") as GDScript).new())
 	if launch_options.has("guest-probe"):
 		add_child.call_deferred((load("res://tests/GuestProbe.gd") as GDScript).new())
+	if launch_options.has("monkey"):
+		add_child.call_deferred((load("res://tests/MonkeyProbe.gd") as GDScript).new())
 	if launch_options.has("return-probe"):
 		add_child.call_deferred((load("res://tests/ReturnProbe.gd") as GDScript).new())
 	if launch_options.has("autotest"):
