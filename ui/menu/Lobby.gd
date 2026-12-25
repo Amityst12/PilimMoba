@@ -43,6 +43,7 @@ var _spell_marks: Dictionary = {}     # spell id -> AbilitySlot in the book
 var _spell_text: RichTextLabel
 var _spell_index: int = 0
 var _looks: LookPicker
+var _mine_before: String = ""
 var _crest: MasteryCrest
 var _mode_chips: Dictionary = {}      # mode id -> ForgedButton
 
@@ -477,7 +478,8 @@ func _refresh() -> void:
 	if not ChampionDB.IDS.has(StringName(mine)):
 		mine = String(ChampionDB.default_id())
 		NetworkManager.request_champion(mine)
-	if _selected_preview_id.is_empty():
+	if mine != _mine_before:  # On the server of somebody else the own choice arrives a moment later.
+		_mine_before = mine
 		_select_preview(StringName(mine))
 
 	_refresh_choices()

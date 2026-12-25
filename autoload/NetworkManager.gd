@@ -34,6 +34,7 @@ const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-pro
 
 ## A server of its own: nobody plays on this copy, it only keeps the lobby and the matches going.
 var dedicated: bool = false
+var beacon: Beacon
 ## Who starts the matches, chooses the mode and places the bots: the host. On a server of its own it is the player who
 ## has been there longest.
 var leader: int = 1
@@ -67,6 +68,9 @@ var match_mode: String = "mayhem"
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	beacon = Beacon.new()
+	beacon.name = "Beacon"
+	add_child(beacon)
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
@@ -81,8 +85,7 @@ func host(port: int, player_name: String, as_dedicated: bool = false) -> Error:
 	_comeback = 0
 	close_connection()
 	var peer := ENetMultiplayerPeer.new()
-	if launch_options.has("bind") or is_test():  # A test is nobody else's business.
-		peer.set_bind_ip(String(launch_options.get("bind", "127.0.0.1")))
+	peer.set_bind_ip(bind_address())
 	var error: Error = peer.create_server(port, GameConst.MAX_PLAYERS)
 	if error != OK:
 		status_changed.emit("Could not host on port %d (%s). Is a server already running on this port?" % [port, error_string(error)], true)
@@ -179,6 +182,11 @@ func is_test() -> bool:
 	return false
 
 
+## Under which of the addresses of this computer a game is open: all of them, but a test is nobody else's business.
+func bind_address() -> String:
+	return String(launch_options.get("bind", "127.0.0.1" if is_test() else "*"))
+
+
 func is_host() -> bool:
 	return mode == Mode.HOST or mode == Mode.OFFLINE
 
@@ -225,10 +233,21 @@ func team_count(team: int) -> int:
 
 
 static func local_ipv4_addresses() -> PackedStringArray:
-	var result: PackedStringArray = []
-	for address: String in IP.get_local_addresses():
-		if address.count(".") == 3 and not address.begins_with("127.") and not address.begins_with("169.254"):
-			result.append(address)
+	return PackedStringArray(local_places().map(func(place: Array) -> String: return place[0]))
+
+
+## Where others can reach this computer: [address, words]. The networks of virtual machines are left out.
+static func local_places() -> Array:
+	var result: Array = []
+	for part: Dictionary in IP.get_local_interfaces():
+		var title: String = String(part["friendly"])
+		if ["virtualbox", "vmware", "vethernet", "wsl", "loopback", "docker"].any(func(word: String) -> bool: return title.to_lower().contains(word)):
+			continue
+		for address: String in part["addresses"]:
+			# 192.168.56 is the network of VirtualBox, whatever Windows calls it.
+			if address.count(".") == 3 and not ["127.", "169.254.", "192.168.56."].any(func(start: String) -> bool: return address.begins_with(start)):
+				var far: bool = ["radmin", "hamachi", "tailscale", "zerotier"].any(func(word: String) -> bool: return title.to_lower().contains(word))
+				result.append([address, title if far else "In the same network"])
 	return result
 
 

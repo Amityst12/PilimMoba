@@ -39,6 +39,10 @@ func _run() -> void:
 		menu.call("_on_controls")
 		await _wait(0.4)
 		await _capture("02d_keys")
+		(menu.get("_modal") as Control).free()
+		menu.call("_on_server")
+		await _wait(0.4)
+		await _capture("02e_server")
 
 	NetworkManager.start_practice("AuditTester")
 	for team: int in [GameConst.TEAM_BLUE, GameConst.TEAM_RED, GameConst.TEAM_RED]:

@@ -13,6 +13,7 @@ var _name_edit: LineEdit
 var _address_edit: LineEdit
 var _port_edit: LineEdit
 var _status: Label
+var _near: VBoxContainer
 var _modal: Control
 var _hero: StringName = &""
 var _hero_name: Label
@@ -91,7 +92,7 @@ func _build_ui() -> void:
 	_enter(_address_edit, Rect2(LEFT, 418.0, 244.0, 48.0))
 	_enter(ForgedButton.make("JOIN", _on_join, Vector2(100.0, 48.0), 17), Rect2(LEFT + 252.0, 418.0, 100.0, 48.0))
 
-	var small: Array = [[["YOUR RECORD", _on_history], ["VOICES", _on_voices]],
+	var small: Array = [[["YOUR RECORD", _on_history], ["VOICES", _on_voices], ["SERVER", _on_server]],
 		[["SETTINGS", _on_settings], ["CONTROLS", _on_controls], ["QUIT", func() -> void: get_tree().quit()]]]
 	for row: int in range(small.size()):
 		var part: float = (WIDE + 6.0) / float(small[row].size()) - 6.0
@@ -100,7 +101,12 @@ func _build_ui() -> void:
 
 	_status = UI.outlined(UI.label("", 15, UITheme.TEXT, true), 5)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_enter(_status, Rect2(LEFT, 574.0, WIDE, 60.0))
+	_enter(_status, Rect2(LEFT, 646.0, WIDE, 42.0))
+	_near = UI.vbox(4)
+	_near.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_enter(_near, Rect2(LEFT, 570.0, WIDE, 74.0))
+	NetworkManager.beacon.changed.connect(_show_near)
+	NetworkManager.beacon.calling = not NetworkManager.is_test()
 
 	var version := UI.outlined(UI.label("Version %s   -   everyone in a match needs the same version" % GameConst.GAME_VERSION, 12, Color(0.75, 0.82, 0.92, 0.8)), 3)
 	_enter(version, Rect2(LEFT, 690.0, 420.0, 18.0))
@@ -191,8 +197,37 @@ func _on_host() -> void:
 	NetworkManager.host(_port(), player_name)
 
 
+func _exit_tree() -> void:
+	NetworkManager.beacon.calling = false
+
+
+func _on_server() -> void:
+	var panel := ServerPanel.for_port(_port())
+	panel.go_in.connect(func() -> void: NetworkManager.join("127.0.0.1", _port(), _save_name()))
+	_open(panel)
+
+
+## Games in the same network: one press and you are in.
+func _show_near() -> void:
+	for old: Node in _near.get_children():
+		old.queue_free()
+	for about: Dictionary in NetworkManager.beacon.found.values().slice(0, 2):
+		var who: String = "%s'S GAME" % String(about["name"]).to_upper() if not String(about["name"]).is_empty() else \
+				"YOUR SERVER" if about["address"] == "127.0.0.1" else "A SERVER"
+		var what: String = "needs version %s" % about["version"] if about["version"] != GameConst.GAME_VERSION else \
+				"%s, %s" % ["a match is on" if about["in_match"] else "%d in the lobby" % about["people"], GameConst.MODES[about["mode"]]["name"]]
+		var row := ForgedButton.make("%s   -   %s" % [who, what], func() -> void:
+			NetworkManager.join(about["address"], about["port"], _save_name()), Vector2(WIDE, 34.0), 12, true)
+		row.disabled = about["version"] != GameConst.GAME_VERSION
+		_near.add_child(row)
+
+
 func _on_join() -> void:
 	var player_name: String = _save_name()
+	var address: String = _address_edit.text.strip_edges()
+	if address.count(":") == 1 and address.get_slice(":", 1).is_valid_int():  # An address with the port behind it.
+		_port_edit.text = address.get_slice(":", 1)
+		_address_edit.text = address.get_slice(":", 0)
 	Settings.last_address = _address_edit.text.strip_edges()
 	Settings.save_settings()
 	NetworkManager.join(Settings.last_address, _port(), player_name)

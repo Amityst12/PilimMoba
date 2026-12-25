@@ -35,6 +35,15 @@ Pilim MOBA supports seamless online and local multiplayer:
   - Friend enters the Host's virtual IP (e.g., from Radmin) and clicks **JOIN**.
 - Or forward port **`7777 UDP`** on the host's router and connect via public IP.
 
+#### 3. A Server of Its Own (nobody has to stay behind as the host):
+- Main menu -> **SERVER** -> **START THE SERVER**. It goes on after you close the game; friends come and go as they like.
+- The window shows the addresses to pass on. **OPEN** asks your router to let the port in for twelve hours (UPnP); if it does not do that, forward `7777 UDP` by hand or use a virtual network as above.
+- Whoever has been there longest **leads** the lobby: chooses the mode, adds bots, starts the match, takes everybody back afterwards.
+- A match that everybody has left ends after a minute, an empty server closes after two hours.
+- Without the window, for example on another computer: `PilimMoba.exe --headless -- --dedicated --port=7777 --stay` (`--stay`: never closes by itself).
+
+Games and servers in the same network appear in the main menu by themselves: one click and you are in.
+
 ---
 
 ## 🎮 Controls & Hotkeys
