@@ -1,8 +1,9 @@
-"""All eight champions: one parametric humanoid, individual outfits, shared animation set.
+"""All champions: one parametric humanoid, individual outfits, shared animation set.
 Run: blender --background --python tools/blender/build_champions.py [-- erez rogo ...]"""
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from common import *
+from elephants import smooth_path, tusk
 
 STEEL, STEEL_D, GOLD, LEATHER = hexc("#b9c4d6"), hexc("#5c6880"), hexc("#f0b545"), hexc("#7a4a2c")
 BLACK, WHITE = hexc("#1b1c24"), hexc("#f4f6fb")
@@ -981,7 +982,162 @@ def duckduck():
     h.finish()
 
 
-ALL = dict(erez=erez, stephen=stephen, amit=amit, nissim=nissim, rogo=rogo, yakir=yakir, edgy=edgy, duckduck=duckduck)
+ULTS["oren"] = ({"arm_l": (172, 16, 0), "fore_l": (6, 0, 0), "arm_r": (10, -30, 0), "fore_r": (40, 0, 0), "spine": (12, 0, 0), "chest": (10, 0, 14), "head": (24, 0, 0), "trunk1": (46, 0, 0), "trunk2": (40, 0, 0)},
+                {"arm_l": (88, -10, -14), "fore_l": (4, 0, 0), "arm_r": (-20, -40, 0), "fore_r": (40, 0, 0), "spine": (-16, 0, -8), "chest": (-8, 0, -20), "head": (10, 0, 12), "trunk1": (30, 0, 0), "trunk2": (20, 0, 0), "hips": (0, 0, 0, 0, .16, -.12), **_LUNGE},
+                {"arm_l": (84, -10, -18), "fore_l": (6, 0, 0), "arm_r": (-16, -44, 0), "fore_r": (44, 0, 0), "spine": (-12, 0, -8), "chest": (-6, 0, -20), "head": (12, 0, 12), "trunk1": (20, 0, 0), "trunk2": (10, 0, 0), "hips": (0, 0, 0, 0, .14, -.10), **_LUNGE})
+# He waves an airplane to its place, and the trunk keeps time.
+DANCES["oren"] = (2.0, {"arm_l": (112, 34, 0), "arm_r": (112, -34, 0), "fore_l": (46, 0, 0), "fore_r": (46, 0, 0), "head": (10, 0, 0), "trunk1": (24, 0, 0)},
+                  [("fore_l", 0, 46, 4, 0), ("fore_r", 0, 46, 4, .5), ("hips", 5, .08, 2, 0, "hop"), ("hips", 2, 14, 2, 0), ("chest", 1, 7, 2, .1), ("trunk1", 1, 26, 2, 0), ("trunk2", 1, 30, 2, .1),
+                   ("ear_l", 2, 24, 4, 0), ("ear_r", 2, -24, 4, 0)] + _STEP)
+
+
+class Elephant(Hero):
+    """An elephant on the same skeleton: trunk, tusks, big ears that flap."""
+    GREY, DARK, PINK = hexc("#6c7382"), hexc("#424856"), hexc("#b57d7a")
+
+    def extra_bones(self):
+        z, r = 1.62 + self.hr * .86, self.hr
+        return {"trunk1": ((0, r * .85, z - r * .16), (0, r * 1.50, z - r * 1.10), "head"), "trunk2": ((0, r * 1.50, z - r * 1.10), (0, r * 1.62, z - r * 2.05), "trunk1"),
+                "jaw": ((0, r * .30, z - r * .55), (0, r * .95, z - r * .72), "head"),
+                "ear_l": ((-r * .82, -r * .05, z + r * .10), (-r * 2.0, -r * .40, z + r * .05), "head"), "ear_r": ((r * .82, -r * .05, z + r * .10), (r * 2.0, -r * .40, z + r * .05), "head")}
+
+    def face(self):
+        b, r, G, D, P = self.b, self.hr, self.GREY, self.DARK, self.PINK
+        z = self.hz = 1.62 + r * .86
+        self.front = lambda x, q, out=0.0: Vector((x * r, math.sqrt(max(0, 1 - x * x - q * q)) * r * (1 + out), z + q * r))
+        skull = ball(r, r, r, 34, 24)
+        for v in skull.verts:  # Two bumps on the forehead, hollow temples, full cheeks where the tusks sit.
+            x, y, q = v.co.x / r, v.co.y / r, v.co.z / r
+            fat = 1 + .09 * gauss(q + .42, .34) - .06 * gauss(q - .10, .22) * smooth(.45, .9, abs(x))
+            v.co.x, v.co.y = v.co.x * fat, v.co.y * (1 + .05 * gauss(q + .35, .3))
+            v.co.z += r * .075 * gauss(abs(x) - .34, .22) * smooth(.45, .95, q)
+            v.co += v.co.normalized() * r * .007 * math.sin(q * 31 + 3 * math.sin(x * 5))
+        b.add(skull, T(0, 0, z), lambda p, n: mix(mix(G, D, .5 * smooth(.1, -1, n.z)), P, .22 * gauss(p.x, .12) * smooth(.2, .9, n.y)), "skin", "head", angle=80, ao=.8)
+        path = smooth_path([(0, r * .58, z - r * .12), (0, r * 1.02, z - r * .36), (0, r * 1.30, z - r * .88), (0, r * 1.38, z - r * 1.44), (0, r * 1.58, z - r * 1.90), (0, r * 1.98, z - r * 1.98), (0, r * 2.24, z - r * 1.70)], 30)
+        rad = [(.43 - .275 * (i / 30) ** .75) * r * (1.035 if i % 2 else .965) for i in range(31)]
+        b.add(tube(path, rad, 16), None, lambda p, n: mix(mix(G, D, .35 * smooth(.2, -.8, n.z)), P, .45 * smooth(z - r * 1.5, z - r * 2.1, p.z) * smooth(.1, .8, abs(n.y))), "skin", near(self.B, ["head", "trunk1", "trunk2"], 5), angle=80, ao=.8)
+        tip = path[-1] - path[-2]
+        b.add(ball(rad[-1] * 1.10, rad[-1] * 1.10, rad[-1] * .7, 14, 8), T(*path[-1]), P, "skin", "trunk2")
+        b.add(ball(rad[-1] * .36, rad[-1] * .3, rad[-1] * .4, 8, 6), T(*(path[-1] + tip.normalized() * rad[-1] * .62)), hexc("#5d2f33"), "leather", "trunk2")
+        b.add(ball(r * .50, r * .42, r * .20, 18, 10), T(0, r * .52, z - r * .74), mix(G, D, .25), "skin", "jaw", angle=80)
+        b.add(ball(r * .40, r * .34, r * .09, 16, 8), T(0, r * .56, z - r * .60), hexc("#7a2a34"), "skin", "jaw")
+        for k, s in ((1, "r"), (-1, "l")):
+            def fan(u, v, k=k):
+                """Hinged beside the cheek, round at the top, pointed at the bottom, a wavy rim that rolls forward."""
+                a = math.radians(112 - 205 * v)
+                far = r * 1.36 * (.30 + .70 * smooth(0, .20, v)) * (.86 + .26 * math.sin(v * math.pi) ** .8 + .16 * gauss(v - .80, .10) - .20 * smooth(.86, 1, v)) * (1 + .018 * math.sin(v * 40))
+                q = u ** .92
+                x, zz = .10 * r + math.cos(a) * far * q, math.sin(a) * far * q
+                y = -r * (.34 * q * q + .07 * math.sin(q * 5 + v * 9) * q) + r * .13 * smooth(.80, 1, q)
+                return Vector((k * (r * .78 + max(-.02, x)), -r * .02 + y, z + r * .10 + zz))
+            root = Vector((k * r * .78, 0, z + r * .10))
+            b.add(sheet(fan, 12, 34, r * .085), None, lambda p, n, root=root: mix(mix(G, D, .22), P, .60 * smooth(r * 1.25, r * .35, (p - root).length)) if n.y > .1 else mix(G, D, .32), "skin", near(self.B, ["head", "ear_" + s], 7), angle=85, ao=.7)
+            way = smooth_path([(k * r * .42, r * .70, z - r * .46), (k * r * .60, r * 1.14, z - r * .78), (k * r * .66, r * 1.56, z - r * .74), (k * r * .60, r * 1.84, z - r * .42)], 10)
+            tusk(b, way, r * .155, None, 12, mirror=False, mat="skin", bone="head")
+            b.add(tube([way[1], way[2]], [r * .185, r * .180], 12, caps=False), None, GOLD, "armor", "head")
+            at = self.front(.48 * k, .13)
+            M = T(at.x, at.y - r * .07, at.z) @ R('Z', -24 * k)
+            b.add(ball(r * .195, r * .155, r * .215, 16, 12), M, hexc("#fbf6ee"), "skin", "head", angle=80, ao=.4)
+            b.add(ball(r * .105, r * .05, r * .122, 14, 8), M @ T(-.008 * k, r * .118, -.004), self.c.get("eyes", hexc("#6b3f1c")), "skin", "head")
+            b.add(ball(r * .055, r * .04, r * .070, 10, 6), M @ T(-.009 * k, r * .143, -.004), BLACK, "leather", "head")
+            b.add(ball(r * .026, r * .02, r * .030, 8, 6), M @ T(.010, r * .172, r * .045), WHITE, "glow", "head")
+            for size, off, up in ((1.16, .045, True), (1.12, -.085, False)):
+                lid = ball(r * .195 * size, r * .155 * size * 1.2, r * .215 * size, 16, 12)
+                bmesh.ops.bisect_plane(lid, geom=lid.verts[:] + lid.edges[:] + lid.faces[:], plane_co=(0, 0, r * off), plane_no=(.12 * k, 0, -1) if up else (0, 0, 1), clear_outer=True)
+                b.add(lid, M, mix(G, D, .45 if up else .2), "skin", "head", angle=70)
+            brow = [self.front(x * k, q, .10) for x, q in ((.20, .37), (.38, .49), (.58, .48), (.74, .36))]
+            self.strand(brow, .040, self.c["hair"], None, ref=(0, 1, 0), flat=.7)
+
+    def gait(self, p, t):
+        """The trunk swings against the walk and the ears flap."""
+        a = math.sin(t * math.tau)
+        p["trunk1"], p["trunk2"] = (4 + 4 * math.cos(2 * t * math.tau), 9 * a, 0), (6, 12 * a, 0)
+        p["ear_l"], p["ear_r"] = (0, 0, 10 * math.sin(2 * t * math.tau)), (0, 0, -10 * math.sin(2 * t * math.tau))
+        return p
+
+    def more_clips(self, st, run_fn, strike):
+        order = ({"arm_l": (150, 20, 0), "fore_l": (60, 0, 0), "chest": (6, 0, 10), "head": (10, 0, 0), "trunk1": (30, 0, 0)},
+                 {"arm_l": (168, 8, 0), "fore_l": (4, 0, 0), "arm_r": (-14, -24, 0), "chest": (10, 0, 16), "spine": (6, 0, 0), "head": (16, 0, 0), "trunk1": (62, 0, 0), "trunk2": (50, 0, 0), "hips": (0, 0, 0, 0, 0, .03)},
+                 {"arm_l": (150, 14, 0), "fore_l": (16, 0, 0), "chest": (6, 0, 10), "head": (12, 0, 0), "trunk1": (36, 0, 0), "trunk2": (26, 0, 0)})
+        sit = {**st, "thigh_l": (74, 26, 0), "thigh_r": (74, -26, 0), "shin_l": (-78, 0, 0), "shin_r": (-78, 0, 0), "spine": (-16, 0, 0), "arm_l": (60, 6, 0), "arm_r": (150, -30, 0), "fore_l": (30, 0, 0), "fore_r": (20, 0, 0), "head": (14, 0, 0), "trunk1": (52, 0, 0), "trunk2": (44, 0, 0)}
+        def ride(t):
+            q = math.sin(t * math.tau * 3)
+            return {**sit, "hips": (0, 0, 0, 0, 0, .05 * q), "arm_r": (150 + 14 * q, -30, 0), "ear_l": (0, 0, 34), "ear_r": (0, 0, -34)}
+        return [("cleared_for_takeoff", .8, strike(*order), 1), ("jumbo_jet", 1.0, ride, 1)]
+
+
+def oren():
+    suit, suit_d, silver, sky, hide = hexc("#f07f1c"), hexc("#b9540c"), hexc("#dfe6ee"), hexc("#38a8ea"), hexc("#6b4228")
+    G = Elephant.GREY
+    h = Elephant("oren", 1.12, sw=.385, chest=.38, belly=.43, hip=.33, arm=.128, leg=.155, head=.36, hand=.15, skin=G, hair=hexc("#33241c"), top=suit, pants=suit, boots=hexc("#4b382c"), sleeve=G, gloves=hexc("#9a6236"), cuff=hexc("#9a6236"), collar=suit_d, eyes=hexc("#7a4a20"))
+    b, r, z = h.b, h.hr, h.hz
+    P = near(h.B, ["hips", "spine", "chest"], 5)
+    # The overall: silver stripes around the body, over the shoulders and around the legs, short rolled sleeves, a zip.
+    b.add(lathe([(.404, 0), (.418, .008), (.408, .058), (.394, .064)], 26, 1, .745, cap=False), T(0, 0, 1.115), silver, "armor", P, angle=70)
+    for k, s in ((1, "r"), (-1, "l")):
+        b.add(tube(smooth_path([(.185 * k, .315, 1.03), (.20 * k, .285, 1.22), (.195 * k, .262, 1.38), (.17 * k, .13, 1.515), (.17 * k, -.12, 1.50), (.19 * k, -.27, 1.34), (.19 * k, -.30, 1.10)], 18), [.030] * 19, 8, .45), None, silver, "armor", P, angle=70)
+        b.add(limb([(.27 * k, 0, 1.43), (.375 * k, 0, 1.425), (.468 * k, -.02, 1.265)], [.12, .192, .182], 16, 9, [(.8, .25, .05)], 5, k), None, grad(suit_d, suit, 1.22, 1.45), "cloth", "arm_" + s, angle=80)
+        b.add(limb([(.458 * k, -.018, 1.285), (.474 * k, -.022, 1.245)], [.196, .194], 16, 2), None, suit_d, "cloth", "arm_" + s, angle=50)
+        b.add(lathe([(.158, 0), (.166, .008), (.166, .046), (.158, .054)], 16, cap=False), T(.33 * .735 * k, .012, .44) @ R('Y', -3 * k), silver, "armor", "shin_" + s, angle=70)
+    b.add(tube([(0, .330, 1.02), (0, .308, 1.22), (0, .292, 1.40)], [.012] * 3, 6), None, GOLD, "armor", P)
+    b.add(plate([(-.055, -.05), (.055, -.05), (.055, .05), (-.055, .05)], .02, .006), T(.105, .292, 1.345) @ R('X', 4), sky, "cloth", "chest")
+    pine = [(0, .115), (.050, .040), (.022, .040), (.066, -.030), (.028, -.030), (.080, -.105), (.016, -.105), (.016, -.145), (-.016, -.145), (-.016, -.105), (-.080, -.105), (-.028, -.030), (-.066, -.030), (-.022, .040), (-.050, .040)]
+    # Tool belt with pouches, screwdrivers, a hammer and the little pine tree.
+    h.belt(hide, GOLD, .352)
+    for x, y, a in ((.285, .13, -60), (-.285, .13, 60), (.31, -.10, -105)):
+        b.add(box(.13, .07, .15, .02), T(x, y, .80) @ R('Z', a), mix(hide, BLACK, .15), "leather", "hips")
+        b.add(box(.14, .08, .045, .014), T(x, y, .925) @ R('Z', a), hide, "leather", "hips")
+    for x, y, col in ((.255, .175, hexc("#d8352a")), (.305, .085, hexc("#f3c63a")), (-.30, .10, hexc("#2f8fe0"))):
+        b.add(lathe([(.018, 0), (.024, .02), (.022, .085), (.012, .10)], 9), T(x, y, .965), col, "leather", "hips")
+    b.add(tube([(-.245, .215, .93), (-.25, .245, .885)], [.004] * 2, 5), None, WHITE, "cloth", "hips")
+    b.add(plate(pine, .022, .006), T(-.252, .262, .775) @ R('Z', 34) @ S(.80), hexc("#2fbf5b"), "cloth", "hips")
+    # A sky-blue pilot scarf.
+    b.add(lathe([(.17, -.03), (.235, -.01), (.258, .045), (.232, .10), (.17, .11)], 24, 1, .92), T(0, .005, 1.485), lambda p, n: mix(sky, WHITE, .10 + .10 * math.sin(p.z * 160)), "cloth", "chest", angle=70)
+    for x, l, w in ((-.10, 1.0, .095), (.06, .74, .080)):
+        b.add(limb([(x, -.19, 1.52), (x * 1.5, -.36, 1.40), (x * 1.9, -.46, 1.40 - .30 * l), (x * 2.2, -.50, 1.40 - .62 * l)], [w * .5, w, w * 1.05, w * .9], 10, 9, flat=.22, ref=(0, 1, .3)), None, lambda p, n: mix(sky, hexc("#1f6fb4"), smooth(1.4, .8, p.z)), "cloth", near(h.B, ["chest", "cape1", "cape2"], 5), angle=80)
+    # Aviator cap and goggles.
+    cap = ball(r * 1.075, r * 1.06, r * 1.06, 26, 18)
+    bmesh.ops.bisect_plane(cap, geom=cap.verts[:] + cap.edges[:] + cap.faces[:], plane_co=(0, 0, r * .40), plane_no=(0, .34, -1), clear_outer=True)
+    b.add(cap, T(0, -.004, z + .008), grad(mix(hide, BLACK, .2), hide, z + r * .3, z + r), "leather", "head", angle=70)
+    b.add(tube([Vector((0, math.cos(a) * r * 1.075, z + .008 + math.sin(a) * r * 1.085)) for a in (math.radians(34 + 11 * i) for i in range(12))], [.014] * 12, 6), None, hexc("#c08a55"), "leather", "head")
+    b.add(tube([Vector((math.sin(a) * r * .925, math.cos(a) * r * .915, z + r * (.60 + .02 * math.cos(a)))) for a in (math.tau * i / 28 for i in range(29))], [.030] * 29, 8), None, BLACK, "leather", "head")
+    for k in (1, -1):
+        M = T(k * r * .36, r * .80, z + r * .70) @ R('Z', -16 * k) @ R('X', -58)
+        b.add(lathe([(r * .24, -.02), (r * .315, 0), (r * .330, .030), (r * .300, .058), (r * .245, .052), (r * .245, .03)], 20), M, hexc("#d9a441"), "armor", "head", angle=60)
+        b.add(lathe([(r * .25, .030), (r * .20, .052), (r * .10, .066), (0, .070)], 18), M, hexc("#58c8ff"), "mirror", "head", angle=80)
+        b.add(plate([(-r * .16, .10), (-r * .06, .14), (r * .10, -.05), (0, -.09)], .006, .002), M @ T(-.01, 0, .066) @ R('X', 90) @ S(.55), WHITE, "glow", "head")
+    b.add(tube([(-r * .10, r * 1.00, z + r * .80), (r * .10, r * 1.00, z + r * .80)], [.018] * 2, 7), None, hexc("#d9a441"), "armor", "head")
+    for k in (1, -1):  # Side flaps of the cap, each with a radio cup.
+        b.add(limb([(k * r * .90, r * .30, z + r * .42), (k * r * 1.00, r * .30, z + r * .12), (k * r * .985, r * .34, z - r * .20), (k * r * .87, r * .42, z - r * .50)], [r * .17, r * .20, r * .17, r * .08], 12, 10, flat=.34, ref=(k, .25, 0)), None, grad(mix(hide, BLACK, .3), hide, z - r * .5, z + r * .4), "leather", "head", angle=80)
+        b.add(lathe([(0, -.02), (r * .17, -.02), (r * .21, .0), (r * .20, .030), (r * .13, .046), (0, .048)], 18), T(k * r * 1.045, r * .31, z + r * .05) @ R('Y', 90 * k), hexc("#d9a441"), "armor", "head", angle=50)
+        b.add(lathe([(0, .046), (r * .11, .046), (r * .09, .058), (0, .060)], 14), T(k * r * 1.045, r * .31, z + r * .05) @ R('Y', 90 * k), sky, "armor", "head", angle=50)
+    # An engine on his back: cowling, propeller and two short riveted wings.
+    E = T(0, -.36, 1.20)
+    b.add(lathe([(.10, -.17), (.150, -.15), (.168, -.06), (.168, .08), (.140, .16), (.08, .19), (0, .195)], 20), E @ R('X', 90), lambda p, n: hexc("#d23a2c") if p.y < -.42 else silver, "armor", "chest", angle=50)
+    b.add(lathe([(.052, 0), (.045, .05), (0, .095)], 12), E @ T(0, -.19, 0) @ R('X', 90), GOLD, "armor", "chest")
+    for i in range(3):
+        b.add(plate([(-.018, .02), (-.045, .15), (-.030, .30), (.012, .31), (.034, .16), (.018, .02)], .016, .005), E @ T(0, -.215, 0) @ R('Y', 120 * i + 20), hexc("#3b2f2a"), "leather", "chest")
+    for k in (1, -1):
+        W = E @ T(.13 * k, .03, .02) @ R('Z', 16 * k) @ R('Y', -14 * k)
+        b.add(plate([(0, -.10), (.40 * k, -.045), (.47 * k, .0), (.42 * k, .06), (0, .12)][::k], .045, .014), W @ R('X', 90), lambda p, n: suit if abs(p.x) > .42 else silver, "armor", "chest", angle=50)
+        for i in range(4):
+            b.add(ball(.008, .008, .006, 6, 4), W @ T((.07 + .09 * i) * k, .0, .026), STEEL_D, "armor", "chest")
+    # The wrench of a giant, and the wand that says who flies.
+    M = h.in_hand() @ R('X', -90 + 14) @ T(0, 0, -.32)
+    b.add(plate([(-.030, 0), (.030, 0), (.044, .20), (.034, .86), (-.034, .86), (-.044, .20)], .052, .016), M, STEEL, "armor", "hand_r", angle=50)
+    b.add(plate([(-.012, .48), (.012, .48), (.010, .80), (-.010, .80)], .060, .004), M, mix(STEEL, STEEL_D, .4), "armor", "hand_r")
+    jaw = [(-.034, .82), (-.135, .93), (-.150, 1.06), (-.105, 1.18), (-.052, 1.20), (-.052, 1.05), (.052, 1.05), (.052, 1.20), (.105, 1.18), (.150, 1.06), (.135, .93), (.034, .82)]
+    b.add(plate(list(reversed(jaw)), .085, .020), M, lambda p, n: mix(STEEL, WHITE, .25), "armor", "hand_r", angle=50)
+    b.add(lathe([(.045, 0), (.082, 0), (.082, .06), (.045, .06)], 18), M @ T(0, .03, -.07) @ R('X', 90), STEEL, "armor", "hand_r", angle=50)
+    b.add(tube([M @ Vector((0, 0, .20)), M @ Vector((0, 0, .44))], [.052, .050], 10), None, suit, "leather", "hand_r")
+    N = h.in_hand("l") @ R('X', -90 + 30) @ T(0, 0, -.06)
+    b.add(lathe([(.026, 0), (.030, .02), (.028, .15), (.036, .16), (.036, .19)], 12), N, BLACK, "leather", "hand_l")
+    b.add(lathe([(.034, .19), (.040, .21), (.036, .52), (.022, .56), (0, .57)], 14), N, hexc("#ff7a1e"), "glow", "hand_l", angle=80)
+    h.animate(THROW, None, {"arm_l": (20, 16, 0), "arm_r": (16, -16, 0), "fore_l": (54, 0, 0), "fore_r": (44, 0, 0), "thigh_l": (10, 9, 0), "thigh_r": (-2, -9, 0), "trunk1": (4, 0, 0), "trunk2": (10, 0, 0)}, .45)
+    h.finish()
+
+
+ALL = dict(erez=erez, stephen=stephen, amit=amit, nissim=nissim, rogo=rogo, yakir=yakir, edgy=edgy, duckduck=duckduck, oren=oren)
 names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(ALL)
 for n in names:
     reset()

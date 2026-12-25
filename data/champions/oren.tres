@@ -14,7 +14,7 @@
 [ext_resource type="Texture2D" path="res://assets/icons/abilities/oren_e.png" id="13_e"]
 [ext_resource type="Texture2D" path="res://assets/icons/abilities/oren_r.png" id="14_r"]
 [ext_resource type="Texture2D" path="res://assets/icons/champions/oren.png" id="15_face"]
-[ext_resource type="PackedScene" path="res://entities/champion/models/NissimModel.tscn" id="16_model"]
+[ext_resource type="PackedScene" path="res://entities/champion/models/OrenModel.tscn" id="16_model"]
 
 [sub_resource type="Resource" id="slow_q"]
 script = ExtResource("2_status")
