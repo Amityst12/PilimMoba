@@ -112,7 +112,7 @@ func _run() -> void:
 	if NetworkManager.launch_options.has("hero"):
 		NetworkManager.request_champion(String(NetworkManager.launch_options["hero"]))
 	await _wait(float(NetworkManager.launch_options.get("lobby-time", 0.3)))
-	if "kits" in shot_list or "own" in shot_list or "wheel" in shot_list or "feel" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list or "light" in shot_list or "angles" in shot_list or "sides" in shot_list:
+	if "linepair" in shot_list or "kits" in shot_list or "own" in shot_list or "wheel" in shot_list or "feel" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list or "light" in shot_list or "angles" in shot_list or "sides" in shot_list:
 		await _fill_lobby()
 	if "film" in shot_list:
 		await _film_lobby()
@@ -419,6 +419,12 @@ func _run() -> void:
 				await _save("tower")
 			"line":
 				await _stage_line(rig, hud)
+			"linepair":
+				# The same moment of a team fight without and with the line around the heroes.
+				await _stage_line_pair(game, rig, hud)
+			"linehide":
+				# The line around heroes in the grass, behind a tower, falling down and in the light of a hit.
+				await _stage_line_hide(game, rig, hud)
 			"linecost":
 				# What the line around the heroes costs, measured by turns.
 				await _look(rig, Vector3(0.0, 0.0, 0.0), 28.0)
@@ -2136,7 +2142,7 @@ func _stage_line(rig: CameraRig, hud: CanvasLayer) -> void:
 		for champion: Champion in game.champions:
 			var color: Color = style[1]
 			if color == Color.WHITE:
-				color = GameConst.LINE_SELF if champion == game.local_champion else GameConst.team_line(champion.team)
+				color = GameConst.LINE_SELF if champion == game.local_champion else GameConst.team_line(champion.team, game.local_team())
 			for child: Node in champion.visual.find_children("*", "MeshInstance3D", true, false):
 				(child as MeshInstance3D).set_instance_shader_parameter(&"line", color)
 		for line: ShaderMaterial in ModelLib._lines.values():
@@ -2150,6 +2156,69 @@ func _stage_line(rig: CameraRig, hud: CanvasLayer) -> void:
 	await _look(rig, Vector3(5.0, 0.8, 0.5), 13.0)
 	await _save("line_close_b")
 	get_tree().paused = false
+
+
+func _stage_line_pair(game: Game, rig: CameraRig, hud: CanvasLayer) -> void:
+	game._spawn_queue.clear()
+	game._next_wave_time = 1e9
+	hud.visible = false
+	var blue: Array[Vector3] = [Vector3(-3.4, 0.0, -1.2), Vector3(-6.0, 0.0, 1.4), Vector3(-8.0, 0.0, -2.2), Vector3(-2.6, 0.0, 3.4)]
+	var red: Array[Vector3] = [Vector3(2.6, 0.0, 0.4), Vector3(5.6, 0.0, -2.0), Vector3(3.4, 0.0, -4.4), Vector3(6.4, 0.0, 2.2)]
+	var used: Dictionary = {GameConst.TEAM_BLUE: 0, GameConst.TEAM_RED: 0}
+	await _look(rig, Vector3(0.0, 0.0, 0.0), 26.0)
+	for i: int in range(3):  # Away from the gate, which may still throw somebody to the front.
+		used = {GameConst.TEAM_BLUE: 0, GameConst.TEAM_RED: 0}
+		for champion: Champion in game.champions:
+			champion.brain = null
+			champion.order_stop()
+			var spots: Array[Vector3] = blue if champion.team == GameConst.TEAM_BLUE else red
+			champion.blink_to(spots[used[champion.team] % spots.size()])
+			used[champion.team] += 1
+			champion.face_point(Vector3(-0.35 * champion.global_position.x, 0.0, champion.global_position.z * 0.6))
+		await _wait(0.5)
+	for k: int in range(8):
+		var team: int = GameConst.TEAM_BLUE if k % 2 == 0 else GameConst.TEAM_RED
+		var minion: Minion = game.spawn_minion(Minion.MinionType.MELEE if k < 5 else Minion.MinionType.CASTER, team, 0.0,
+				Vector3((-1.2 if k % 2 == 0 else 0.6) + 1.1 * float(k / 4) * (1.0 if k % 2 else -1.0), 0.0, -3.6 + 2.3 * float(k / 2)))
+		minion.set_physics_process(false)
+	await _wait(1.0)
+	get_tree().paused = true
+	for width: int in [0, 1, 2]:
+		Settings.hero_line = width
+		ModelLib.apply_line()
+		await _wait(0.3)
+		await _save("pair_%d" % width)
+	get_tree().paused = false
+
+
+func _stage_line_hide(game: Game, rig: CameraRig, hud: CanvasLayer) -> void:
+	game._spawn_queue.clear()
+	game._next_wave_time = 1e9
+	hud.visible = false
+	var grass: Vector2 = game.arena.brushes[1]["center"]
+	var next: int = 0
+	var places: Array[Vector3] = [Vector3(grass.x - 2.0, 0.0, grass.y), Vector3(grass.x + 1.5, 0.0, grass.y), Vector3(grass.x - 1.0, 0.0, grass.y - 4.0), Vector3(grass.x + 3.5, 0.0, grass.y - 4.0)]
+	await _look(rig, Vector3(grass.x, 0.0, grass.y - 2.5), 17.0)
+	for i: int in range(3):
+		next = 0
+		for champion: Champion in game.champions:
+			champion.brain = null
+			champion.order_stop()
+			champion.blink_to(places[next % places.size()])
+			next += 1
+		await _wait(0.5)
+	await _wait(0.6)
+	await _save("hide_grass")
+	for champion: Champion in game.champions:
+		champion.take_damage(60.0, GameConst.DamageType.TRUE, null)
+	await _wait(0.05)
+	await _save("hide_hit")
+	await _wait(0.5)
+	for champion: Champion in game.champions:
+		champion.take_damage(99999.0, GameConst.DamageType.TRUE, null)
+	for i: int in range(3):
+		await _wait(0.25)
+		await _save("hide_fall_%d" % i)
 
 
 func _stage_charge(game: Game) -> void:

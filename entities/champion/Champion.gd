@@ -1556,8 +1556,10 @@ func _update_stealth_visuals() -> void:
 
 ## The line around the body: friends blue, enemies red, and the own hero green, like the bars above them.
 func _color_line() -> void:
-	var mine: bool = Game.current != null and Game.current.local_champion == self
-	var color := Color(GameConst.LINE_SELF if mine else GameConst.team_line(team), 0.0 if dead else 1.0)
+	if Game.current == null:
+		return
+	var mine: bool = Game.current.local_champion == self
+	var color := Color(GameConst.LINE_SELF if mine else GameConst.team_line(team, Game.current.local_team()), 0.0 if dead else 1.0)
 	if color != _line_color:
 		_line_color = color
 		for child: Node in visual.find_children("*", "MeshInstance3D", true, false):
@@ -1569,3 +1571,5 @@ func _set_model_transparency(t: float) -> void:
 		_transparency = t
 		for child: Node in visual.find_children("*", "GeometryInstance3D", true, false):
 			(child as GeometryInstance3D).transparency = t
+			if child is MeshInstance3D:
+				ModelLib.veil(child as MeshInstance3D, t > 0.0)

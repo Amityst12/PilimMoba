@@ -10,7 +10,7 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "
 
 im = np.asarray(Image.open(sys.argv[1]).convert("RGB").resize((W, H), Image.LANCZOS)).astype(float) / 255
 x = (np.arange(W) + .5) / W * SPAN - SPAN / 2; z = ((np.arange(H) + .5) / H - .5) * SPAN * H / W; X, Z = np.meshgrid(np.abs(x), np.abs(z))
-land = ((X < 51) & (Z < 13.2)) | ((X > 49) & (X < 68.5) & (Z < 19))
+land = ((X < 51) & (Z < 14.8)) | ((X > 49) & (X < 68.5) & (Z < 20.6))  # Arena.DECK_HALF_WIDTH + 0.7, BASE_HALF_Z + 3.5
 soft = lambda m, r: np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r))).astype(float) / 255
 inside = soft(land, 1.2)[..., None]
 grey = im @ [.3, .59, .11]

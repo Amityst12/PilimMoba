@@ -8,14 +8,14 @@ signal navigation_ready
 
 const HALF_X: float = 66.0
 const HALF_Z: float = 34.0
-const LANE_HALF_WIDTH: float = 10.5
+const LANE_HALF_WIDTH: float = 12.1
 const FOUNTAIN_X: float = 58.5
 const NEXUS_X: float = 50.0
 const INNER_TOWER: Vector2 = Vector2(-38.0, 0.0)
 const OUTER_TOWER: Vector2 = Vector2(-22.0, 0.0)
 const DECK_HALF_WIDTH: float = LANE_HALF_WIDTH + 2.0
 const BASE_START_X: float = 50.5
-const BASE_HALF_Z: float = 15.5
+const BASE_HALF_Z: float = 17.1
 const BAY: float = 13.0
 const FLOOR_SHADER: Shader = preload("res://assets/shaders/arena_floor.gdshader")
 const MIST_SHADER: Shader = preload("res://assets/shaders/mist.gdshader")
@@ -72,18 +72,13 @@ func _define_layout() -> void:
 	_add_mirrored_box(Vector2(-51.25, -plug_z), plug)
 
 	# ARAM Lane Bushes (along North side of the bridge, opposite Health Relics)
-	brushes.append({"center": Vector2(-14.0, 6.9), "size": Vector2(10.0, 3.2)})
-	brushes.append({"center": Vector2(0.0, 6.9), "size": Vector2(8.0, 3.2)})
-	brushes.append({"center": Vector2(14.0, 6.9), "size": Vector2(10.0, 3.2)})
+	for bush: Vector2 in [Vector2(-14.0, 10.0), Vector2(0.0, 8.0), Vector2(14.0, 10.0)]:  # Where along the lane, and how long.
+		brushes.append({"center": Vector2(bush.x, LANE_HALF_WIDTH - 4.0), "size": Vector2(bush.y, 3.6)})
 
 
 static func relic_positions() -> Array[Vector3]:
-	return [
-		Vector3(-24.0, 0.0, -7.2),
-		Vector3(-8.0, 0.0, -7.2),
-		Vector3(8.0, 0.0, -7.2),
-		Vector3(24.0, 0.0, -7.2),
-	]
+	const Z: float = 3.8 - LANE_HALF_WIDTH
+	return [Vector3(-24.0, 0.0, Z), Vector3(-8.0, 0.0, Z), Vector3(8.0, 0.0, Z), Vector3(24.0, 0.0, Z)]
 
 
 func is_in_brush(pos: Vector3) -> bool:
@@ -355,6 +350,7 @@ func _build_decorations() -> void:
 			_place("crystals_a", Vector3(center, -0.3, -rail - 2.5), rng.randf() * 360.0, Vector3.ONE * 2.4)
 
 	var wall: float = BASE_HALF_Z + 1.2
+	var back: float = BASE_HALF_Z / 15.5  # The walls behind the bases were cut for this width.
 	for side: float in [-1.0, 1.0]:
 		# Fortress walls around each base.
 		for x: float in [53.4, 58.8, 64.2]:
@@ -363,13 +359,13 @@ func _build_decorations() -> void:
 		if side < 0.0:
 			# The camera stands behind this wall: a railing, and a gatehouse that rises out of the abyss behind it.
 			for i: int in range(6):
-				_place("rail_low", Vector3(-66.2, 0.0, -14.0 + 5.6 * float(i)), 90.0)
+				_place("rail_low", Vector3(-66.2, 0.0, (-14.0 + 5.6 * float(i)) * back), 90.0, Vector3(back, 1.0, 1.0))
 			_place("gate_blue", Vector3(-71.6, -6.2, 0.0), 90.0)
 		else:
 			_place("gate_red", Vector3(66.4, 0.0, 0.0), -90.0)
 			for z: float in [-14.0, -8.6, 8.6]:
-				_place("wall_high", Vector3(66.2, 0.0, z), -90.0)
-			_place("rail_low", Vector3(66.2, 0.0, 14.0), 90.0)
+				_place("wall_high", Vector3(66.2, 0.0, z * back), -90.0, Vector3(back, 1.0, 1.0))
+			_place("rail_low", Vector3(66.2, 0.0, 14.0 * back), 90.0, Vector3(back, 1.0, 1.0))
 		for z: float in [-BASE_HALF_Z - 3.1, BASE_HALF_Z + 3.1]:
 			_place("bridge_bay", Vector3(side * 58.0, 0.0, z), 0.0 if z < 0.0 else 180.0, Vector3(1.25, 1.0, 1.0))
 		_place("post_high", Vector3(side * 51.6, 0.0, -rail - 0.7), 0.0, Vector3.ONE * 1.35)

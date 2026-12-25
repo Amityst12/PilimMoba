@@ -72,6 +72,7 @@ var _load_elapsed: float = 0.0
 var _next_wave_time: float = GameConst.FIRST_WAVE_TIME
 var _augment_tiers: Array[int] = []
 var _wave_number: int = 0
+var _is_cracking: bool = false
 var _spawn_queue: Array[Dictionary] = []
 var _clock_timer: float = 0.0
 var _fountain_timer: float = 0.0
@@ -428,7 +429,7 @@ func rush() -> float:
 
 ## The clock by which the walls give in. The first minutes stay protected in every mode.
 func siege_clock() -> float:
-	var time: float = game_time * rush()
+	var time: float = game_time * (GameConst.RUSH_SIEGE if rush() > 1.0 else 1.0)
 	return time + GameConst.EARLY_SIEGE * smoothstep(300.0, 600.0, time) if NetworkManager.match_mode == "aram" else time
 
 
@@ -506,7 +507,8 @@ func _run_rules(delta: float) -> void:
 
 
 func _crack_towers() -> void:
-	if siege_clock() < GameConst.CRACK_TIME + GameConst.WAVE_INTERVAL:
+	if not _is_cracking:
+		_is_cracking = true
 		announce("The cold is cracking the towers!", Color(0.65, 0.9, 1.0), true, "cold")
 	for structure: Entity in structures.duplicate():
 		if structure is Tower and not structure.dead and structure.is_vulnerable():

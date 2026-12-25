@@ -4,7 +4,7 @@ extends Entity
 ## allied champions within its range. Consecutive shots on the same champion deal more damage.
 
 ## Wide enough that nobody can slip past along the railing (see Arena.LANE_HALF_WIDTH).
-const TOWER_RANGE: float = 10.0
+const TOWER_RANGE: float = 11.2
 ## Every shot on a hero: more from minute to minute, and more with every shot on the same one. Armour helps only partly,
 ## so standing under a tower without minions is a matter of seconds for anybody.
 const CHAMPION_DAMAGE: float = 210.0

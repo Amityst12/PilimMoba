@@ -3,7 +3,7 @@ extends RefCounted
 ## Global constants, enums and tuning values shared by every system.
 ## Balance the game from here: most numbers that affect pacing live in this file.
 
-const GAME_VERSION: String = "2.1.0"
+const GAME_VERSION: String = "2.2.0"
 const SERVER_FPS: int = 60  ## A server of its own draws nothing. More would only heat the computer.
 const DEFAULT_PORT: int = 7777
 const MAX_PLAYERS: int = 10
@@ -77,13 +77,14 @@ const MODES: Dictionary = {
 	"aram": {"name": "Classic ARAM", "text": "One bridge, no augments. Just you, your friends and the elephants."},
 }
 
-## A stampede: how much faster the clock of the match runs (waves, gold, levels, sieges), and what every hero gets.
+## A stampede: how much faster the clock of the match runs (waves, gold, levels), and what every hero gets.
 const RUSH: float = 1.6
 const RUSH_HASTE: float = 100.0
 const RUSH_ATTACK_SPEED: float = 1.25
 const RUSH_RESPAWN: float = 0.7
 const RUSH_SPELLS: float = 0.55
-const RUSH_WALLS: float = 0.62   ## Damage to towers and the Nexus, or the first good fight would decide everything.
+const RUSH_SIEGE: float = 2.4    ## The clock of the walls runs even faster: abilities that come back so soon stop every wave.
+const RUSH_WALLS: float = 0.85   ## Damage to towers and the Nexus, or the first good fight would decide everything.
 
 enum PingType { ALERT, DANGER, ON_MY_WAY, ASSIST, ALL_IN, DEFEND, WAIT }
 
@@ -182,11 +183,11 @@ const BACKDOOR_REDUCTION: float = 0.66
 const FORTIFIED_UNTIL: float = 120.0
 const FORTIFIED_GONE: float = 420.0
 const FORTIFIED_DAMAGE: float = 0.6
-const SIEGE_TIME: float = 780.0
-const SIEGE_PER_MINUTE: float = 0.15
-const CRACK_TIME: float = 1020.0
+const SIEGE_TIME: float = 720.0
+const SIEGE_PER_MINUTE: float = 0.2
+const CRACK_TIME: float = 900.0
 const EARLY_SIEGE: float = 180.0  ## Without augments the fights are slower, so in classic ARAM the walls give in earlier.
-const CRACK_PER_WAVE: float = 0.2
+const CRACK_PER_WAVE: float = 0.25
 const BACKDOOR_MINION_RADIUS: float = 12.0
 
 # --- Skill ranks -------------------------------------------------------------
@@ -216,9 +217,10 @@ static func team_color(team: int) -> Color:
 	return team_flag(enemy_team(team) if swapped else team)
 
 
-## The line around a hero of this team. Brighter than the flags: it has to stand out from dark stone and from snow.
-static func team_line(team: int) -> Color:
-	return LINE_FRIEND if team_color(team) == COLOR_BLUE else LINE_FOE
+## The line around a hero, for a player of the team `mine`. Like the health bars: friends blue and enemies red, whatever
+## the colours of the flags are. Brighter than those, so that it stands out from dark stone and from snow.
+static func team_line(team: int, mine: int) -> Color:
+	return LINE_FRIEND if team == mine else LINE_FOE
 
 
 ## The colour of a team in a message to all the screens. Each of them turns it into its own with seen().

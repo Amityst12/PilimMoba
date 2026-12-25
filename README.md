@@ -9,7 +9,7 @@ A small ARAM MOBA for a group of friends: one snowy bridge, eight heroes who are
 ## 🚀 How to Run & Play
 
 ### Option 1: Just play
-1. Get `PilimMoba-<version>.zip` from a friend and unpack the whole folder.
+1. Download the newest `PilimMoba-<version>.zip` from the [releases](https://github.com/Amityst12/PilimMoba/releases) and unpack the whole folder.
 2. Double-click **`PilimMoba.exe`**. If Windows warns you, choose **More info** and **Run anyway**.
 
 Nothing has to be installed. To make that zip yourself, run `python tools/build_game.py`; it lands in `build/`.
@@ -63,6 +63,7 @@ Every key can be changed: **CONTROLS** in the main menu, or the settings during 
 | **Augments** | `1` `2` `3`, `C` | Chooses a card, `C` hides and shows them |
 | **Signals** | `G` | A tap calls the team, held it opens a wheel with six signals. `V` warns of danger |
 | **Dance and stickers** | `T` | A tap lets the hero dance, held it opens a wheel with eight stickers |
+| **Feed a pilon** | `H` | Throws a peanut to the nearest of the little mammoths |
 | **Chat** | `Enter` | |
 | **Score** | `Tab` | |
 | **Camera** | `Y`, `Space` | Locks it to the hero, or jumps back to him |
@@ -104,16 +105,19 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 ## 🎲 Modes
 
 - **Mayhem**: the bridge with **augments**. At levels 3, 7, 11 and 15 everybody gets three cards of the same tier and picks one, before leaving the base or while down. There are 69 of them: plain ones, wild ones, sixteen that belong to one hero alone and change one of his abilities, and quests that pay off when their goal is reached. Every card can be swapped for another one once.
-- **Stampede**: everything faster, elephants everywhere, over in about eight minutes.
+- **Stampede**: everything faster, elephants everywhere, over in less than ten minutes.
 - **ARAM**: the bridge without cards.
 
 ## 🌲 The Bridge
 
-- **Two towers and a Nexus** on each side. Until minute 7 towers are harder to break, from minute 13 on they take more damage every minute, so every match comes to an end. Their shots get stronger from one to the next and ignore part of the armour: nobody survives long under a tower without minions.
+- **Two towers and a Nexus** on each side. Until minute 7 towers are harder to break, from minute 12 on they take more damage every minute and from minute 15 on the cold cracks them, so every match comes to an end. Their shots get stronger from one to the next and ignore part of the armour: nobody survives long under a tower without minions.
 - **You see what your team sees**: around its heroes, minions and buildings. The rest of the bridge lies in the dark, on the map as well, and nobody can aim at an enemy there (`--no-fog` turns the light on for tests).
 - **Minions** meet in the middle every half minute. Every third wave, and later every wave, is led by a **war elephant** that draws the fire of the towers and breaks them.
 - **Health relics** lie beside the way and come back after a while. **Tall grass** hides whoever stands in it.
 - **The team that is behind** gets a little more gold, and ending a long streak pays well.
+- **Golden peanuts** rain on the middle of the bridge every few minutes: gold, health and mana for whoever gets there first.
+- **Pilons**, little mammoths, stroll about. Feed one and it follows you; feed it too much and see what happens. It is only for fun.
+- **A thin line** around every hero tells heroes from minions: green is you, blue your friends, red the enemies. It can be thinner, stronger or off in the settings.
 - **Four falls in a row** to the same hero make that hero your **nemesis**. Getting even is announced to everybody and brings 150 gold.
 - **Whoever loses the connection** can come back into the running match and gets the own hero back. Friends who are late can take over a bot.
 
@@ -122,54 +126,42 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 Everything here stays on your computer and gives no advantage in a match. All heroes are free from the start.
 
 - **Mastery 1 to 10** for every hero, shown in the lobby, on the loading screen and when you dance.
-- **26 trophies** and a collection of all augments you have tried and won with.
+- **28 trophies** and a collection of all augments you have tried and won with.
 - **Four looks** for every hero.
 - **At the end of a match** everybody gets a title for what they did best, and has one **peanut** to give to whoever deserves it. Then there are graphs, your progress, and ONE MORE MATCH.
 
 ---
 
-## 🌐 Networking Architecture
+## 🌐 How It Works
 
-1. **Host as Authoritative Server (`peer_id == 1`)**:
-   - The host maintains the simulation state (player positions, collision, health/mana, cooldown validation, spell entity spawning).
-2. **Client Inputs via RPC**:
-   - Right-click movement requests are sent via `@rpc("any_peer", "call_local", "reliable") func request_move(target_pos)`.
-   - Ability cast requests are sent via `@rpc("any_peer", "call_local", "reliable") func request_cast_ability(slot, target_pos)`.
-3. **Replication via Godot 4 Nodes**:
-   - **`MultiplayerSpawner`**: Automatically synchronizes instantiation of player champions (`Player.tscn`) and spell projectiles/effects (`ProjectileQ.tscn`, `GroundAoEE.tscn`, `UltimateBeamR.tscn`).
-   - **`MultiplayerSynchronizer`**: Continuously replicates `position`, `rotation`, `current_health`, and `current_mana`.
+- **The host decides everything.** The simulation (`game/Game.gd`, 60 steps a second) runs on the host or on the dedicated server only. A guest sends wishes (`cmd_move`, `cmd_cast`, `cmd_buy` ...), the host checks and carries them out.
+- **What the others see** arrives through a `MultiplayerSynchronizer` in every hero, minion and building, and as events (`_rpc_fx`, `_rpc_ability_cast`, `_rpc_kill_feed` ...). Every screen moves its figures evenly from one state to the next.
+- **Heroes are data**: `data/champions/*.tres` holds the numbers, abilities and builds of every hero. The kinds of abilities (cone, dash, beam, area ...) are in `core/abilities/`, everything that needs more than numbers in `core/perks/` (augments, items, passives).
+- **Everything visual is a side effect**: `vfx/`, `ui/`, the sounds and the camera only listen. That is why the whole game also runs without a window.
 
----
+| Folder | What is in it |
+| :--- | :--- |
+| `autoload/` | Network, settings, sounds, music, voices |
+| `core/` | Rules and numbers, items, augments, records |
+| `game/` | The match, the bridge, bots, the camera, who sees what, the replay |
+| `entities/` | Heroes, minions, towers, projectiles, areas |
+| `ui/`, `vfx/` | Screens and effects |
+| `assets/`, `data/` | Models, textures, sounds, hero files |
+| `tools/` | Makes models (Blender), pictures, sounds and the zip |
+| `tests/` | See below |
 
-## ⚡ How to Add a New Ability
+## 🧪 Tests
 
-1. Create a script extending `Ability.gd` (e.g. `scripts/abilities/AbilityHeal.gd`):
-   ```gdscript
-   class_name AbilityHeal
-   extends Ability
+All of them run without a window and end by themselves. `Godot` stands for the engine in the project folder; add `--audio-driver Dummy` to keep it quiet.
 
-   func _init() -> void:
-       id = "W"
-       ability_name = "Restoration"
-       cooldown = 8.0
-       mana_cost = 45.0
-       icon_color = Color(0.2, 0.9, 0.3)
+| Command | What it does |
+| :--- | :--- |
+| `Godot --headless --path . -- --autotest` | A quick walk through every part of the game |
+| `Godot --headless --fixed-fps 60 --path . -- --autotest --perk-test` | More than 2,000 checks of abilities, items and augments. `--only=towers,sight` runs some of them; `--only=duels` prints how long heroes need to bring each other down |
+| `Godot --headless --fixed-fps 60 --path . -- --bot-match --seed=1 --minutes=16` | Bots play a whole match and print a report; `--mode=stampede` or `--mode=aram` for the other modes |
+| `Godot --headless --path . -- --host --guest-probe` and `-- --join=127.0.0.1 --guest-probe` | A host and a guest who check each other |
+| `python tools/slow_line.py 7788 7777 40 10 1` | A bad connection (40 ms, 10 ms jitter, 1 % loss) between a host and guests who join port 7788 |
+| `Godot --path . -- --visual-shots=<folder> --shot-list=mid,combat,line` | Takes pictures and measures the frame rate |
+| `Godot --path . -- --ui-audit=<folder>` | Takes a picture of every screen and looks for anything outside of it |
 
-   func execute(caster: CharacterBody3D, target_pos: Vector3) -> void:
-       if caster.has_method("heal"):
-           caster.heal(120.0)
-   ```
-2. In `AbilityHolder.gd` (or in the Inspector on `Player.tscn`), assign your custom ability resource to any slot (`ability_q`, `ability_w`, `ability_e`, `ability_r`).
-3. The HUD and networking will automatically detect and bind the new ability name, cooldown, mana cost, and color!
-
----
-
-## 🚀 How to Run & Test Multiplayer
-
-### In the Godot 4 Editor:
-1. Open Godot 4 and import/open the project in `PilimMoba`.
-2. Under **Debug** in the top menu, click **Run Multiple Instances** -> Select **2 Instances**.
-3. Press **F5** (Run Project).
-4. On **Window 1**: Click **Host Game (Port 7777)**. A Blue champion will spawn at the Blue base (`-14, 0, 0`).
-5. On **Window 2**: Keep `127.0.0.1` and click **Join Game**. A Red champion will spawn at the Red base (`14, 0, 0`).
-6. Right-click to move around the arena. Press **Q**, **W**, **E**, and **R** to fire abilities at each other and test damage, slow, dash, and cooldown timers!
+Useful for all of them: `--no-fog` lights up the whole bridge, `--no-rain` keeps the peanuts away, `--hidden` hides a test host from the main menus in the same network.

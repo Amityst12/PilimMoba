@@ -11,6 +11,7 @@ const FLAME_SHADER: Shader = preload("res://assets/shaders/flame.gdshader")
 const CHAMPION_SHADER: Shader = preload("res://assets/shaders/champion.gdshader")
 const HERO_SHADER: Shader = preload("res://assets/shaders/hero.gdshader")
 const LINE_SHADER: Shader = preload("res://assets/shaders/hero_line.gdshader")
+const SHAPE_SHADER: Shader = preload("res://assets/shaders/hero_shape.gdshader")
 const REED_SHADER: Shader = preload("res://assets/shaders/reed.gdshader")
 
 ## name -> [snow, metal, roughness, detail strength, rim]
@@ -167,6 +168,26 @@ static func _line(team: int) -> ShaderMaterial:
 		_lines[team] = line
 	(_lines[team] as ShaderMaterial).set_shader_parameter("width", width)
 	return _lines[team]
+
+
+## Whoever hides in the grass is half see-through. The shape goes into the depth first, so that only the front is seen.
+static func veil(body: MeshInstance3D, on: bool) -> void:
+	for i: int in range(body.get_surface_override_material_count()):
+		var paint: Material = body.get_surface_override_material(i)
+		if paint == null or on == paint.has_meta("paint"):
+			continue
+		if not on:
+			body.set_surface_override_material(i, paint.get_meta("paint"))
+			continue
+		var id: String = "shape_%d" % paint.get_instance_id()
+		if not _materials.has(id):
+			var shape := ShaderMaterial.new()
+			shape.shader = SHAPE_SHADER
+			shape.render_priority = -1
+			shape.next_pass = paint
+			shape.set_meta("paint", paint)
+			_materials[id] = shape
+		body.set_surface_override_material(i, _materials[id])
 
 
 ## The teams have other colours from now on: whatever is built next asks for new materials.
