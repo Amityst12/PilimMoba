@@ -9,10 +9,12 @@ A small ARAM MOBA for a group of friends: one snowy bridge, nine heroes who are 
 ## 🚀 How to Run & Play
 
 ### Option 1: Just play
-1. Download the newest `PilimMoba-<version>.zip` from the [releases](https://github.com/Amityst12/PilimMoba/releases) and unpack the whole folder.
-2. Double-click **`PilimMoba.exe`**. If Windows warns you, choose **More info** and **Run anyway**.
+1. Download **[PilimMoba-Setup.exe](https://github.com/Amityst12/PilimMoba/releases/latest/download/PilimMoba-Setup.exe)** and double-click it. If Windows warns you, choose **More info** and **Run anyway**.
+2. Press the one big button. It fetches the game, puts an icon on the desktop and starts it, and it brings the game up to date whenever something newer is out.
 
-Nothing has to be installed. To make that zip yourself, run `python tools/build_game.py`; it lands in `build/`.
+Without installing anything: download the newest `PilimMoba-<version>.zip` from the [releases](https://github.com/Amityst12/PilimMoba/releases), unpack the whole folder and double-click **`PilimMoba.exe`**.
+
+To make both files yourself, run `python tools/build_game.py`; they land in `build/`. Every release needs both: the installer fetches the zip.
 
 ### From the project
 1. Put **[Godot 4.7](https://godotengine.org/download)** (`Godot_v4.7.2-stable_win64.exe`) into the project folder.
