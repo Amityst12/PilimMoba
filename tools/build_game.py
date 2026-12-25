@@ -99,3 +99,5 @@ for line in messages.splitlines():
     if "ERROR" in line:
         print(line)
 print(f"{package.relative_to(ROOT)}: {package.stat().st_size / 1e6:.0f} MB, {voices} recordings")
+# Every release needs both files: friends download the small one, and it fetches the zip.
+subprocess.run([sys.executable, ROOT / "tools/build_installer.py"], check=True)
