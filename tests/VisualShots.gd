@@ -101,7 +101,7 @@ func _run() -> void:
 	if NetworkManager.launch_options.has("hero"):
 		NetworkManager.request_champion(String(NetworkManager.launch_options["hero"]))
 	await _wait(float(NetworkManager.launch_options.get("lobby-time", 0.3)))
-	if "kits" in shot_list or "wheel" in shot_list or "feel" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list or "light" in shot_list or "angles" in shot_list or "sides" in shot_list:
+	if "kits" in shot_list or "own" in shot_list or "wheel" in shot_list or "feel" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list or "light" in shot_list or "angles" in shot_list or "sides" in shot_list:
 		await _fill_lobby()
 	if "film" in shot_list:
 		await _film_lobby()
@@ -408,6 +408,8 @@ func _run() -> void:
 			"edge":
 				await _look(rig, Vector3(6.0, 0.0, 8.0), 27.0)
 				await _save("edge")
+			"own":
+				await _own_cards(game, rig, hud)
 			"augments":
 				await _augments(game, hud)
 			"spells":
@@ -549,6 +551,77 @@ func _fill_lobby() -> void:
 
 
 ## The three tiers of the augment cards, and the HUD of a hero who owns some.
+## Every ability that a card of its own hero has changed, and how such cards and quests look.
+func _own_cards(game: Game, rig: CameraRig, hud: CanvasLayer) -> void:
+	for champion: Champion in game.champions:
+		champion.brain = null
+		champion.order_stop()
+		champion.global_position = Vector3(-44.0 + 2.0 * champion.net_id, 0.0, 9.0)
+		champion.max_health = 9000.0
+	hud.visible = false
+	await _look(rig, Vector3(0.6, 0.6, 0.0), 17.0)
+	var moments: Dictionary = {"two_of_a_pack": [120, 760], "leader_of_the_pack": [140, 330], "world_tour": [620, 1500], "second_helping": [640, 1750], "double_espresso": [400, 1300],
+			"meteor": [560, 900], "rolls_back": [650, 1250], "full_belly": [300, 2540], "mirror_mirror": [120, 700], "checkmate": [480, 760], "long_day": [480, 760], "reply_all": [300, 620]}
+	for id: String in AugmentDB.AUGMENTS:
+		if not AugmentDB.is_own(id) or NetworkManager.launch_options.has("cards-only"):
+			continue
+		var hero: Champion = null
+		for champion: Champion in game.champions:
+			if champion.champion_id == String(AugmentDB.AUGMENTS[id]["hero"]):
+				hero = champion
+		var foes: Array = game.champions.filter(func(other: Champion) -> bool: return other.team != hero.team)
+		var friends: Array = game.champions.filter(func(other: Champion) -> bool: return other.team == hero.team and other != hero)
+		hero.level = 11
+		hero.ability_ranks = PackedInt32Array([3, 3, 3, 2])
+		hero.cooldown_ends = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+		hero.gain_augment(id)
+		var places: Dictionary = {hero: Vector3(-3.4, 0.0, 0.0), foes[0]: Vector3(2.4, 0.0, 0.0), foes[1]: Vector3(3.4, 0.0, 2.6), foes[2]: Vector3(-5.6, 0.0, 1.8), friends[0]: Vector3(-3.0, 0.0, -2.6)}
+		for body: Champion in places:
+			body.global_position = places[body]
+			body.health = body.max_health * 0.8
+			body.statuses.clear()
+			body.order_stop()
+		hero.mana = hero.max_mana
+		await _wait(0.9)
+		var slot: int = AugmentDB.AUGMENTS[id]["slot"]
+		var clock: int = Time.get_ticks_msec()
+		hero.try_cast(slot, foes[0].global_position, foes[0].net_id)
+		var again: bool = id == "two_of_a_pack"
+		for k: int in range(2):
+			while Time.get_ticks_msec() - clock < int((moments.get(id, [260, 480]) as Array)[k]):
+				if again and Time.get_ticks_msec() - clock > 560:
+					again = false
+					hero.try_cast(0, foes[1].global_position, -1)
+				if id == "mirror_mirror" and Engine.get_process_frames() % 12 == 0:
+					hero.take_damage(60.0, GameConst.DamageType.TRUE, foes[0])
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			var image: Image = get_viewport().get_texture().get_image()
+			image.resize(640, 360, Image.INTERPOLATE_BILINEAR)
+			image.save_jpg("%s/own_%s_%d.jpg" % [_dir, id, k], 0.88)
+		await _wait(0.5)
+		for body: Champion in places:
+			body.global_position = Vector3(-44.0 + 2.0 * body.net_id, 0.0, 9.0)
+	hud.visible = true
+	var own: Champion = game.local_champion
+	own.global_position = Vector3(-2.0, 0.0, 0.0)
+	own.augments = PackedStringArray(["the_big_five", "hunting_season"])
+	own.rebuild_perks()
+	var mine: Array = AugmentDB.AUGMENTS.keys().filter(func(id: String) -> bool: return AugmentDB.AUGMENTS[id].get("hero", "") == own.champion_id)
+	own.augment_offer = PackedStringArray([mine[0], "shield_of_the_herd", "again_again"])
+	own.augment_rerolls = PackedInt32Array([1, 1, 1])
+	await _wait(0.4)
+	if not (hud as HUD)._augments.is_open():
+		(hud as HUD)._augments.toggle()
+	await _wait(1.3)
+	await _save("own_cards")
+	(hud as HUD)._augments._choose(0)
+	await _wait(0.8)
+	(own.get_perk(&"hunting_season") as AugmentPerks.Quest).go_on(own, 10.0)
+	await _wait(0.7)
+	await _save("own_quest")
+
+
 func _augments(game: Game, hud: CanvasLayer) -> void:
 	hud.visible = true
 	var hero: Champion = game.local_champion

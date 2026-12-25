@@ -749,7 +749,7 @@ func _update_kit() -> void:
 	if data.passive:
 		_passive.show_icon(data.passive.icon, UITheme.ICE, "[b][color=#9fe0ff]%s[/color][/b]  [color=#9aa4b2](passive)[/color]\n%s" % [data.passive.display_name, data.passive.description])
 	for i: int in range(mini(data.abilities.size(), _slots.size())):
-		var ability: AbilityData = data.abilities[i]
+		var ability: AbilityData = _champion.get_ability(i)
 		if ability:
 			_slots[i].show_icon(ability.icon, ability.color, ability.build_tooltip(_champion, _champion.ability_ranks[i]))
 

@@ -21,6 +21,8 @@ var tint: Color = Color.WHITE
 # Server-only
 ## func(projectile: Projectile, target: Entity) -> bool. Return true to destroy the projectile.
 var on_hit: Callable
+## func(at: Vector3), when the shot has flown its whole way.
+var on_end: Callable
 var hit_ids: Dictionary = {}
 var hits_structures: bool = false
 
@@ -99,6 +101,8 @@ func _step_linear(delta: float, is_server: bool, game: Game) -> void:
 	if is_server:
 		_check_hits(from, global_position, game)
 	if not _finished and _traveled >= max_range:
+		if is_server and on_end.is_valid():
+			on_end.call(global_position)
 		_finish()
 
 

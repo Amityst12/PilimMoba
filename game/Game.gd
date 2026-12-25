@@ -1311,6 +1311,23 @@ func _rpc_augment_chosen(champion_id: int, augment: String) -> void:
 		augment_chosen.emit(champion, augment)
 
 
+## The goal of a quest card is reached.
+func on_quest_done(champion: Champion, augment: String) -> void:
+	_rpc_quest_done.rpc(champion.net_id, augment)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_quest_done(champion_id: int, augment: String) -> void:
+	var champion := get_entity(champion_id) as Champion
+	if champion == null or not AugmentDB.exists(augment):
+		return
+	PerkFx.augment_gained(champion, augment)
+	Sfx.play_at("powerup", champion.global_position)
+	var own: bool = champion.is_local()
+	announcement.emit(("Quest complete: %s" if own else champion.player_name + " has completed %s") % AugmentDB.display_name(augment),
+			AugmentDB.color(augment).lightened(0.2), own)
+
+
 ## Plays the sound and the matching animation of an ability on every client.
 @rpc("authority", "call_local", "reliable")
 func _rpc_ability_cast(champion_id: int, slot: int, pos: Vector3) -> void:

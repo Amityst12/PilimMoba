@@ -11,6 +11,12 @@ enum Center { POINT, SELF }
 @export var delay: float = 0.6
 @export var ticks: int = 1
 @export var tick_interval: float = 0.5
+## Part of the damage that every blow after the first deals.
+@export var later_part: float = 1.0
+## Only the first blow slows or stuns.
+@export var effects_once: bool = false
+## Seconds in which enemy heroes are pulled into the middle. 0 = they stay where they are.
+@export var pull: float = 0.0
 
 
 func _init() -> void:
@@ -32,12 +38,15 @@ func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) 
 		"ticks": maxi(1, ticks),
 		"interval": tick_interval,
 		"team": team,
-		"color": color,
+		"color": light(),
 	})
 	if area:
-		area.on_tick = func(effect: AreaEffect, _index: int) -> void:
+		area.on_tick = func(effect: AreaEffect, index: int) -> void:
 			for enemy: Entity in Game.current.find_enemies_in_radius(team, effect.global_position, radius):
-				hit_target(caster, enemy, rank, damage)
+				if pull > 0.0 and enemy is Champion and is_instance_valid(caster):
+					var out: Vector3 = (enemy.flat_position() - effect.global_position).limit_length(1.0)
+					(enemy as Champion).displace(Vector3(effect.global_position.x, 0.0, effect.global_position.z) + Vector3(out.x, 0.0, out.z), pull, caster)
+				hit_target(caster, enemy, rank, damage, 1.0 if index == 0 else later_part, index == 0 or not effects_once)
 			aid_around(caster, rank, effect.global_position)
 	apply_self_effects(caster, rank)
 

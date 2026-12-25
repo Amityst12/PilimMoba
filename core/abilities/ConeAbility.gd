@@ -34,7 +34,7 @@ func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) 
 		"cone": cone_degrees,
 		"charge": charge_time,
 		"team": team,
-		"color": color,
+		"color": light(),
 	})
 	if root_caster:
 		caster.apply_status(GameConst.Status.ROOT, 0.0, charge_time + 0.15, caster)

@@ -32,7 +32,7 @@ func execute(caster: Champion, rank: int, _target_pos: Vector3, _target: Entity)
 	apply_self_effects(caster, rank)
 	aid_around(caster, rank, caster.global_position, false)
 	if Game.current:
-		Game.current.play_fx("buff", caster.global_position, {"color": color})
+		Game.current.play_fx("buff", caster.global_position, {"color": light()})
 
 
 func _tooltip_lines(caster: Champion, rank: int) -> PackedStringArray:

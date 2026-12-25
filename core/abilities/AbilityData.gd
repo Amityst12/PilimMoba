@@ -18,6 +18,8 @@ enum Targeting {
 @export_multiline var description: String = ""
 @export var icon: Texture2D
 @export var color: Color = Color(0.4, 0.7, 1.0)
+## Colour of the effects when the key wears another one (see Signatures). Black = the colour above.
+var fx_color: Color = Color.BLACK
 
 @export_group("Casting")
 @export var targeting: Targeting = Targeting.DIRECTION
@@ -77,18 +79,23 @@ func compute_damage(caster: Champion, rank: int) -> float:
 	return rank_value(base_damage, rank) + caster.attack_damage * ad_ratio + caster.ability_power * ap_ratio
 
 
+## The colour of whatever the ability throws, paints or calls up.
+func light() -> Color:
+	return color if fx_color == Color.BLACK else fx_color
+
+
 ## Key of the ability's look in AbilityFx / FxStyles.
 func style_id() -> String:
 	return String(fx_style if fx_style != &"" else id)
 
 
 ## Deals this ability's damage and target effects to one enemy (server only).
-func hit_target(caster: Champion, target: Entity, rank: int, damage: float, multiplier: float = 1.0) -> void:
+func hit_target(caster: Champion, target: Entity, rank: int, damage: float, multiplier: float = 1.0, with_effects: bool = true) -> void:
 	if not is_instance_valid(target) or target.dead:
 		return
 	if damage > 0.0:
 		target.take_damage(damage * multiplier, damage_type, caster if is_instance_valid(caster) else null, true, StringName(style_id()))
-	if not target.dead and not target.is_structure():
+	if with_effects and not target.dead and not target.is_structure():
 		target.apply_effects(target_effects, rank, caster if is_instance_valid(caster) else null)
 
 
@@ -101,11 +108,11 @@ func friend_value(values: PackedFloat32Array, caster: Champion, rank: int) -> fl
 func aid(caster: Champion, friend: Champion, rank: int) -> void:
 	if not friend_shield.is_empty():
 		if friend != caster:
-			friend.shield_look("aid", color)
+			friend.shield_look("aid", light())
 		friend.apply_status(GameConst.Status.SHIELD, friend_value(friend_shield, caster, rank), friend_shield_time, caster)
 	if not friend_heal.is_empty():
 		friend.heal(friend_value(friend_heal, caster, rank), caster)
-	Game.current.play_fx("aid", friend.global_position, {"color": color, "from": caster.global_position})
+	Game.current.play_fx("aid", friend.global_position, {"color": light(), "from": caster.global_position})
 
 
 func aid_around(caster: Champion, rank: int, at: Vector3, with_caster: bool = true) -> void:

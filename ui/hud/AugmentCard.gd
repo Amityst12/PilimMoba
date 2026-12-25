@@ -66,6 +66,14 @@ func _build() -> void:
 	number.position = Vector2(14.0, 9.0)
 	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(number)
+	if AugmentDB.is_own(augment) or AugmentDB.is_quest(augment):
+		var kind: String = "QUEST" if AugmentDB.is_quest(augment) else "ONLY YOU  -  " + Keys.label(StringName("ability_" + "qwer"[int(AugmentDB.AUGMENTS[augment]["slot"])]))
+		var mark := UI.outlined(UI.label(kind, 12, _tint.lightened(0.5), true), 4)
+		mark.position = Vector2(size.x - 128.0, 11.0)
+		mark.size = Vector2(114.0, 18.0)
+		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(mark)
 	var title := UI.title(AugmentDB.display_name(augment), 19, _tint.lightened(0.35))
 	title.position = Vector2(8.0, 170.0)
 	title.size = Vector2(size.x - 16.0, 28.0)

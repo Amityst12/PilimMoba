@@ -4,7 +4,10 @@ extends RefCounted
 ## same tier in the same round. The numbers stand here, the rules in AugmentPerks.
 ##
 ## needs: "attacker" (lives from basic attacks), "ranged", "snowball" (carries that spell), "control" (can slow, root
-## or stun), "melee". Without it the card is of little use to the hero and is not offered.
+## or stun), "melee", "crowd" (three enemy heroes or more). Without it the card is of little use to the hero and is not
+## offered.
+## hero + slot: the card belongs to this hero alone and changes this ability of it (see Signatures).
+## goal + prize: a quest. The prize is added to the numbers of the hero when the goal is reached.
 
 enum Tier { SILVER, GOLD, PRISMATIC }
 
@@ -15,6 +18,8 @@ const LEVELS: Array[int] = [3, 7, 11, 15]
 const ODDS: Array = [[0.45, 0.40, 0.15], [0.30, 0.45, 0.25], [0.20, 0.45, 0.35], [0.10, 0.40, 0.50]]
 const CARDS: int = 3
 const REROLLS: int = 1
+## How often a card of the hero itself lies among the three, when the tier has one that it does not own yet.
+const OWN_CARD_ODDS: float = 0.5
 
 const AUGMENTS: Dictionary = {
 	# --- Silver -------------------------------------------------------------------------------
@@ -125,6 +130,51 @@ const AUGMENTS: Dictionary = {
 		"text": "Your ultimate is ready in half the time."},
 	"blood_moon": {"name": "Blood Moon", "tier": Tier.PRISMATIC, "more": 0.12, "stats": {"omnivamp": 0.22},
 		"text": "All your damage is {more%} higher and heals you for 22% of it."},
+
+	# --- One hero, one ability ------------------------------------------------------------------
+	"two_of_a_pack": {"name": "Two of a Pack", "tier": Tier.GOLD, "hero": "erez", "slot": 0, "time": 3.5,
+		"text": "Pack Strike can be used a second time within {time} seconds."},
+	"leader_of_the_pack": {"name": "Leader of the Pack", "tier": Tier.PRISMATIC, "hero": "erez", "slot": 3, "further": 0.5, "back": 0.6, "time": 5.0,
+		"text": "Apex Predator Charge goes {further%} further and runs over everybody in its way. A takedown soon after gives back {back%} of the wait."},
+	"three_suns": {"name": "Three Suns", "tier": Tier.GOLD, "hero": "stephen", "slot": 0, "count": 3.0, "spread": 26.0,
+		"text": "Solar Orb becomes {count} orbs that fly in a fan."},
+	"long_day": {"name": "The Long Day", "tier": Tier.PRISMATIC, "hero": "stephen", "slot": 3, "wider": 1.0, "further": 0.5, "more": 0.5,
+		"text": "Radiant Blessing is twice as wide, reaches {further%} further and heals {more%} more."},
+	"family_pack": {"name": "Family Pack", "tier": Tier.GOLD, "hero": "yakir", "slot": 0, "count": 3.0, "spread": 30.0,
+		"text": "Energy Drink Toss throws {count} cans, and they fly through everybody."},
+	"second_helping": {"name": "Second Helping", "tier": Tier.PRISMATIC, "hero": "yakir", "slot": 3, "count": 3.0, "every": 1.1, "part": 0.5, "heal": 0.6,
+		"text": "The Grand Feast is served {count} times in a row. The later servings deal {part%} of the damage, and every one heals your friends for {heal%}."},
+	"feedback_loop": {"name": "Feedback Loop", "tier": Tier.GOLD, "hero": "amit", "slot": 0, "less": 0.7,
+		"text": "Rock Powerchord flies through everybody, and every basic attack brings it back {less} seconds sooner."},
+	"world_tour": {"name": "World Tour", "tier": Tier.PRISMATIC, "hero": "amit", "slot": 3, "count": 5.0, "every": 0.8, "part": 0.3,
+		"text": "Grand Concert does not stop after the first song: it goes on for 3 more seconds and strikes 4 more times for {part%} of the damage."},
+	"double_espresso": {"name": "Double Espresso", "tier": Tier.GOLD, "hero": "nissim", "slot": 2, "count": 2.0, "every": 0.9, "part": 0.8, "wider": 0.25,
+		"text": "Coffee Break is {wider%} larger and is poured a second time, for {part%} of the damage."},
+	"checkmate": {"name": "Checkmate", "tier": Tier.PRISMATIC, "hero": "nissim", "slot": 3, "count": 3.0, "spread": 44.0,
+		"text": "Master Plan fires {count} beams at once. Whoever is hit by one of them has nowhere to go."},
+	"full_belly": {"name": "Full Belly", "tier": Tier.GOLD, "hero": "rogo", "slot": 1, "share": 0.09, "reach": 3.6, "wait": 2.5,
+		"text": "{wait} seconds after Iron Belly it bursts and deals {share%} of your health as magic damage to everybody around you."},
+	"meteor": {"name": "Meteor", "tier": Tier.PRISMATIC, "hero": "rogo", "slot": 3, "further": 0.6, "wider": 0.25, "pull": 0.35,
+		"text": "Cataclysmic Crush reaches {further%} further, is {wider%} larger and pulls everybody into its middle."},
+	"mirror_mirror": {"name": "Mirror, Mirror", "tier": Tier.GOLD, "hero": "edgy", "slot": 1, "back": 0.3, "time": 3.5,
+		"text": "For {time} seconds after Mirror Sheen, {back%} of the damage you take goes back to whoever dealt it."},
+	"everybody_is_invited": {"name": "Everybody Is Invited", "tier": Tier.PRISMATIC, "hero": "edgy", "slot": 3, "part": 0.5, "reach": 7.0,
+		"text": "Dazzling Pavilion shelters your friends as well: everybody within {reach} m gets {part%} of the shield."},
+	"rolls_back": {"name": "It Rolls Back", "tier": Tier.GOLD, "hero": "duckduck", "slot": 0, "part": 0.7,
+		"text": "Jachnun Roll turns around at its end, rolls back to you and hits a second time for {part%} of the damage."},
+	"reply_all": {"name": "Reply All", "tier": Tier.PRISMATIC, "hero": "duckduck", "slot": 3,
+		"text": "Report is not only heard in front of you: it hits everybody around you."},
+
+	# --- Quests ---------------------------------------------------------------------------------
+	"long_migration": {"name": "The Long Migration", "tier": Tier.SILVER, "goal": 600.0, "stats": {"hp": 60}, "prize": {"ms_pct": 0.15, "hp": 340},
+		"text": "+60 health. Quest: walk {goal} metres. Then you are 15% faster and have 340 more health, for good."},
+	"hunting_season": {"name": "Hunting Season", "tier": Tier.GOLD, "goal": 10.0, "stats": {"force": 15}, "prize": {"force": 65, "omnivamp": 0.10},
+		"text": "+15 power. Quest: take part in {goal} takedowns. Then +65 power, and your damage heals you for 10% of it."},
+	"shield_of_the_herd": {"name": "Shield of the Herd", "tier": Tier.GOLD, "goal": 8000.0, "stats": {"hp": 120}, "prize": {"hp": 520, "armor": 35, "mr": 35},
+		"text": "+120 health. Quest: take {goal} damage. Then +520 health, +35 armor and +35 magic resist."},
+	"the_big_five": {"name": "The Big Five", "tier": Tier.PRISMATIC, "needs": "crowd", "goal": 5.0, "more": 0.18, "stats": {"force": 25},
+		"prize": {"hp": 450, "haste": 20, "size": 0.12},
+		"text": "+25 power. Quest: take part in the fall of every enemy hero once. Then {more%} more damage, +450 health and +20 ability haste."},
 }
 
 static var _icons: Dictionary = {}
@@ -174,7 +224,10 @@ static func draw_tier(round_index: int) -> int:
 
 ## Whether the card is worth something for this hero.
 static func suits(id: String, champion: Champion) -> bool:
+	if AUGMENTS[id].has("hero"):
+		return AUGMENTS[id]["hero"] == champion.champion_id
 	match String(AUGMENTS[id].get("needs", "")):
+		"crowd": return Game.current.champions.filter(func(other: Champion) -> bool: return other.team != champion.team).size() >= 3
 		"attacker": return champion.is_attacker()
 		"ranged": return champion.data.is_ranged()
 		"melee": return not champion.data.is_ranged()
@@ -190,4 +243,20 @@ static func draw(champion: Champion, wanted_tier: int, count: int, not_these: Pa
 		if tier(id) == wanted_tier and not champion.augments.has(id) and not not_these.has(id) and suits(id, champion):
 			pool.append(id)
 	pool.shuffle()
-	return PackedStringArray(pool.slice(0, count))
+	var cards := PackedStringArray(pool.slice(0, count))
+	# The card that only this hero can get is the one everybody hopes for.
+	if randf() < OWN_CARD_ODDS and not cards.is_empty():
+		for id: String in pool:
+			if is_own(id) and not cards.has(id):
+				cards[randi() % cards.size()] = id
+				break
+	return cards
+
+
+## Belongs to one hero and changes one of its abilities.
+static func is_own(id: String) -> bool:
+	return AUGMENTS.get(id, {}).has("slot")
+
+
+static func is_quest(id: String) -> bool:
+	return AUGMENTS.get(id, {}).has("prize")

@@ -25,6 +25,8 @@ MORE = {
     "a3": [("augments", "giant_tamer ember_tusks static_fur wounded_elephant never_stops_growing dangerous_thoughts last_bell wrecking_ball a_big_friend again_again kick_them_down angry_bees")],
     "a4": [("augments", "brave_heart small_but_mighty honey_pot eagle_eye war_drum colossus glass_tusks phoenix_feather echo perpetual_motion twin_tusks living_blizzard")],
     "a5": [("augments", "snow_army endless_hunger falling_stars unstoppable jackpot duck_parade black_hole revolution blood_moon"), ("ui", "reroll mayhem aram")],
+    "s1": [("augments", "two_of_a_pack leader_of_the_pack three_suns long_day family_pack second_helping feedback_loop world_tour double_espresso checkmate full_belly meteor")],
+    "s2": [("augments", "mirror_mirror everybody_is_invited rolls_back reply_all long_migration hunting_season shield_of_the_herd the_big_five"), ("ui", "stampede quest guide friends")],
     "i1": [("items", "lucky_claw vampire_fang war_hammer serrated_tooth frost_orb blast_stone giants_belt chain_mail spectral_shawl hunters_quiver ember_cinder mercy_charm")],
     "i2": [("items", "endless_tusk hunters_pike blood_tusk black_axe night_runner golden_egg elephant_cleaver triple_tusk last_stand rusty_saw void_scepter ember_mask")],
     "i3": [("items", "thunder_echo frozen_hourglass plague_book leech_staff thorn_mail mammoth_heart frozen_giant mirror_shell village_drum mercy_lantern tea_censer whirl_shoes")],

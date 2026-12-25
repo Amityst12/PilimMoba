@@ -122,6 +122,8 @@ func _is(value: float, wanted: float, what: String, part: float = 0.015) -> void
 ## Everybody healthy, naked and out of the way; two rivals four metres in front of the hero.
 func _reset(subject: String) -> void:
 	_subject = subject
+	if hero.champion_id != BLUE_CAST[0]:
+		_play_as(BLUE_CAST[0])
 	for minion: Minion in game.minions.duplicate():
 		minion.free()
 	for i: int in range(game.champions.size()):
@@ -169,6 +171,43 @@ func _put(c: Champion, at: Vector3) -> void:
 	c.blink_to(at)
 	c.order_stop()
 	c._acquire_timer = INF
+
+
+## The hero of the test turns into another one: the numbers and abilities, not the looks.
+func _play_as(id: String) -> void:
+	hero.champion_id = id
+	hero.data = ChampionDB.get_champion(StringName(id))
+	hero.augments = PackedStringArray()
+	hero.rebuild_perks()
+	hero.health = hero.max_health
+	hero.mana = hero.max_mana
+
+
+## Plays the hero of a card of its own and puts the rivals where they are wanted.
+func _own(id: String, first: Vector3, other: Vector3) -> Perk:
+	_play_as(AugmentDB.AUGMENTS[id]["hero"])
+	_put(hero, Vector3.ZERO)
+	_put(rival, first)
+	_put(second, other)
+	var perk: Perk = _gain(hero, id)
+	hero.health = hero.max_health
+	await _seconds(0.05)
+	_causes.clear()
+	return perk
+
+
+func _all(target: Champion) -> float:
+	var sum: float = 0.0
+	for cause: StringName in _causes.get(target, {}):
+		sum += _causes[target][cause]
+	return sum
+
+
+## What one blow of an ability does to somebody, after armor.
+func _blow(slot: int, target: Champion, part: float = 1.0) -> float:
+	var ability: AbilityData = hero.get_ability(slot)
+	var plate: float = target.armor if ability.damage_type == PHYSICAL else target.magic_resist
+	return GameConst.mitigate(ability.compute_damage(hero, 5 if slot < 3 else 3) * part, plate)
 
 
 func _gain(c: Champion, id: String) -> Perk:
@@ -222,6 +261,17 @@ func _look_over(kind: String, id: String) -> void:
 	_check((AugmentDB.icon(id) if kind == "augment" else ItemDB.icon(id)) != null, "has no picture")
 	if kind == "augment":
 		var subject: Champion = mage if AugmentDB.AUGMENTS[id].get("needs", "") == "ranged" else hero
+		if AugmentDB.is_own(id):
+			_play_as(AugmentDB.AUGMENTS[id]["hero"])
+			var slot: int = AugmentDB.AUGMENTS[id]["slot"]
+			var before: AbilityData = hero.get_ability(slot)
+			_check(before == ChampionDB.get_champion(StringName(hero.champion_id)).abilities[slot], "the ability is the one of the file before the choice")
+			_check(AugmentDB.suits(id, hero) and not AugmentDB.suits(id, rival if rival.champion_id != hero.champion_id else second), "belongs to one hero only")
+			var cost: Array = [before.cast_range, before.color, before.description]
+			hero.gain_augment(id)
+			_check(hero.get_ability(slot) != before and hero.get_ability(slot).description.contains(AugmentDB.display_name(id)), "the tooltip tells about the change")
+			_check(cost == [before.cast_range, before.color, before.description], "the file of the hero stays as it was")
+			_play_as(AugmentDB.AUGMENTS[id]["hero"])
 		_gain(subject, id)
 		_check(subject.augments.has(id) and subject.get_perk(StringName(id)) != null, "is not owned after choosing it")
 		_plain_numbers(subject, AugmentDB.AUGMENTS[id].get("stats", {}))
@@ -1210,3 +1260,202 @@ func _item_clear_boots() -> void:
 	_give(hero, "clear_boots")
 	hero.try_cast(Champion.SPELL_SLOT, Vector3(4.0, 0.0, 0.0), -1)
 	_is(hero.castable_wait(Champion.SPELL_SLOT), 110.0 * 0.88, "cooldown of Flash", 0.02)
+
+
+# --- One hero, one ability -------------------------------------------------------------------------
+
+func _augment_two_of_a_pack() -> void:
+	await _own("two_of_a_pack", Vector3(3.0, 0.0, 0.0), Vector3(0.0, 0.0, 14.0))
+	_check(hero.try_cast(0, rival.global_position, -1) == "", "the first blow")
+	await _seconds(0.7)
+	_check(hero.try_cast(0, rival.global_position, -1) == "", "the second blow")
+	await _seconds(0.5)
+	_check(hero.get_cooldown_remaining(0) > 3.0, "then it has to be waited for")
+	await _own("two_of_a_pack", Vector3(3.0, 0.0, 0.0), Vector3(0.0, 0.0, 14.0))
+	hero.cooldown_ends = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	hero.try_cast(0, rival.global_position, -1)
+	await _seconds(3.8)
+	_is(hero.get_cooldown_remaining(0), hero.get_ability(0).get_cooldown(5) * (1.0 - hero.cdr) - 3.8, "wait after a lost second blow", 0.1)
+
+
+func _augment_leader_of_the_pack() -> void:
+	var perk: Perk = await _own("leader_of_the_pack", Vector3(3.5, 0.0, 0.0), Vector3(10.0, 0.0, 0.3))
+	hero.try_cast(3, Vector3(9.0, 0.0, 0.0), -1)
+	await _seconds(0.9)
+	_check(_all(rival) > 0.0 and _all(second) > 0.0, "runs over both rivals: %.0f and %.0f" % [_all(rival), _all(second)])
+	var wait: float = hero.get_cooldown_remaining(3)
+	perk.on_takedown(hero, rival, true)
+	_is(hero.get_cooldown_remaining(3), wait * 0.4, "wait after a takedown", 0.05)
+
+
+func _augment_three_suns() -> void:
+	await _own("three_suns", Vector3(6.0, 0.0, 0.0), Vector3(6.0, 0.0, 0.0).rotated(Vector3.UP, deg_to_rad(13.0)))
+	hero.try_cast(0, Vector3(6.0, 0.0, 0.0), -1)
+	await _seconds(0.7)
+	_is(_all(rival), _blow(0, rival), "the middle orb", 0.05)
+	_is(_all(second), _blow(0, second), "the outer orb", 0.05)
+
+
+func _augment_long_day() -> void:
+	await _own("long_day", Vector3(20.0, 0.0, 0.0), Vector3(8.0, 0.0, 2.2))
+	_put(shooter, Vector3(6.0, 0.0, -1.5))
+	shooter.health = shooter.max_health * 0.4
+	var before: float = shooter.health
+	hero.try_cast(3, Vector3(9.0, 0.0, 0.0), -1)
+	await _seconds(1.2)
+	_check(_all(rival) > 0.0 and _all(second) > 0.0, "is longer and wider: %.0f and %.0f" % [_all(rival), _all(second)])
+	_check(shooter.health - before > 280.0 * 1.4, "heals more: %.0f" % (shooter.health - before))
+
+
+func _augment_family_pack() -> void:
+	await _own("family_pack", Vector3(4.0, 0.0, 0.0), Vector3(6.5, 0.0, 0.0))
+	hero.try_cast(0, Vector3(6.0, 0.0, 0.0), -1)
+	await _seconds(0.7)
+	_is(_all(rival), _blow(0, rival), "the first in the way", 0.05)
+	_check(_all(second) > 0.3 * _blow(0, second), "the one behind")
+
+
+func _served(id: String, slot: int, seconds: float, blows: float) -> void:
+	await _own(id, Vector3(3.0, 0.0, 0.0), Vector3(0.0, 0.0, 14.0))
+	hero.try_cast(slot, rival.global_position, -1)
+	await _seconds(seconds)
+	_is(_all(rival), _blow(slot, rival, blows), "all blows together", 0.03)
+
+
+func _augment_second_helping() -> void:
+	await _served("second_helping", 3, 3.4, 2.0)
+
+
+func _augment_world_tour() -> void:
+	await _served("world_tour", 3, 4.4, 2.2)
+
+
+func _augment_double_espresso() -> void:
+	await _served("double_espresso", 2, 1.8, 1.8)
+
+
+func _augment_feedback_loop() -> void:
+	var perk: Perk = await _own("feedback_loop", Vector3(3.0, 0.0, 0.0), Vector3(5.5, 0.0, 0.0))
+	hero.try_cast(0, Vector3(6.0, 0.0, 0.0), -1)
+	await _seconds(0.6)
+	_check(_all(rival) > 0.0 and _all(second) > 0.0, "flies through everybody")
+	var wait: float = hero.get_cooldown_remaining(0)
+	perk.on_attack(hero, rival)
+	_is(wait - hero.get_cooldown_remaining(0), 0.7, "seconds won by an attack", 0.05)
+
+
+func _augment_checkmate() -> void:
+	await _own("checkmate", Vector3(9.0, 0.0, 0.0), Vector3(9.0, 0.0, 0.0).rotated(Vector3.UP, deg_to_rad(22.0)))
+	hero.try_cast(3, Vector3(9.0, 0.0, 0.0), -1)
+	await _seconds(1.2)
+	_is(_all(rival), _blow(3, rival), "the middle beam", 0.05)
+	_is(_all(second), _blow(3, second), "the outer beam", 0.05)
+	await _reset("augment checkmate")
+	await _own("checkmate", Vector3(1.2, 0.0, 0.0), Vector3(0.0, 0.0, 14.0))
+	hero.try_cast(3, Vector3(9.0, 0.0, 0.0), -1)
+	await _seconds(1.2)
+	_is(_all(rival), _blow(3, rival), "one beam is enough for whoever stands close", 0.05)
+
+
+func _augment_full_belly() -> void:
+	await _own("full_belly", Vector3(2.0, 0.0, 0.0), Vector3(0.0, 0.0, 14.0))
+	hero.try_cast(1, Vector3.ZERO, -1)
+	await _seconds(2.3)
+	_check(_all(rival) == 0.0, "bursts too early")
+	await _seconds(0.5)
+	_is(_all(rival), GameConst.mitigate(hero.max_health * 0.09, rival.magic_resist), "the bang", 0.03)
+	_check(_all(second) == 0.0, "reaches too far")
+
+
+func _augment_meteor() -> void:
+	await _own("meteor", Vector3(5.0, 0.0, 3.5), Vector3(5.0, 0.0, -3.5))
+	hero.try_cast(3, Vector3(5.0, 0.0, 0.0), -1)
+	await _seconds(1.3)
+	_check(_all(rival) > 0.0 and rival.planar_distance_to_point(second.global_position) < 2.6, "pulls the rivals together: %.1f m" % rival.planar_distance_to_point(second.global_position))
+
+
+func _augment_mirror_mirror() -> void:
+	await _own("mirror_mirror", Vector3(3.0, 0.0, 0.0), Vector3(0.0, 0.0, 14.0))
+	hero.try_cast(1, Vector3.ZERO, -1)
+	await _seconds(0.1)
+	var taken: float = _hit(rival, hero, 200.0)
+	_is(_all(rival), GameConst.mitigate(taken * 0.3, rival.magic_resist), "what comes back", 0.03)
+	await _seconds(3.6)
+	_causes.clear()
+	_hit(rival, hero, 200.0)
+	_check(_all(rival) == 0.0, "the mirror stays for ever")
+
+
+func _augment_everybody_is_invited() -> void:
+	await _own("everybody_is_invited", Vector3(20.0, 0.0, 0.0), Vector3(0.0, 0.0, 14.0))
+	_put(shooter, Vector3(4.0, 0.0, 0.0))
+	_put(mage, Vector3(-16.0, 0.0, 0.0))
+	hero.try_cast(3, Vector3.ZERO, -1)
+	await _seconds(0.2)
+	_is(shooter.statuses.shield, 375.0, "the shield of the friend", 0.05)
+	_check(mage.statuses.shield == 0.0, "nobody far away")
+
+
+func _augment_rolls_back() -> void:
+	await _own("rolls_back", Vector3(4.0, 0.0, 0.0), Vector3(0.0, 0.0, 14.0))
+	hero.try_cast(0, Vector3(6.0, 0.0, 0.0), -1)
+	await _seconds(0.9)
+	_is(_all(rival), _blow(0, rival), "on the way there", 0.03)
+	await _seconds(1.2)
+	_is(_all(rival), _blow(0, rival, 1.7), "there and back", 0.03)
+
+
+func _augment_reply_all() -> void:
+	await _own("reply_all", Vector3(4.0, 0.0, 0.0), Vector3(-4.0, 0.0, 1.0))
+	hero.try_cast(3, Vector3(6.0, 0.0, 0.0), -1)
+	await _seconds(0.8)
+	_check(_all(rival) > 0.0 and _all(second) > 0.0, "is heard on all sides: %.0f and %.0f" % [_all(rival), _all(second)])
+
+
+# --- Quests ------------------------------------------------------------------------------------------
+
+func _augment_long_migration() -> void:
+	var perk: AugmentPerks.Quest = _gain(hero, "long_migration")
+	_put(hero, Vector3(-6.0, 0.0, 0.0))
+	await _seconds(0.1)
+	var before: float = perk.way
+	_check(before < 0.5, "a jump is not a walk")
+	hero.order_move(Vector3(6.0, 0.0, 0.0))
+	await _seconds(1.0)
+	_is(perk.way - before, hero.planar_distance_to_point(Vector3(-6.0, 0.0, 0.0)), "metres walked", 0.1)
+	var sheet: Dictionary = _sheet(hero)
+	perk.go_on(hero, 600.0)
+	_is(_sheet(hero)["hp"] - sheet["hp"], 340.0, "health of the prize")
+	_check(perk.done and perk.badge() == 0 and _sheet(hero)["ms"] > sheet["ms"] * 1.1, "faster in the end")
+
+
+func _augment_hunting_season() -> void:
+	var perk: AugmentPerks.Quest = _gain(hero, "hunting_season")
+	_kill(hero, rival)
+	_check(perk.way == 1.0 and perk.badge() == 9, "a takedown counts, %d left" % perk.badge())
+	var sheet: Dictionary = _sheet(hero)
+	perk.go_on(hero, 9.0)
+	_check(perk.done and _sheet(hero)["omnivamp"] > sheet["omnivamp"] + 0.09 and _sheet(hero)["ad"] + _sheet(hero)["ap"] > sheet["ad"] + sheet["ap"] + 30.0, "the prize")
+
+
+func _augment_shield_of_the_herd() -> void:
+	var perk: AugmentPerks.Quest = _gain(hero, "shield_of_the_herd")
+	var taken: float = _hit(rival, hero, 150.0)
+	_is(perk.way, taken, "damage counted")
+	var sheet: Dictionary = _sheet(hero)
+	perk.go_on(hero, 8000.0)
+	_is(_sheet(hero)["hp"] - sheet["hp"], 520.0, "health of the prize")
+	_is(_sheet(hero)["armor"] - sheet["armor"], 35.0, "armor of the prize")
+
+
+func _augment_the_big_five() -> void:
+	var perk: AugmentPerks.Quest = _gain(hero, "the_big_five")
+	var foes: Array = game.champions.filter(func(c: Champion) -> bool: return c.team != hero.team)
+	_check(perk.goal() == float(mini(5, foes.size())), "as many as there are enemies")
+	perk.on_takedown(hero, foes[0], true)
+	perk.on_takedown(hero, foes[0], true)
+	_check(perk.way == 1.0, "everybody counts once")
+	for foe: Champion in foes:
+		perk.on_takedown(hero, foe, false)
+	_check(perk.done, "all of them")
+	_is(_hit(hero, rival), 118.0, "damage after the quest")

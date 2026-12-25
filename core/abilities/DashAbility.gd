@@ -49,9 +49,9 @@ func execute(caster: Champion, rank: int, target_pos: Vector3, target: Entity) -
 
 func _blink(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> void:
 	var destination: Vector3 = game.clamp_to_navmesh(clamp_point(caster, target_pos))
-	game.play_fx("blink", caster.global_position, {"color": color})
+	game.play_fx("blink", caster.global_position, {"color": light()})
 	caster.blink_to(destination)
-	game.play_fx("blink", destination, {"color": color})
+	game.play_fx("blink", destination, {"color": light()})
 	apply_self_effects(caster, rank)
 	aid_around(caster, rank, destination)
 
@@ -70,13 +70,13 @@ func _dash(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> void
 				if struck.has(enemy.net_id):
 					continue
 				struck[enemy.net_id] = true
-				Game.current.play_fx("impact", enemy.global_position, {"color": color, "radius": 1.6 if enemy is Champion else 1.0})
+				Game.current.play_fx("impact", enemy.global_position, {"color": light(), "radius": 1.6 if enemy is Champion else 1.0})
 				hit_target(caster, enemy, rank, damage)
 				if stops_at_hero and enemy is Champion:
 					return true
 			return false
 	caster.start_dash(way)
-	game.play_fx("dash", caster.global_position, {"color": color})
+	game.play_fx("dash", caster.global_position, {"color": light()})
 
 
 func _leap(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> void:
@@ -104,7 +104,7 @@ func _leap(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> void
 		"ticks": 1,
 		"interval": 0.0,
 		"team": team,
-		"color": color,
+		"color": light(),
 	})
 	if area:
 		var on_tick := func(effect: AreaEffect, _index: int) -> void:
@@ -122,7 +122,7 @@ func _target_dash(caster: Champion, rank: int, target: Entity) -> void:
 		var victim: Entity = Game.current.get_entity(target_id) if Game.current else null
 		if victim and victim.is_targetable_by(caster.team):
 			hit_target(caster, victim, rank, damage)
-			Game.current.play_fx("impact", victim.global_position, {"color": color, "radius": 1.6})
+			Game.current.play_fx("impact", victim.global_position, {"color": light(), "radius": 1.6})
 			if not caster.dead:
 				caster.order_attack(victim)
 		apply_self_effects(caster, rank)

@@ -47,7 +47,12 @@ var spells: PackedStringArray = SpellDB.DEFAULT
 var spell_ends: PackedFloat32Array = PackedFloat32Array([0.0, 0.0])
 var spell_mark: int = -1
 ## Augments (see AugmentDB): the chosen ones, the cards on offer now, and how often each card can still be swapped.
-var augments: PackedStringArray = PackedStringArray()
+var augments: PackedStringArray = PackedStringArray():
+	set(value):
+		augments = value
+		_kit.clear()
+## The abilities, changed by the augments of this hero (see Signatures). Made anew when it is empty.
+var _kit: Array[AbilityData] = []
 var augment_offer: PackedStringArray = PackedStringArray()
 var augment_rerolls: PackedInt32Array = PackedInt32Array()
 ## The numbers on the icons of the augments and then the items (see Perk.badge).
@@ -230,7 +235,9 @@ func is_local() -> bool:
 func get_ability(slot: int) -> AbilityData:
 	if data == null or slot < 0 or slot >= data.abilities.size():
 		return null
-	return data.abilities[slot]
+	if _kit.is_empty():
+		_kit = Signatures.kit(self)
+	return _kit[slot]
 
 
 func get_cooldown_remaining(slot: int) -> float:
@@ -649,6 +656,13 @@ func use_item(index: int, point: Vector3) -> String:
 
 
 ## Takes time off the cooldowns of the abilities in `slots`.
+## The ability has been used `since` seconds ago and has to be waited for from then on.
+func start_cooldown(slot: int, since: float = 0.0) -> void:
+	var ends: PackedFloat32Array = cooldown_ends.duplicate()
+	ends[slot] = Game.current.game_time - since + get_ability(slot).get_cooldown(ability_ranks[slot]) * (1.0 - cdr)
+	cooldown_ends = ends
+
+
 func shorten_cooldowns(seconds: float, slots: Array) -> void:
 	var ends: PackedFloat32Array = cooldown_ends.duplicate()
 	for slot: int in slots:

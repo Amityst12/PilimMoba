@@ -427,3 +427,146 @@ class Revolution extends Perk:
 class BloodMoon extends Perk:
 	func boost(_c: Champion, _target: Entity, amount: float, _type: int, _is_ability: bool) -> float:
 		return amount * (1.0 + n("more"))
+
+
+# --- One hero, one ability ---------------------------------------------------------------------------
+
+class TwoOfAPack extends Perk:
+	## The time of the first blow while the second one is open, otherwise -1.
+	var struck: float = -1.0
+
+	func cooldown_factor(_c: Champion, slot: int) -> float:
+		return 0.0 if slot == 0 and struck < 0.0 else 1.0
+
+	func on_cast(_c: Champion, slot: int, _point: Vector3, _target: Entity) -> void:
+		if slot == 0:
+			struck = now() if struck < 0.0 else -1.0
+
+	func on_tick(c: Champion, _delta: float) -> void:
+		if struck >= 0.0 and now() - struck > n("time"):
+			c.start_cooldown(0, now() - struck)
+			struck = -1.0
+
+
+class LeaderOfThePack extends Perk:
+	var charged: float = -99.0
+
+	func on_cast(_c: Champion, slot: int, _point: Vector3, _target: Entity) -> void:
+		if slot == 3:
+			charged = now()
+
+	func on_takedown(c: Champion, _victim: Champion, _is_kill: bool) -> void:
+		if now() - charged <= n("time"):
+			charged = -99.0
+			c.shorten_cooldowns(c.get_cooldown_remaining(3) * n("back"), [3])
+
+
+class FeedbackLoop extends Perk:
+	func on_attack(c: Champion, _target: Entity) -> float:
+		c.shorten_cooldowns(n("less"), [0])
+		return 0.0
+
+
+class FullBelly extends Perk:
+	var bursts_at: float = -1.0
+
+	func on_cast(_c: Champion, slot: int, _point: Vector3, _target: Entity) -> void:
+		if slot == 1:
+			bursts_at = now() + n("wait")
+
+	func on_tick(c: Champion, _delta: float) -> void:
+		if bursts_at < 0.0 or now() < bursts_at:
+			return
+		bursts_at = -1.0
+		if c.dead:
+			return
+		Game.current.play_fx("explosion", c.global_position, {"color": Color(1.0, 0.34, 0.16), "radius": n("reach")})
+		for enemy: Entity in Game.current.find_enemies_in_radius(c.team, c.global_position, n("reach")):
+			if not enemy.is_structure():
+				enemy.take_damage(c.max_health * n("share"), MAGIC, c, true, id, true)
+
+	func badge() -> int:
+		return maxi(0, ceili(bursts_at - now())) if bursts_at >= 0.0 else 0
+
+
+class MirrorMirror extends Perk:
+	var until: float = -1.0
+
+	func on_cast(_c: Champion, slot: int, _point: Vector3, _target: Entity) -> void:
+		if slot == 1:
+			until = now() + n("time")
+
+	func on_hurt(c: Champion, source: Entity, amount: float, _is_ability: bool) -> void:
+		if now() < until and is_instance_valid(source) and source is Champion and not source.dead:
+			source.take_damage(amount * n("back"), MAGIC, c, false, id, true)
+			Game.current.play_fx("mirror", source.global_position, {"color": Color(1.0, 0.62, 0.86)})
+
+
+# --- Quests --------------------------------------------------------------------------------------------
+
+## The card gives little until its goal is reached, then the prize for the rest of the match.
+class Quest extends Perk:
+	var way: float = 0.0
+	var done: bool = false
+
+	func goal() -> float:
+		return n("goal")
+
+	func go_on(c: Champion, amount: float) -> void:
+		if done:
+			return
+		way += amount
+		if way >= goal():
+			done = true
+			c.recalc_stats()
+			Game.current.on_quest_done(c, String(id))
+
+	func add_stats(c: Champion, total: Dictionary) -> void:
+		super.add_stats(c, total)
+		if done:
+			for key: String in v["prize"]:
+				plus(total, key, v["prize"][key])
+
+	## What is left to do.
+	func badge() -> int:
+		return 0 if done else ceili(goal() - way)
+
+
+class LongMigration extends Quest:
+	var from: Vector3 = Vector3.INF
+
+	func on_tick(c: Champion, _delta: float) -> void:
+		var here: Vector3 = c.flat_position()
+		# Steps, not jumps: nobody walks a metre between two ticks.
+		if from != Vector3.INF and not c.dead and from.distance_to(here) < 1.0:
+			go_on(c, from.distance_to(here))
+		from = here
+
+
+class HuntingSeason extends Quest:
+	func on_takedown(c: Champion, _victim: Champion, _is_kill: bool) -> void:
+		go_on(c, 1.0)
+
+
+class ShieldOfTheHerd extends Quest:
+	func on_hurt(c: Champion, _source: Entity, amount: float, _is_ability: bool) -> void:
+		go_on(c, amount)
+
+
+class TheBigFive extends Quest:
+	var fallen: Dictionary = {}
+
+	func goal() -> float:
+		var team: int = 0
+		for c: Champion in Game.current.champions:
+			if c.get_perk(id) == self:
+				team = c.team
+		return minf(n("goal"), Game.current.champions.filter(func(c: Champion) -> bool: return c.team != team).size())
+
+	func on_takedown(c: Champion, victim: Champion, _is_kill: bool) -> void:
+		if not fallen.has(victim.net_id):
+			fallen[victim.net_id] = true
+			go_on(c, 1.0)
+
+	func boost(_c: Champion, _target: Entity, amount: float, _type: int, _is_ability: bool) -> float:
+		return amount * (1.0 + n("more")) if done else amount
