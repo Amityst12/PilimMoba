@@ -24,7 +24,7 @@ const ITEMS: Dictionary = {
 	"guardian_horn": {"name": "Guardian's Horn", "tier": Tier.START, "cost": 950, "for": "tank",
 		"stats": {"hp": 300, "hp_regen": 4.0},
 		"less": 11.0, "part": 0.4,
-		"text": "Every blow you take is {less} weaker."},
+		"text": "Every blow you take is up to {less} weaker."},
 
 	# --- Basic ---
 	"long_sword": {"name": "Long Sword", "tier": Tier.BASIC, "cost": 350, "for": "attack", "stats": {"ad": 11}},
@@ -66,7 +66,7 @@ const ITEMS: Dictionary = {
 		"from": ["vampire_fang", "hunters_quiver", "long_sword"],
 		"stats": {"ad": 35, "as": 0.25, "lifesteal": 0.1},
 		"melee": 0.065, "ranged": 0.04, "most": 60.0,
-		"text": "Every basic attack bites off {melee%} of the health your target has left ({ranged%} if you shoot)."},
+		"text": "Every basic attack bites off {melee%} of the health your target has left ({ranged%} if you shoot). At most {most} on minions."},
 	"storm_bow": {"name": "Storm Bow", "tier": Tier.LEGENDARY, "cost": 2600, "for": "attack", "from": ["hunters_quiver", "dagger", "dagger"],
 		"stats": {"as": 0.45, "crit": 0.2, "ms": 0.3},
 		"part": 0.35, "bolts": 2, "reach": 5.0,
@@ -114,7 +114,7 @@ const ITEMS: Dictionary = {
 	"thunder_echo": {"name": "Thunder Echo", "tier": Tier.LEGENDARY, "cost": 2700, "for": "magic", "from": ["frost_orb", "blast_stone"],
 		"stats": {"ap": 75, "mana": 400, "haste": 15},
 		"damage": 60.0, "damage_grow": 5.0, "ap": 0.12, "targets": 3, "reach": 5.5, "every": 8.0,
-		"text": "An ability that hits calls lightning: {damage} magic damage to up to {targets} enemies. Once every {every} seconds."},
+		"text": "An ability that hits calls lightning: {damage} and {ap%} of your ability power as magic damage to up to {targets} enemies. Once every {every} seconds."},
 	"ember_mask": {"name": "Ember Mask", "tier": Tier.LEGENDARY, "cost": 2600, "for": "magic", "from": ["blast_stone", "ruby_crystal"],
 		"stats": {"ap": 65, "hp": 250},
 		"share": 0.03, "time": 3.0,
@@ -175,7 +175,7 @@ const ITEMS: Dictionary = {
 	"tea_censer": {"name": "Tea Censer", "tier": Tier.LEGENDARY, "cost": 2300, "for": "friends magic", "from": ["mercy_charm", "amp_tome", "amp_tome"],
 		"stats": {"ap": 45, "haste": 10, "heal_power": 0.12, "mana_regen": 3.0},
 		"heal": 25.0, "heal_grow": 5.0, "speed": 0.25, "time": 4.0, "reach": 8.0, "every": 3.0,
-		"text": "Your abilities serve tea to the most wounded of you nearby: {heal} health, and {speed%} attack speed for {time} seconds."},
+		"text": "Your abilities serve tea to the most wounded of you nearby: {heal} health, and {speed%} attack speed for {time} seconds. Once every {every} seconds."},
 
 	# --- Boots ---
 	"boots": {"name": "Boots of Speed", "tier": Tier.BOOTS, "cost": 350, "for": "attack magic tank friends", "stats": {"ms": 0.5}},

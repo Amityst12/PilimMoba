@@ -1078,7 +1078,7 @@ func _on_command_failed(slot: int, reason: String) -> void:
 		"rooted": text = "You are rooted"
 		"silenced": text = "You are silenced"
 		"cards_wait": text = "Augments are chosen while you are down or before you leave the base"
-		"not_in_base": text = "You can shop at the fountain or while you are dead"
+		"not_in_base": text = "You can buy at the fountain before you leave it, or while you are dead"
 		"not_enough_gold": text = "Not enough gold"
 		"inventory_full": text = "Your bag is full"
 		"already_owned": text = "You already have one"

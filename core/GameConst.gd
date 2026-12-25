@@ -73,7 +73,7 @@ const FLAG_PROMOTED: int = 262144  ## An elephant of the lane that has grown.
 # --- Smart Pings -------------------------------------------------------------
 ## The ways to play, chosen by the host in the lobby.
 const MODES: Dictionary = {
-	"mayhem": {"name": "Mayhem", "text": "ARAM with augments: at level 3, 7, 11 and 15 everybody picks one of three cards."},
+	"mayhem": {"name": "Mayhem", "text": "ARAM with augments: at levels 3, 7, 11 and 15 everybody picks one of three cards."},
 	"stampede": {"name": "Stampede", "text": "Mayhem at full speed: abilities cost no mana and come back twice as fast, gold and levels pour in, and it is all over in ten minutes."},
 	"aram": {"name": "Classic ARAM", "text": "One bridge, no augments. Just you, your friends and the elephants."},
 }

@@ -46,7 +46,7 @@ shield_duration = 3.5
 heal_amount = PackedFloat32Array()
 id = &"beast_ward"
 display_name = "Beast Ward"
-description = "Lets out a rallying war cry, gaining a durable shield and speed for 3s."
+description = "Lets out a rallying war cry, gaining a durable shield and speed for 3.5s."
 icon = ExtResource("5_6hy7o")
 color = Color(0.2, 0.7, 0.9, 1)
 targeting = 0
@@ -120,7 +120,7 @@ script = ExtResource("12_g71qh")
 effects = Array[ExtResource("4_3xr5b")]([SubResource("Resource_34urm")])
 id = &"feral_instinct"
 display_name = "Feral Instinct"
-description = "Every 3rd ability cast empowers Erez and his pack, granting +35% move speed."
+description = "Every 3rd ability cast gives Erez +35% move speed for a moment."
 icon = ExtResource("11_1gyu1")
 color = Color(0.25, 0.45, 0.95, 1)
 

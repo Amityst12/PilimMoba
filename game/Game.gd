@@ -1569,10 +1569,11 @@ func _give_peanut(from: Champion, to: Champion) -> void:
 	_rpc_peanuts.rpc(peanuts, to.net_id)
 
 
-## Bots like the star of the match, and the people they played with.
-func _bot_peanut(bot: Champion) -> void:
-	if not is_instance_valid(bot):
+## Bots like the star of the match, and the people they played with. (Untyped: until then the bot may have left.)
+func _bot_peanut(giver: Variant) -> void:
+	if not is_instance_valid(giver):
 		return
+	var bot: Champion = giver
 	var people: Array[Champion] = champions.filter(func(c: Champion) -> bool: return not c.is_bot and (c.team == bot.team or randf() < 0.3))
 	_give_peanut(bot, mvp if people.is_empty() or randf() < 0.45 else people.pick_random())
 

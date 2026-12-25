@@ -10,7 +10,7 @@ static func fill(text: String, numbers: Dictionary, extra: Dictionary = {}) -> S
 	for key: String in numbers:
 		var value: Variant = numbers[key]
 		if value is float or value is int:
-			text = text.replace("{%s%%}" % key, "[b]%d%%[/b]" % roundi(absf(float(value)) * 100.0))
+			text = text.replace("{%s%%}" % key, "[b]%s%%[/b]" % String.num(absf(float(value)) * 100.0, 1).trim_suffix(".0"))
 			text = text.replace("{%s}" % key, "[b]%s[/b]" % String.num(absf(float(value)), 1).trim_suffix(".0"))
 	return text
 

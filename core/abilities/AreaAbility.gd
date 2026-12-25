@@ -60,7 +60,7 @@ func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) 
 func _tooltip_lines(_caster: Champion, _rank: int) -> PackedStringArray:
 	var lines: PackedStringArray = []
 	if ticks > 1:
-		lines.append("Hits %d times over %.1fs (damage per hit)." % [ticks, tick_interval * float(ticks - 1)])
+		lines.append("Hits %d times over %.1fs, after the first for %d%% of the damage." % [ticks, tick_interval * float(ticks - 1), roundi(later_part * 100.0)])
 	if delay > 0.05:
 		lines.append("Detonates after %.1fs." % delay)
 	return lines

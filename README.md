@@ -26,7 +26,7 @@ Pilim MOBA supports seamless online and local multiplayer:
 1. **Host**: Open the game -> Click **HOST A GAME** (default port: `7777`).
 2. The lobby will display your local IP address (e.g. `192.168.1.X`).
 3. **Friend**: Open the game -> Enter the Host's IP address -> Click **JOIN**.
-4. Both choose your champions and teams, add bots if desired, and click **START THE MATCH**!
+4. Both of you choose heroes and teams, add bots if you like, and click **START THE MATCH**!
 
 #### 2. Over the Internet (Remote Friends):
 - Use a virtual LAN tool like **[Radmin VPN](https://www.radmin-vpn.com/)** or **Hamachi** (recommended, zero-configuration):
@@ -57,9 +57,9 @@ Every key can be changed: **CONTROLS** in the main menu, or the settings during 
 | **Stop** | `S` | |
 | **Abilities** | `Q` `W` `E` `R` | Hold to aim, let go to cast, `Right Click` cancels. With **quick cast** in the settings they fire at once, and `Shift` still aims |
 | **Learn an ability** | `Ctrl + Q/W/E/R` | Or the `+` above it |
-| **Hero spells** | `D` `F` | Flash, Snowball, Ghost, Heal, Barrier, Ignite, Exhaust or Cleanse: two of them are chosen in the lobby |
+| **Hero spells** | `D` `F` | Flash, Snowball, Stampede, Warm Tea, Barrier, Ignite, Exhaust or Shake It Off: two of them are chosen in the lobby |
 | **Items** | `1` to `6` | Uses an item that has something to use |
-| **Shop** | `P` | Open to everybody at the fountain and after a fall. Ready-made builds for every hero |
+| **Shop** | `P` | Open to everybody before they leave the fountain and after a fall. Ready-made builds for every hero |
 | **Augments** | `1` `2` `3`, `C` | Chooses a card, `C` hides and shows them |
 | **Signals** | `G` | A tap calls the team, held it opens a wheel with six signals. `V` warns of danger |
 | **Dance and stickers** | `T` | A tap lets the hero dance, held it opens a wheel with eight stickers |
@@ -115,8 +115,8 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 - **You see what your team sees**: around its heroes, minions and buildings. The rest of the bridge lies in the dark, on the map as well, and nobody can aim at an enemy there (`--no-fog` turns the light on for tests).
 - **Minions** meet in the middle every half minute. Every third wave, and later every wave, is led by a **war elephant** that draws the fire of the towers and breaks them.
 - **Health relics** lie beside the way and come back after a while. **Tall grass** hides whoever stands in it.
-- **The team that is behind** gets a little more gold, and ending a long streak pays well.
-- **Golden peanuts** rain on the middle of the bridge every few minutes: gold, health and mana for whoever gets there first.
+- **Whoever is behind** learns more from bringing down a hero of a higher level, and ending a long streak pays well.
+- **Golden peanuts** rain between the two armies every few minutes (not in ARAM): gold, health and mana for whoever gets there first.
 - **Pilons**, little mammoths, stroll about. Feed one and it follows you; feed it too much and see what happens. It is only for fun.
 - **A thin line** around every hero tells heroes from minions: green is you, blue your friends, red the enemies. It can be thinner, stronger or off in the settings.
 - **Four falls in a row** to the same hero make that hero your **nemesis**. Getting even is announced to everybody and brings 150 gold.
