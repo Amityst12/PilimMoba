@@ -18,6 +18,7 @@ const STATS: Array = [
 
 static var _empty: ImageTexture
 
+var announcer: Announcer
 var _game: Game
 var _champion: Champion
 var _controller: PlayerController
@@ -107,7 +108,8 @@ func _ready() -> void:
 		_game.command_failed.connect(_on_command_failed)
 		_game.ping_received.connect(_on_ping_received)
 		_controller = _game.get_node_or_null("PlayerController") as PlayerController
-		add_child(Announcer.make(_game))
+		announcer = Announcer.make(_game)
+		add_child(announcer)
 	for i: int in range(24):
 		_circle.append(Vector2.from_angle(TAU * float(i) / 24.0))
 	_build_ui()

@@ -376,13 +376,16 @@ func _tick_burns(delta: float) -> void:
 
 
 ## Returns what was really healed.
-func heal(amount: float) -> float:
+## `healer`: the hero who gets the credit, if it is not the healed one.
+func heal(amount: float, healer: Champion = null) -> float:
 	if not multiplayer.is_server() or dead or amount <= 0.0:
 		return 0.0
 	amount *= (1.0 - statuses.wound) * healing_factor()
 	var before: float = health
 	health = minf(max_health, health + amount)
-	_on_healed(amount, amount - (health - before))
+	if healer != null and healer != self:
+		healer.healing_done += health - before
+	_on_healed(amount, amount - (health - before), healer)
 	if Game.current:
 		Game.current.on_healed(self, amount)
 	return health - before
@@ -395,7 +398,7 @@ var hit_by_ability: bool = false
 var overkill: float = 0.0
 
 
-func _on_healed(_amount: float, _over: float) -> void:
+func _on_healed(_amount: float, _over: float, _healer: Champion) -> void:
 	pass
 
 

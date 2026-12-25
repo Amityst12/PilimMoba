@@ -1,7 +1,7 @@
 class_name Announcer
 extends Node
 ## The voice of the arena. It calls out kills, streaks and towers, one line at a time, the important ones first.
-## Spoken by the built-in voice of a speech model and finished by tools/pack_sfx.py (see assets/audio/CREDITS.md).
+## Spoken by the built-in voice of a speech model and finished by tools/pack_announcer.py (see assets/audio/CREDITS.md).
 
 const DIR: String = "res://assets/audio/announcer/"
 ## How much a line matters. Of everything that happens at once only the most important line is said.
@@ -14,6 +14,9 @@ const WEIGHT: Dictionary = {
 const STALE: float = 2.4
 ## Lines that come within this time belong to the same event.
 const SAME_EVENT: float = 0.6
+
+## A line has begun.
+signal said(line: String)
 
 var _game: Game
 var _player := AudioStreamPlayer.new()
@@ -76,12 +79,13 @@ func _process(delta: float) -> void:
 	_waiting.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["weight"] > b["weight"])
 	var best: Dictionary = _waiting.pop_front()
 	_waiting = _waiting.filter(func(entry: Dictionary) -> bool: return entry["weight"] >= 35 and absf(entry["time"] - best["time"]) > SAME_EVENT)
-	var path: String = DIR + best["line"] + ".wav"
+	var path: String = DIR + best["line"] + ".ogg"
 	if not ResourceLoader.exists(path) or Settings.announcer_volume <= 0.01:
 		return
 	_player.stream = load(path)
 	_player.volume_db = linear_to_db(Settings.announcer_volume)
 	_player.play()
+	said.emit(best["line"])
 	Music.duck(minf(_player.stream.get_length(), 1.6))
 
 

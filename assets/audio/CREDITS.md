@@ -17,3 +17,6 @@ All of them are **CC0 (public domain)**: free to use, change and share, no credi
 
 DuckDuck's battle cry (`tools/sfx_src/report.ogg`) is nobody's real voice: it was spoken by the built-in voice of the
 speech model [Chatterbox](https://github.com/resemble-ai/chatterbox) (MIT licence) and turned into a monster by `pack_sfx.py`.
+
+The announcer (`tools/sfx_src/announcer/`, finished by `tools/pack_announcer.py`) is nobody's real voice either: the same
+built-in voice of Chatterbox spoke the lines. No real person was recorded or imitated.

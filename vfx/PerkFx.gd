@@ -150,6 +150,12 @@ static func play(kind: String, root: Node, pos: Vector3, params: Dictionary) -> 
 			if cook.distance_to(pos) > 1.0:
 				bolt(root, cook + Vector3(0.0, 1.1, 0.0), p + Vector3(0.0, 1.1, 0.0), color, 0.22, 0.10, 0.18)
 			AbilityFx.motes(root, p, color, 0.7, 12, 0.9, 2.0)
+		"aid":
+			var giver: Vector3 = params.get("from", pos)
+			if giver.distance_to(pos) > 1.0:
+				bolt(root, giver + Vector3(0.0, 1.2, 0.0), p + Vector3(0.0, 1.1, 0.0), color, 0.26, 0.12, 0.2)
+			AbilityFx.motes(root, p, color.lightened(0.2), 0.8, 14, 1.0, 2.2)
+			AbilityFx.ground(root, p, 1.2, AbilityFx.Ground.RUNE, color, 0.2, 0.5, 0.4, 4.0)
 		"mirror":
 			var who := Game.current.get_entity(int(params.get("who_id", -1))) as Champion if Game.current else null
 			var glass := AbilityFx.bubble(_holder(root, (who.display_position() if who else p) + Vector3(0.0, 1.0, 0.0), 0.3), 1.25, color, AbilityFx.Shell.FACETS)

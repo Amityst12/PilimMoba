@@ -129,7 +129,7 @@ static func cast(c: Champion, index: int, point: Vector3, target_id: int) -> Str
 			var friend: Champion = _most_wounded(c, float(spell["range"]))
 			for lucky: Champion in [c, friend]:
 				if lucky:
-					lucky.heal(strength * (1.0 + c.heal_power))
+					lucky.heal(strength * (1.0 + c.heal_power), c)
 					lucky.apply_status(GameConst.Status.HASTE, float(spell["haste"]), time, c, &"heal")
 					game.play_fx("heal", lucky.global_position, {"color": spell["color"]})
 		"barrier":

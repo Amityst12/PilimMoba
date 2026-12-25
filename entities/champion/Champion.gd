@@ -1170,8 +1170,9 @@ func _survives(killer: Entity) -> bool:
 	return false
 
 
-func _on_healed(amount: float, over: float) -> void:
-	healing_done += amount - over
+func _on_healed(amount: float, over: float, healer: Champion) -> void:
+	if healer == null or healer == self:
+		healing_done += amount - over
 	for perk: Perk in perks:
 		perk.on_healed(self, amount, over)
 

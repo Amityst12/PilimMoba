@@ -43,6 +43,7 @@ script = ExtResource("6_1dllc")
 shield_amount = PackedFloat32Array(100, 150, 200, 250, 300)
 shield_duration = 3.5
 heal_amount = PackedFloat32Array()
+shield_ap_ratio = 0.3
 id = &"time_out"
 display_name = "Time-Out"
 description = "Calls a tactical time-out, gaining a shield and speed boost."

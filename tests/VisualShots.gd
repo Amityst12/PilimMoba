@@ -297,6 +297,8 @@ func _run() -> void:
 				await _music(game, hud, rig)
 			"voices":
 				await _voices(game, hud, rig)
+			"announcer":
+				await _announcer(game, hud)
 			"film":
 				await _film(game, hud, rig)
 			"clash":
@@ -971,6 +973,43 @@ func _finale(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 		await _save("finale_%d" % shot)
 	print("FINALE speeds ", speeds, " mvp ", game.mvp.player_name if game.mvp else "nobody")
 	await _measure("finale", 1.5)
+
+
+## Makes things happen and writes down what the voice of the arena says about them.
+func _announcer(game: Game, hud: HUD) -> void:
+	hud.visible = true
+	var heard: Array[String] = []
+	hud.announcer.said.connect(func(line: String) -> void: heard.append(line))
+	var me: Champion = game.local_champion
+	var foes: Array[Champion] = []
+	var friend: Champion = null
+	for c: Champion in game.champions:
+		c.brain = null
+		if c.team != me.team:
+			foes.append(c)
+		elif c != me:
+			friend = c
+	var hear := func(what: String, act: Callable, time: float) -> void:
+		heard.clear()
+		act.call()
+		await _wait(time)
+		print("ANNOUNCER %s -> %s" % [what, ", ".join(heard)])
+	var slay := func(who: Champion, by: Entity) -> void:
+		if who.dead:
+			who.respawn()
+		who.statuses.clear()
+		who.take_damage(99999.0, GameConst.DamageType.TRUE, by)
+	await hear.call("start of the match", func() -> void: pass, 5.0)
+	await hear.call("first kill of the match, by me", func() -> void: slay.call(foes[0], me), 3.0)
+	await hear.call("second kill right after it, nobody of them stands", func() -> void: slay.call(foes[1], me), 5.0)
+	await hear.call("a friend falls", func() -> void: slay.call(friend, foes[0]), 3.0)
+	await hear.call("I fall after a streak", func() -> void: slay.call(me, foes[0]), 3.5)
+	me.respawn()
+	for structure: Entity in game.structures.duplicate():
+		if structure is Tower and structure.is_vulnerable() and not structure.dead:
+			await hear.call("tower of team %d falls (mine is %d)" % [structure.team, me.team], func() -> void: structure.die(null), 4.0)
+			break
+	await hear.call("elephants", func() -> void: game.announce("The war elephants join the battle!", Color.WHITE, true, "elephants"), 4.0)
 
 
 ## Lists the frames that took too long, with the moment they happened, and the frame rate of every second.

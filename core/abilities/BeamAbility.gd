@@ -38,6 +38,13 @@ func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) 
 		beam.on_fire = func(_b: BeamEffect) -> void:
 			for enemy: Entity in Game.current.find_enemies_on_segment(team, origin, origin + dir * beam_length, beam_width * 0.5):
 				hit_target(caster, enemy, rank, damage)
+			if friend_reach > 0.0 and is_instance_valid(caster):
+				for friend: Champion in Game.current.champions:
+					var way: Vector3 = friend.flat_position() - origin
+					var along: float = way.dot(dir)
+					if friend.team == team and friend != caster and not friend.dead and along > 0.0 and along < beam_length \
+							and way.distance_to(dir * along) < friend_reach + friend.radius:
+						aid(caster, friend, rank)
 	apply_self_effects(caster, rank)
 
 

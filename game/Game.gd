@@ -1139,6 +1139,8 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 			Sfx.play_own("perk", kind, "buff", pos, -10.0 if kind in ["tea", "mirror"] else -4.0)
 		"heal":
 			Sfx.play_at("heal", pos, -6.0)
+		"aid":
+			Sfx.play_at("heal", pos, -11.0)
 		"buff":
 			Sfx.play_at("buff", pos, -6.0)
 		"sparkle":

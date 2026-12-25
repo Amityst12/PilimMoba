@@ -292,7 +292,7 @@ class MercyLantern extends Perk:
 				return
 			for friend: Champion in Game.current.champions:
 				if friend.team == c.team and not friend.dead and friend.planar_distance_to_point(at) <= n("radius") + friend.radius:
-					friend.heal(grown(c, "heal") * (1.0 + c.heal_power))
+					friend.heal(grown(c, "heal") * (1.0 + c.heal_power), c)
 			for enemy: Entity in Game.current.find_enemies_in_radius(c.team, at, n("radius")):
 				hurt(c, enemy, grown(c, "damage")))
 		return ""
@@ -308,7 +308,7 @@ class TeaCenser extends Perk:
 			if friend.team == c.team and not friend.dead and c.planar_distance_to_point(friend.global_position) <= n("reach") \
 					and friend.health_fraction() < guest.health_fraction():
 				guest = friend
-		guest.heal(grown(c, "heal") * (1.0 + c.heal_power))
+		guest.heal(grown(c, "heal") * (1.0 + c.heal_power), c)
 		guest.apply_status(GameConst.Status.ATTACK_SPEED, n("speed"), n("time"), c, id)
 		Game.current.play_fx("tea", guest.global_position, {"color": Color(0.75, 1.0, 0.60), "from": c.global_position})
 

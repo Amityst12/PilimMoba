@@ -43,6 +43,14 @@ enum Targeting {
 ## Status effects applied to the caster when the ability resolves.
 @export var self_effects: Array[StatusEffectData] = []
 
+@export_group("Friends")
+## Friends this close to the place (or to the caster) get the shield and the healing below. 0 = nothing for friends.
+@export var friend_reach: float = 0.0
+@export var friend_shield: PackedFloat32Array = PackedFloat32Array()
+@export var friend_shield_time: float = 3.0
+@export var friend_heal: PackedFloat32Array = PackedFloat32Array()
+@export var friend_ap_ratio: float = 0.0
+
 @export_group("Presentation")
 ## Visual preset used by spawned projectiles / areas (see FxStyles).
 @export var fx_style: StringName = &""
@@ -82,6 +90,31 @@ func hit_target(caster: Champion, target: Entity, rank: int, damage: float, mult
 		target.take_damage(damage * multiplier, damage_type, caster if is_instance_valid(caster) else null, true, StringName(style_id()))
 	if not target.dead and not target.is_structure():
 		target.apply_effects(target_effects, rank, caster if is_instance_valid(caster) else null)
+
+
+func friend_value(values: PackedFloat32Array, caster: Champion, rank: int) -> float:
+	var value: float = rank_value(values, rank)
+	return (value + caster.ability_power * friend_ap_ratio) * (1.0 + caster.heal_power) if caster else value
+
+
+## Shield and healing for one hero of the own team, who may be the caster.
+func aid(caster: Champion, friend: Champion, rank: int) -> void:
+	if not friend_shield.is_empty():
+		if friend != caster:
+			friend.shield_look("aid", color)
+		friend.apply_status(GameConst.Status.SHIELD, friend_value(friend_shield, caster, rank), friend_shield_time, caster)
+	if not friend_heal.is_empty():
+		friend.heal(friend_value(friend_heal, caster, rank), caster)
+	Game.current.play_fx("aid", friend.global_position, {"color": color, "from": caster.global_position})
+
+
+func aid_around(caster: Champion, rank: int, at: Vector3, with_caster: bool = true) -> void:
+	if friend_reach <= 0.0 or not is_instance_valid(caster):
+		return
+	for friend: Champion in Game.current.champions:
+		if friend.team == caster.team and not friend.dead and (with_caster or friend != caster) \
+				and friend.planar_distance_to_point(at) <= friend_reach + friend.radius:
+			aid(caster, friend, rank)
 
 
 func apply_self_effects(caster: Champion, rank: int) -> void:
@@ -148,6 +181,13 @@ func build_tooltip(caster: Champion, rank: int) -> String:
 		lines.append("On hit: " + effect.describe(shown_rank))
 	for effect: StatusEffectData in self_effects:
 		lines.append("Self: " + effect.describe(shown_rank))
+	if friend_reach > 0.0:
+		var gifts: PackedStringArray = []
+		if not friend_shield.is_empty():
+			gifts.append("a shield of [b]%d[/b] for %.1fs" % [roundi(friend_value(friend_shield, caster, shown_rank)), friend_shield_time])
+		if not friend_heal.is_empty():
+			gifts.append("[b]%d[/b] health" % roundi(friend_value(friend_heal, caster, shown_rank)))
+		lines.append("Friends: " + " and ".join(gifts) + (" ([color=#a0a8ff]+%d%% AP[/color])" % roundi(friend_ap_ratio * 100.0) if friend_ap_ratio > 0.0 else ""))
 	lines.append_array(_tooltip_lines(caster, shown_rank))
 	if is_ultimate:
 		lines.append("[color=#9aa4b2]Ranks unlock at levels %s[/color]" % ", ".join(GameConst.ULT_RANK_LEVELS.map(func(l: int) -> String: return str(l))))

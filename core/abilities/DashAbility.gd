@@ -53,6 +53,7 @@ func _blink(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> voi
 	caster.blink_to(destination)
 	game.play_fx("blink", destination, {"color": color})
 	apply_self_effects(caster, rank)
+	aid_around(caster, rank, destination)
 
 
 func _dash(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> void:

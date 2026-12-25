@@ -346,6 +346,38 @@ func _abilities() -> void:
 			_check(own.is_empty(), "the hero never gets the effects %s" % [own])
 			if ability is SelfBuffAbility and (ability as SelfBuffAbility).get_shield_value(c, 5 if slot < 3 else 3) > 0.0:
 				_check(shield > 0.0, "gives no shield")
+			if ability.friend_reach > 0.0:
+				await _for_friends(c, slot, ability)
+
+
+## Shields and healing reach a friend beside the hero, and nobody far away.
+func _for_friends(c: Champion, slot: int, ability: AbilityData) -> void:
+	await _reset("%s %s for friends" % [c.champion_id, "QWER"[slot]])
+	var friends: Array[Champion] = []
+	for other: Champion in game.champions:
+		if other.team == c.team and other != c:
+			friends.append(other)
+	_put(c, Vector3(-2.0, 0.0, 0.0))
+	_put(friends[0], Vector3(1.0, 0.0, 0.6))
+	_put(friends[1], Vector3(-24.0, 0.0, 0.0))
+	for friend: Champion in friends:
+		friend.health = friend.max_health * 0.4
+	await _seconds(0.05)
+	var before: Array = friends.map(func(friend: Champion) -> float: return friend.health)
+	var rank: int = 5 if slot < 3 else 3
+	c.try_cast(slot, Vector3(1.0, 0.0, 0.0), -1)
+	var most: Array[float] = [0.0, 0.0]
+	for i: int in range(90):
+		await get_tree().physics_frame
+		for k: int in range(2):
+			most[k] = maxf(most[k], friends[k].statuses.shield)
+	if not ability.friend_shield.is_empty():
+		_is(most[0], ability.friend_value(ability.friend_shield, c, rank), "shield of the friend")
+	if not ability.friend_heal.is_empty():
+		_is(friends[0].health - before[0], ability.friend_value(ability.friend_heal, c, rank), "healing of the friend", 0.25)
+		_check(c.healing_done > 0.0, "the healer gets the credit")
+	_check(most[1] == 0.0 and friends[1].health - before[1] < 30.0, "a friend far away gets nothing")
+	print("  friend of %s: shield %d, health +%d" % [_subject, roundi(most[0]), roundi(friends[0].health - before[0])])
 
 
 # --- Hero spells ---------------------------------------------------------------------------------

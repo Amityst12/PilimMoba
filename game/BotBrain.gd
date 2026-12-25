@@ -229,10 +229,42 @@ func _lane_hold_position() -> Vector3:
 func _use_abilities(target: Champion, enemies: Array[Champion], now: float) -> void:
 	if now < _next_cast_time:
 		return
+	if _help_friends(now):
+		_next_cast_time = now + _reaction_delay
+		return
 	for slot: int in [3, 0, 2, 1]:
 		if _try_ability(slot, target, enemies, now, true):
 			_next_cast_time = now + _reaction_delay
 			return
+
+
+## A friend close by who is being hit and has little health left.
+func _friend_in_need(reach: float, now: float) -> Champion:
+	var found: Champion = null
+	for friend: Champion in Game.current.champions:
+		if friend != champion and friend.team == champion.team and not friend.dead and now - friend.last_damaged_time < 1.5 \
+				and friend.health_fraction() < (found.health_fraction() if found else 0.65) \
+				and champion.planar_distance_to_point(friend.global_position) <= reach:
+			found = friend
+	return found
+
+
+## Shields and healing go to a friend in trouble first.
+func _help_friends(now: float) -> bool:
+	for slot: int in [1, 2]:
+		var ability: AbilityData = champion.get_ability(slot)
+		if ability == null or ability.friend_reach <= 0.0 or champion.ability_ranks[slot] <= 0 or champion.cooldown_ends[slot] > now:
+			continue
+		var aimed: bool = ability.targeting == AbilityData.Targeting.POINT
+		var friend: Champion = _friend_in_need(ability.friend_reach + (ability.cast_range if aimed else 0.0), now)
+		if friend == null:
+			continue
+		var at: Vector3 = friend.global_position
+		if ability is DashAbility:  # Behind the friend, not in front of the enemy.
+			at += (Arena.fountain_position(champion.team) - at).normalized() * 2.0
+		if champion.try_cast(slot, at, -1) == "":
+			return true
+	return false
 
 
 func _use_poke_abilities(target: Champion, now: float) -> void:

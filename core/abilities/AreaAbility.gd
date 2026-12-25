@@ -38,6 +38,7 @@ func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) 
 		area.on_tick = func(effect: AreaEffect, _index: int) -> void:
 			for enemy: Entity in Game.current.find_enemies_in_radius(team, effect.global_position, radius):
 				hit_target(caster, enemy, rank, damage)
+			aid_around(caster, rank, effect.global_position)
 	apply_self_effects(caster, rank)
 
 
