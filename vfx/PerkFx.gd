@@ -34,8 +34,11 @@ static func spell(champion: Champion, id: String, from: Vector3, to: Vector3) ->
 			AbilityFx.wall(root, from, 1.6, 0.9, SNOW, 0.3)
 		"ghost":
 			AbilityFx.wall(root, from, 2.2, 1.6, Color(0.35, 0.85, 1.0), 0.45)
+			AbilityFx.ground(root, from, 2.6, AbilityFx.Ground.RUNE, Color(0.35, 0.85, 1.0), 0.16, 0.25, 0.45, 8.0)
 			AbilityFx.motes(root, from, Color(0.45, 0.9, 1.0), 0.9, 20, 0.9, 2.4)
-			Fx.snow_puff(root, from + Vector3(0.0, 0.2, 0.0), AbilityFx.amount(14), 3.5, 0.8)
+			Fx.snow_puff(root, from + Vector3(0.0, 0.2, 0.0), AbilityFx.amount(22), 4.5, 0.9)
+			Fx.flash_light(root, from, Color(0.45, 0.9, 1.0), 5.0, 6.0, 0.4)
+			SpiritHerd.follow(champion, Color(0.42, 0.88, 1.0), float(SpellDB.SPELLS["ghost"]["time"]))
 		"heal":
 			AbilityFx.ground(root, from, 2.4, AbilityFx.Ground.RUNE, Color(0.35, 1.0, 0.45), 0.3, 0.35, 0.5, 6.0)
 			AbilityFx.motes(root, from, Color(0.45, 1.0, 0.55), 1.0, 26, 1.2, 2.2)
@@ -52,7 +55,14 @@ static func spell(champion: Champion, id: String, from: Vector3, to: Vector3) ->
 			AbilityFx.wall(root, to, 0.4, 2.2, Color(0.8, 0.58, 0.25), 0.55, 4.0)
 			bolt(root, from + Vector3(0.0, 1.2, 0.0), to + Vector3(0.0, 1.0, 0.0), Color(0.95, 0.72, 0.3), 0.3, 0.12, 0.3)
 		"cleanse":
-			AbilityFx.wall(root, from, 2.0, 2.6, Color(0.85, 0.96, 1.0), 0.45)
+			# Everything that held the hero bursts like a shell of ice.
+			var ice := Color(0.80, 0.95, 1.0)
+			AbilityFx.wall(root, from, 3.1, 2.2, ice, 0.4)
+			AbilityFx._later(root, 0.09, func() -> void: AbilityFx.wall(root, from, 4.4, 0.7, ice, 0.4, 0.5))
+			AbilityFx.ground(root, from, 2.7, AbilityFx.Ground.CRACKS, ice, 0.10, 0.35, 0.55)
+			Fx.shards(root, from + Vector3(0.0, 1.1, 0.0), ice, AbilityFx.amount(30), 9.5, 0.24)
+			Fx.pillar(root, from, ice, 5.0, 0.45)
+			Fx.flash_light(root, from, ice, 8.0, 7.0, 0.4)
 			Fx.star(root, from + Vector3(0.0, 1.2, 0.0), Color(0.9, 0.98, 1.0), 4.6, 0.3)
 			Fx.burst(root, from + Vector3(0.0, 0.9, 0.0), Color(0.75, 0.93, 1.0), AbilityFx.amount(30), 8.0, 0.5, 0.13)
 

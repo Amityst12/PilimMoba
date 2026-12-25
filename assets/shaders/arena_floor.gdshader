@@ -13,6 +13,7 @@ uniform vec3 red_team : source_color = vec3(1.0, 0.3, 0.34);
 uniform vec3 rune_color : source_color = vec3(0.35, 0.85, 1.0);
 uniform sampler2D emblem_tex : repeat_disable, filter_linear_mipmap;
 uniform bool rich = true;  // Glitter on the snow.
+uniform float rune_energy = 1.0;
 uniform float lane_half = 10.5;
 uniform float base_half = 15.5;
 uniform float base_x = 50.0;
@@ -93,7 +94,7 @@ void fragment() {
 	col *= mix(0.66, 1.06, smoothstep(0.36, 0.60, cloud));
 
 	ALBEDO = col;
-	EMISSION = glow * runes * pulse * 0.36;  // Low on purpose: spells must stand out against it.
+	EMISSION = glow * runes * pulse * 0.36 * rune_energy;  // Low on purpose: spells must stand out against it.
 	if (rich) {
 		// Single snow crystals flash up when the light, the crystal and the eye line up.
 		vec2 cell = floor(p * 7.0);

@@ -15,6 +15,7 @@ var _title: Label
 var _hint: Label
 var _cards: Array[AugmentCard] = []
 var _shown: PackedStringArray = []
+var _by_hand: bool = false
 var _asked: bool = false          # He closed the cards himself: they only come back when he calls them.
 var _locked: float = 0.0
 
@@ -70,6 +71,7 @@ func toggle() -> void:
 		_close()
 	elif waiting():
 		_open()
+		_by_hand = true
 
 
 func _process(delta: float) -> void:
@@ -89,12 +91,15 @@ func _process(delta: float) -> void:
 	if not _stage.visible:
 		if not _asked and (_champion.dead or _game.is_in_fountain(_champion)):
 			_open()
-	elif _shown != _champion.augment_offer:
+	elif not _by_hand and not _champion.dead and absf(_champion.global_position.x) < Arena.BASE_START_X:
+		_close()  # Off to the fight without a choice: the cards wait behind the glowing button.
+	elif _shown != _champion.augment_offer and _locked <= 0.0:
 		_deal()
 
 
 func _open() -> void:
 	_shown = []
+	_by_hand = false
 	_stage.visible = true
 	_stage.modulate.a = 1.0
 	_deal()

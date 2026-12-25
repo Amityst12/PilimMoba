@@ -494,6 +494,9 @@ func _spells(game: Game, rig: CameraRig, hud: CanvasLayer) -> void:
 		champion.global_position = Vector3(-44.0 + 2.0 * champion.net_id, 0.0, 9.0)
 		if champion.team != hero.team:
 			foe = champion
+	hero.augments = PackedStringArray()
+	hero.augment_offer = PackedStringArray()
+	hero.rebuild_perks()
 	for id: String in SpellDB.SPELLS:
 		hero.global_position = Vector3(-3.0, 0.0, 0.5)
 		foe.global_position = Vector3(2.6, 0.0, 0.5)
@@ -512,6 +515,10 @@ func _spells(game: Game, rig: CameraRig, hud: CanvasLayer) -> void:
 		await _save("spell_%s_a" % id)
 		await _wait(0.28)
 		await _save("spell_%s_b" % id)
+		if id == "ghost":
+			hero.order_move(Vector3(8.0, 0.0, -3.0))
+			await _wait(0.55)
+			await _save("spell_run")
 		if id == "snowball":
 			hero.try_cast(Champion.SPELL_SLOT, foe.global_position, foe.net_id)
 			await _wait(0.2)
@@ -1355,9 +1362,12 @@ func _light(game: Game, rig: CameraRig) -> void:
 	var arena: Node = game.arena
 	var env: Environment = (arena.get_node("WorldEnvironment") as WorldEnvironment).environment
 	var floor_material: ShaderMaterial = game.arena._floor
+	arena.set_process(false)
 	var before: Dictionary = {}
 	var entries: Array = JSON.parse_string(FileAccess.get_file_as_string(String(NetworkManager.launch_options.get("lights", ""))))
 	for entry: Dictionary in entries:
+		if entry.has("time"):
+			game.arena.set_daylight(float(entry["time"]))
 		var changes: Dictionary = entry.get("set", {}).duplicate()
 		if bool(entry.get("fresh", false)):
 			for key: String in before:

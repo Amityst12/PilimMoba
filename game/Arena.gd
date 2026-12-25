@@ -316,6 +316,7 @@ func _torch(pos: Vector3, reach: float, energy: float) -> void:
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.56, 0.22)
 	light.light_energy = energy
+	light.set_meta("energy", energy)
 	light.omni_range = reach
 	light.omni_attenuation = 1.3
 	light.light_specular = 0.6
@@ -494,6 +495,43 @@ func _flush(prop: String, transforms: Array[Transform3D]) -> void:
 	var no_shadow: bool = mesh_name.begins_with("spire") or mesh_name in ["drift", "reeds"]
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if no_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	decorations_root.add_child(instance)
+
+
+## The light tells how late it is in the match: seconds, sun colour, sun energy, shade colour, shade energy, torches, runes, haze.
+const DAYLIGHT: Array[Array] = [
+	[0.0, Color(1.0, 0.88, 0.72), 1.9, Color(0.29, 0.42, 0.82), 0.56, 1.0, 1.0, Color(0.07, 0.17, 0.27)],
+	[330.0, Color(1.0, 0.86, 0.68), 1.9, Color(0.30, 0.41, 0.82), 0.56, 1.0, 1.0, Color(0.07, 0.17, 0.27)],
+	[500.0, Color(1.0, 0.60, 0.40), 1.95, Color(0.36, 0.33, 0.80), 0.60, 1.3, 1.25, Color(0.20, 0.13, 0.26)],
+	[700.0, Color(0.74, 0.84, 1.0), 1.45, Color(0.27, 0.34, 0.66), 0.58, 1.75, 1.6, Color(0.05, 0.12, 0.24)],
+]
+var _light_wait: float = 0.0
+
+
+func _process(delta: float) -> void:
+	_light_wait -= delta
+	if _light_wait > 0.0 or Game.current == null or _torches.is_empty():
+		return
+	_light_wait = 0.15
+	set_daylight(Game.current.game_time)
+
+
+func set_daylight(seconds: float) -> void:
+	var i: int = 0
+	while i < DAYLIGHT.size() - 2 and seconds > float(DAYLIGHT[i + 1][0]):
+		i += 1
+	var a: Array = DAYLIGHT[i]
+	var b: Array = DAYLIGHT[i + 1]
+	var t: float = smoothstep(float(a[0]), float(b[0]), seconds)
+	var sun: DirectionalLight3D = $Sun
+	var env: Environment = ($WorldEnvironment as WorldEnvironment).environment
+	sun.light_color = (a[1] as Color).lerp(b[1], t)
+	sun.light_energy = lerpf(a[2], b[2], t)
+	env.ambient_light_color = (a[3] as Color).lerp(b[3], t)
+	env.ambient_light_energy = lerpf(a[4], b[4], t)
+	env.fog_light_color = (a[7] as Color).lerp(b[7], t)
+	for torch: OmniLight3D in _torches:
+		torch.light_energy = float(torch.get_meta("energy")) * lerpf(a[5], b[5], t)
+	_floor.set_shader_parameter("rune_energy", lerpf(a[6], b[6], t))
 
 
 ## Applies the player's graphics preset (see Settings.Quality).

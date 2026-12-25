@@ -25,7 +25,7 @@ const AUGMENTS: Dictionary = {
 	"sharp_tusks": {"name": "Sharp Tusks", "tier": Tier.SILVER, "stats": {"force": 45},
 		"text": "+45 power: attack damage or ability power, whichever your hero uses."},
 	"quick_trunk": {"name": "Quick Trunk", "tier": Tier.SILVER, "needs": "attacker", "stats": {"as": 0.38},
-		"text": "38% attack speed."},
+		"text": "+38% attack speed."},
 	"cold_blood": {"name": "Cold Blood", "tier": Tier.SILVER, "stats": {"haste": 22},
 		"text": "+22 ability haste: your abilities come back much sooner."},
 	"snowball_professor": {"name": "Snowball Professor", "tier": Tier.SILVER, "needs": "snowball", "damage": 110.0, "shield": 110.0,
