@@ -416,6 +416,8 @@ func _run() -> void:
 				(game.local_champion as Champion).order_move(game.local_champion.global_position + Vector3(9.0, 0.0, 0.0))
 				await _wait(9.0)
 				await _save("guide_2")
+			"rival":
+				await _rival(game, rig, hud)
 			"own":
 				await _own_cards(game, rig, hud)
 			"augments":
@@ -559,6 +561,31 @@ func _fill_lobby() -> void:
 
 
 ## The three tiers of the augment cards, and the HUD of a hero who owns some.
+## The crest over the head of a dancer, the sign of a nemesis over the head and in the score.
+func _rival(game: Game, rig: CameraRig, hud: CanvasLayer) -> void:
+	hud.visible = true
+	var hero: Champion = game.local_champion
+	var foes: Array = game.champions.filter(func(other: Champion) -> bool: return other.team != hero.team)
+	var places: Dictionary = {hero: Vector3(-2.6, 0.0, 0.6), foes[0]: Vector3(1.6, 0.0, -0.4), foes[1]: Vector3(3.4, 0.0, 1.8)}
+	for body: Champion in places:
+		body.brain = null
+		body.order_stop()
+		body.global_position = places[body]
+	hero.augment_offer = PackedStringArray()
+	game._rpc_rivals(foes[0].net_id, hero.net_id, true)
+	hero.mastery = 7
+	foes[1].mastery = 10
+	for body: Champion in [hero, foes[1]]:
+		body.crest_since = Time.get_ticks_msec() * 0.001
+	await _look(rig, Vector3(0.0, 0.6, 0.4), 13.0)
+	await _wait(0.7)
+	await _save("rival_0")
+	(hud as HUD)._scoreboard_modal.visible = true
+	(hud as HUD)._refresh_scoreboard()
+	await _wait(0.4)
+	await _save("rival_1")
+
+
 ## Every ability that a card of its own hero has changed, and how such cards and quests look.
 func _own_cards(game: Game, rig: CameraRig, hud: CanvasLayer) -> void:
 	for champion: Champion in game.champions:
