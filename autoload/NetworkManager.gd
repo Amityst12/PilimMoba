@@ -30,7 +30,7 @@ var in_match: bool = false
 ## Peers whose match scene is ready. It lives here because a fast client can finish before the host does.
 var loaded_peers: Dictionary = {}
 ## Words on the command line that start a test instead of a game.
-const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "ui-audit", "perk-test"]
+const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "guest-probe", "ui-audit", "perk-test"]
 
 var dedicated: bool = false
 var host_port: int = GameConst.DEFAULT_PORT
@@ -694,6 +694,8 @@ func _parse_launch_options() -> void:
 			var probe: Node = probe_script.new()
 			probe.name = "PairProbe"
 			add_child.call_deferred(probe)
+	if launch_options.has("guest-probe"):
+		add_child.call_deferred((load("res://tests/GuestProbe.gd") as GDScript).new())
 	if launch_options.has("return-probe"):
 		add_child.call_deferred((load("res://tests/ReturnProbe.gd") as GDScript).new())
 	if launch_options.has("autotest"):

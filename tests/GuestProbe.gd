@@ -1,0 +1,161 @@
+extends Node
+## A host and a guest on one computer go through everything a match has besides walking and hitting: lobby, looks, cards,
+## spells, shop, stickers, signals, chat, a card of the own hero, a quest, a nemesis, the end, and one more match.
+## The guest reports what has reached it.
+##   godot --headless --path . -- --host --port=24990 --guest-probe
+##   godot --headless --path . -- --join=127.0.0.1 --port=24990 --guest-probe
+
+var _checks: int = 0
+var _failed: PackedStringArray = []
+var _heard: Array[String] = []
+var _words: Array[String] = []
+var _signals: Array[int] = []
+var _falls: Array = []
+
+
+func _ready() -> void:
+	Profile._data = {"counts": {}, "heroes": {}, "cards": {}, "trophies": {}}
+	if NetworkManager.launch_options.has("host"):
+		await _host()
+	else:
+		await _guest()
+		print("GUESTPROBE %d checks, %d failed%s" % [_checks, _failed.size(), "" if _failed.is_empty() else ": " + "; ".join(_failed)])
+	get_tree().quit()
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+## Waits until something is true, but not for ever.
+func _until(what: Callable, seconds: float) -> bool:
+	var left: float = seconds
+	while left > 0.0:
+		if what.call():
+			return true
+		await _wait(0.1)
+		left -= 0.1
+	return false
+
+
+func _check(ok: bool, what: String) -> void:
+	_checks += 1
+	if not ok:
+		_failed.append(what)
+
+
+func _playing() -> bool:
+	return Game.current != null and Game.current.phase == Game.Phase.PLAYING and Game.current.local_champion != null
+
+
+# --- The host: the other side of every step ---------------------------------------------------------
+
+func _host() -> void:
+	await _until(func() -> bool: return NetworkManager.players.size() >= 2, 40.0)
+	for i: int in range(6):
+		NetworkManager.request_add_bot(GameConst.TEAM_BLUE if i % 2 == 0 else GameConst.TEAM_RED)
+	await _wait(3.0)
+	NetworkManager.start_match()
+	await _until(_playing, 40.0)
+	var game := Game.current
+	var guest: Champion = null
+	for c: Champion in game.champions:
+		if c.owner_peer_id > 1:
+			guest = c
+		c.brain = null if c.team == GameConst.TEAM_RED else c.brain
+	await _wait(9.0)
+	guest.gain_augment("rolls_back")
+	guest.gain_augment("hunting_season")
+	await _wait(1.0)
+	(guest.get_perk(&"hunting_season") as AugmentPerks.Quest).go_on(guest, 99.0)
+	var foe: Champion = game.champions.filter(func(c: Champion) -> bool: return c.team != guest.team)[0]
+	for i: int in range(GameConst.NEMESIS_FROM):
+		if guest.dead:
+			guest.respawn()
+		await _wait(0.4)
+		guest.take_damage(99999.0, GameConst.DamageType.TRUE, foe, true)
+		await _wait(0.4)
+	await _wait(1.5)
+	game.end_match(guest.team)
+	await _wait(9.0)
+	NetworkManager.return_to_lobby()
+	await _wait(3.0)
+	NetworkManager.start_match()
+	await _until(_playing, 40.0)
+	await _wait(9.0)
+
+
+# --- The guest --------------------------------------------------------------------------------------
+
+func _guest() -> void:
+	NetworkManager.chat_received.connect(func(_sender: String, _team: int, text: String) -> void: _words.append(text))
+	_check(await _until(func() -> bool: return NetworkManager.players.has(multiplayer.get_unique_id()), 20.0), "no place in the lobby")
+	Settings.looks["duckduck"] = 2
+	Profile._data["heroes"]["duckduck"] = [3, 2, 2000]
+	NetworkManager.request_champion("duckduck")
+	NetworkManager.request_spells(PackedStringArray(["ghost", "barrier"]))
+	NetworkManager.send_chat("שלום לכולם")
+	await _wait(1.2)
+	var mine: Dictionary = NetworkManager.players[multiplayer.get_unique_id()]
+	_check(mine["champion"] == "duckduck" and int(mine["look"]) == 2, "hero or look: %s" % [mine])
+	_check(int(mine["mastery"]) == Profile.level("duckduck") and int(mine["mastery"]) > 0, "the mastery in the lobby")
+	_check(_words.has("שלום לכולם"), "the chat of the lobby")
+	_check(await _until(_playing, 60.0), "the match does not start")
+	var game := Game.current
+	var hero: Champion = game.local_champion
+	game.announcement.connect(func(text: String, _color: Color, _big: bool) -> void: _heard.append(text))
+	game.ping_received.connect(func(_name: String, _team: int, kind: int, _at: Vector3) -> void: _signals.append(kind))
+	game.fell.connect(func(_killer: int, rows: Array) -> void: _falls.append(rows))
+	_check(hero.look == 2 and hero.mastery > 0, "the look of the hero in the match")
+	# Cards.
+	_check(await _until(func() -> bool: return hero.augment_offer.size() == 3, 6.0), "no cards")
+	var hand: PackedStringArray = hero.augment_offer.duplicate()
+	game.cmd_reroll.rpc_id(1, 0)
+	_check(await _until(func() -> bool: return hero.augment_offer.size() == 3 and hero.augment_offer[0] != hand[0], 3.0), "no new card")
+	var pick: int = 0
+	while hero.augment_offer[pick] in ["rolls_back", "hunting_season"]:  # The host gives these two later on.
+		pick += 1
+	var wanted: String = hero.augment_offer[pick]
+	game.cmd_augment.rpc_id(1, pick)
+	_check(await _until(func() -> bool: return hero.augments.has(wanted), 3.0), "the card does not arrive")
+	# Shop, spells, abilities.
+	var gold: int = hero.gold
+	game.cmd_buy.rpc_id(1, "war_hammer")
+	_check(await _until(func() -> bool: return not hero.items.is_empty() and hero.gold < gold, 3.0), "nothing bought with %d gold" % gold)
+	game.cmd_level_ability.rpc_id(1, 0)
+	await _until(func() -> bool: return hero.ability_ranks[0] > 0, 3.0)
+	game.cmd_cast.rpc_id(1, Champion.SPELL_SLOT, hero.global_position, -1)
+	_check(await _until(func() -> bool: return hero.castable_wait(Champion.SPELL_SLOT) > 5.0, 3.0), "the hero spell")
+	game.cmd_cast.rpc_id(1, 0, hero.global_position + Vector3(4.0, 0.0, 0.0), -1)
+	_check(await _until(func() -> bool: return hero.get_cooldown_remaining(0) > 1.0, 3.0), "the ability")
+	# Talking.
+	game.cmd_sticker.rpc_id(1, 3)
+	_check(await _until(func() -> bool: return hero.sticker == 3, 3.0), "the sticker")
+	game.cmd_ping.rpc_id(1, GameConst.PingType.ALL_IN, hero.global_position)
+	_check(await _until(func() -> bool: return _signals.has(GameConst.PingType.ALL_IN), 3.0), "the signal")
+	NetworkManager.send_chat("in the match")
+	_check(await _until(func() -> bool: return _words.has("in the match"), 3.0), "the chat of the match")
+	# What the host does.
+	_check(await _until(func() -> bool: return hero.augments.has("rolls_back") and hero.augments.has("hunting_season"), 20.0), "the card of the own hero")
+	await _wait(0.3)
+	_check((hero.get_ability(0) as ProjectileAbility).way_back > 0.0 and hero.get_ability(0).description.contains("It Rolls Back"), "the changed ability is not known here")
+	_check(await _until(func() -> bool: return _heard.any(func(text: String) -> bool: return text.contains("Quest complete")), 6.0), "the quest: %s" % [_heard])
+	_check(await _until(func() -> bool: return game.champions.any(func(c: Champion) -> bool: return game.is_nemesis(c)), 9.0), "no nemesis")
+	_check(_falls.size() >= GameConst.NEMESIS_FROM, "%d reports of a fall" % _falls.size())
+	# The end.
+	_check(await _until(func() -> bool: return game.phase == Game.Phase.ENDED, 9.0), "no end")
+	_check(game.report.has("awards") and (game.report["awards"] as Dictionary).has(hero.net_id), "no title: %s" % [game.report.keys()])
+	_check(int(Profile.last.get("after", 0)) > int(Profile.last.get("before", 0)), "no mastery points: %s" % [Profile.last])
+	var friend: Champion = game.champions.filter(func(c: Champion) -> bool: return c != hero)[0]
+	game.cmd_peanut.rpc_id(1, friend.net_id)
+	_check(await _until(func() -> bool: return int(game.peanuts.get(friend.net_id, 0)) > 0, 3.0), "the peanut")
+	game.cmd_again.rpc_id(1)
+	_check(await _until(func() -> bool: return game.again.has(String(mine["name"])), 3.0), "one more match")
+	# Once more.
+	_check(await _until(func() -> bool: return not NetworkManager.in_match, 15.0), "not back in the lobby")
+	_check(NetworkManager.players.size() == 8, "%d in the lobby" % NetworkManager.players.size())
+	_check(await _until(func() -> bool: return Game.current != game and _playing(), 40.0), "the second match does not start")
+	await _wait(3.0)
+	var second := Game.current
+	_check(second.champions.size() == 8 and second.local_champion.items.is_empty() and second.local_champion.kills == 0 and second.rivals.is_empty(), "the second match begins with leftovers")
+	_check(second.local_champion.augment_offer.size() == 3, "no cards in the second match")

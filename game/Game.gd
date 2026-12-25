@@ -1077,7 +1077,7 @@ func _answer_sticker(champion: Champion, index: int) -> void:
 	if index < 0 or index >= StickerDB.IDS.size():
 		return
 	for friend: Champion in champions:
-		if friend.is_bot and friend.team == champion.team and not friend.dead and friend.planar_distance_to(champion) < 16.0 and randf() < 0.5:
+		if friend.is_bot and friend.team == champion.team and not friend.dead and friend.planar_distance_to_point(champion.global_position) < 16.0 and randf() < 0.5:
 			await get_tree().create_timer(randf_range(0.6, 1.4)).timeout
 			if is_instance_valid(friend) and is_playing():
 				show_sticker(friend, StickerDB.answer(index))
