@@ -9,7 +9,10 @@ const REROLLS: int = 2
 
 @onready var _ui: CanvasLayer = $UI
 
-var _stage: MenuStage
+var _painting: LivingPainting
+var _figure: HeroStage                 # The hero as he looks in the match, beside the stones for his looks.
+var _figure_shows: String = ""
+var _figure_tween: Tween
 var _root: Control
 var _rows: Dictionary = {}            # team -> VBoxContainer
 var _counts: Dictionary = {}          # team -> Label
@@ -54,12 +57,6 @@ var _delay_wait: float = 0.0
 
 func _ready() -> void:
 	get_tree().paused = false
-	if not Fx.is_headless():
-		_stage = MenuStage.new()
-		_stage.painting_shift = Vector2(-5.2, 2.2)
-		add_child(_stage)
-		_stage.view(Vector3(0.0, 1.5, 9.4), Vector3(0.0, 0.8, 0.0))
-		_stage.view(Vector3(0.0, 1.15, 7.9), Vector3(0.0, 0.70, 0.0), 1.5)
 	_build_ui()
 	UI.fade_in(self, 0.6)
 	NetworkManager.lobby_changed.connect(_refresh)
@@ -110,6 +107,9 @@ func _build_ui() -> void:
 	_root.clip_contents = true
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_root)
+	if not Fx.is_headless():
+		_painting = LivingPainting.new()
+		_root.add_child(_painting)
 	var shade := UI.full_rect(ColorRect.new()) as ColorRect
 	var look := ShaderMaterial.new()
 	look.shader = SHADE
@@ -217,7 +217,12 @@ func _build_center() -> void:
 
 	_looks = LookPicker.new()
 	_looks.chosen.connect(_take_look)
+	_looks.pointed.connect(_show_figure)
 	_place(_looks, Rect2(Vector2(828.0, 446.0), _looks.size))
+	if not Fx.is_headless():
+		_figure = HeroStage.new()
+		_figure.modulate.a = 0.0
+		_place(_figure, Rect2(790.0, 206.0, 222.0, 242.0))
 	_crest = MasteryCrest.make(0, 58.0, 0.0)
 	_place(_crest, Rect2(402.0, 446.0, 58.0, 58.0))
 
@@ -424,9 +429,10 @@ func _select_preview(champion_id: StringName) -> void:
 	var data: ChampionData = ChampionDB.get_champion(champion_id)
 	if data == null:
 		return
-	if _stage:
-		_stage.show_champion(champion_id)
+	if _painting:
+		_painting.show_painting(String(champion_id))
 	_looks.show_hero(String(champion_id), Settings.look_of(champion_id))
+	_show_figure(Settings.look_of(champion_id))
 	var known: int = Profile.points(String(champion_id))
 	var rank: int = Profile.level_of(known)
 	_crest.show_level(rank, Profile.way(known))
@@ -483,11 +489,26 @@ func _filter_grid() -> void:
 
 # --- Teams ------------------------------------------------------------------------------------
 
+## The painting shows every hero in his own colours. In any other look, and while the mouse is on a stone, he stands beside it.
+func _show_figure(look: int) -> void:
+	if _figure == null:
+		return
+	var shown: bool = look > 0 or _looks.is_pointed()
+	var wanted: String = "%s %d" % [_selected_preview_id, look]
+	if shown and wanted != _figure_shows:
+		_figure_shows = wanted
+		var data: ChampionData = ChampionDB.get_champion(_selected_preview_id)
+		_figure.show_hero(data, data.color, look)
+	if _figure_tween:
+		_figure_tween.kill()
+	_figure_tween = _figure.create_tween()
+	_figure_tween.tween_property(_figure, "modulate:a", 1.0 if shown else 0.0, 0.15 if shown else 0.35)
+
+
 func _take_look(look: int) -> void:
 	Settings.looks[String(_selected_preview_id)] = look
 	Settings.save_settings()
-	if _stage:
-		_stage.show_champion(_selected_preview_id)
+	_show_figure(look)
 	if String(NetworkManager.local_player().get("champion", "")) == String(_selected_preview_id):
 		NetworkManager.request_champion(String(_selected_preview_id))
 
@@ -634,8 +655,8 @@ func _on_lock_in_pressed() -> void:
 	else:
 		_lock_in_button.text = _waiting()
 		_lock_in_button.disabled = true
-		if _stage:
-			_stage.gesture(_selected_preview_id)
+		if _painting:
+			_painting.cheer(_selected_preview_id)
 
 
 func _on_chat(sender: String, team: int, text: String) -> void:

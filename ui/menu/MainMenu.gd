@@ -1,5 +1,5 @@
 extends Node3D
-## Main menu: the champions in the snow in front of the frozen valley, the logo and the big buttons.
+## Main menu: a living painting of all champions around their fire, the logo and the big buttons.
 
 const LEFT: float = 58.0
 const WIDE: float = 352.0
@@ -7,7 +7,7 @@ const SHADE: Shader = preload("res://assets/shaders/ui_shade.gdshader")
 
 @onready var _ui: CanvasLayer = $UI
 
-var _stage: MenuStage
+var _painting: LivingPainting
 var _root: Control
 var _name_edit: LineEdit
 var _address_edit: LineEdit
@@ -15,24 +15,16 @@ var _port_edit: LineEdit
 var _status: Label
 var _near: VBoxContainer
 var _modal: Control
-var _hero: StringName = &""
+var _hero: StringName = &""     # The one under the mouse, whose name is on the screen.
 var _hero_name: Label
 var _hero_title: Label
+var _naming: Tween
 var _stagger: float = 0.45
 
 
 func _ready() -> void:
 	get_tree().paused = false
 	Engine.time_scale = float(NetworkManager.launch_options.get("timescale", 1.0))
-	_hero = StringName(Settings.last_champion)
-	if not _hero in ChampionDB.IDS:
-		_hero = ChampionDB.IDS.pick_random()
-	if not Fx.is_headless():
-		_stage = MenuStage.new()
-		add_child(_stage)
-		_stage.show_team(_hero)
-		_stage.view(Vector3(-2.9, 0.75, 11.5), Vector3(-0.6, 1.5, 0.0))
-		_stage.view(Vector3(-1.42, 1.08, 7.9), Vector3(-1.36, 1.40, 0.0), 2.4)
 	_build_ui()
 	UI.fade_in(self, 0.9)
 	NetworkManager.status_changed.connect(_on_status)
@@ -61,6 +53,10 @@ func _build_ui() -> void:
 	_root.theme = UITheme.shared()
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_root)
+	if not Fx.is_headless():
+		_painting = LivingPainting.new()
+		_root.add_child(_painting)
+		_painting.show_painting("team")
 	var shade := UI.full_rect(ColorRect.new()) as ColorRect
 	var look := ShaderMaterial.new()
 	look.shader = SHADE
@@ -125,8 +121,9 @@ func _build_ui() -> void:
 		text.position = Vector2(700.0, spec[1])
 		text.size = Vector2(536.0, spec[2])
 		text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text.modulate.a = 0.0
 		_root.add_child(text)
-	_present(_hero)
+	_stagger = 0.0  # Whatever comes later, comes at once.
 
 
 ## A golden button in the corner as soon as something newer is out.
@@ -159,35 +156,47 @@ func _field(value: String, hint: String, longest: int) -> LineEdit:
 	return edit
 
 
+## The name of the champion under the mouse, in the corner. An empty id takes it away.
 func _present(id: StringName) -> void:
-	var data: ChampionData = ChampionDB.get_champion(id)
-	if data == null:
+	if id == _hero:
 		return
-	_hero_name.text = data.display_name.to_upper()
-	_hero_title.text = data.title
+	_hero = id
+	var data: ChampionData = ChampionDB.get_champion(id) if id != &"" else null
+	if data:
+		_hero_name.text = data.display_name.to_upper()
+		_hero_title.text = data.title
+	if _naming:
+		_naming.kill()
+	_naming = create_tween().set_parallel()
 	for text: Label in [_hero_name, _hero_title]:
-		text.modulate.a = 0.0
-		text.create_tween().tween_property(text, "modulate:a", 1.0, 0.5).set_delay(0.9 if _stagger > 0.0 else 0.0)
-	_stagger = 0.0
+		_naming.tween_property(text, "modulate:a", 1.0 if data else 0.0, 0.18 if data else 0.5)
+
+
+func _process(_delta: float) -> void:
+	if _painting == null:
+		return
+	# Only where nothing of the menu lies over the painting.
+	var free: bool = not is_instance_valid(_modal) and get_viewport().gui_get_hovered_control() == null
+	_present(_painting.champion_at(_painting.get_local_mouse_position()) if free else &"")
+	Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if _hero != &"" else Input.CURSOR_ARROW)
 
 
 func _on_controls() -> void:
 	_open(KeysPanel.new())
 
 
-## A click on a champion makes him show a move and puts his name on the screen.
+## A click on a champion makes him happy.
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and is_instance_valid(_modal):
 		Settings.save_settings()
 		_modal.queue_free()
 		get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _stage != null:
-		var id: StringName = _stage.champion_at(event.position)
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _painting != null:
+		var id: StringName = _painting.champion_at(event.position)
 		if id != &"":
 			Sfx.play("cast", -6.0)
-			_stage.gesture(id)
-			_present(id)
+			_painting.cheer(id)
 	elif event.is_action_pressed("ui_cancel"):
 		_on_settings()
 
@@ -219,6 +228,7 @@ func _on_host() -> void:
 
 
 func _exit_tree() -> void:
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW)
 	NetworkManager.beacon.calling = false
 
 

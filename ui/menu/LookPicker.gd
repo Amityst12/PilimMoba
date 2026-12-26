@@ -3,6 +3,7 @@ extends Control
 ## The four looks of a hero as cut stones in two colours, with the name of the chosen one above them.
 
 signal chosen(look: int)
+signal pointed(look: int)  ## The mouse is on this look, or has left and this is the chosen one.
 
 const STONE: float = 32.0
 const GAP: float = 9.0
@@ -18,13 +19,20 @@ func _init() -> void:
 	size = custom_minimum_size
 	_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_name)
-	mouse_exited.connect(func() -> void: _point_at(-1))
+	mouse_exited.connect(func() -> void:
+		_point_at(-1)
+		pointed.emit(_look)
+	)
 
 
 func show_hero(hero: String, look: int) -> void:
 	_hero = hero
 	_look = SkinDB.checked(hero, look)
 	_point_at(-1)
+
+
+func is_pointed() -> bool:
+	return _hover >= 0
 
 
 func _stone(index: int) -> Rect2:
@@ -50,6 +58,7 @@ func _gui_input(event: InputEvent) -> void:
 		var now: int = _at((event as InputEventMouseMotion).position)
 		if now != _hover:
 			_point_at(now)
+			pointed.emit(_look if now < 0 else now)
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 		var hit: int = _at((event as InputEventMouseButton).position)
 		if hit >= 0 and hit != _look:

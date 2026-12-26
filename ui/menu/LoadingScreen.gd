@@ -50,7 +50,7 @@ func _ready() -> void:
 	_root = UI.full_rect(Control.new())
 	_root.theme = UITheme.shared()
 	add_child(_root)
-	var painting := UI.full_rect(UI.texture_rect(MenuStage.PAINTING, Vector2.ZERO)) as TextureRect
+	var painting := UI.full_rect(UI.texture_rect(preload("res://assets/ui/backdrop.jpg"), Vector2.ZERO)) as TextureRect
 	painting.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	painting.self_modulate = Color(0.34, 0.40, 0.52)
 	painting.mouse_filter = Control.MOUSE_FILTER_STOP

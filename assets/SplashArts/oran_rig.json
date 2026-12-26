@@ -1,0 +1,22 @@
+{
+ "size": [
+  1344,
+  756.0
+ ],
+ "unit": 1.0,
+ "back": -0.4,
+ "parts": [
+  { "name": "plane", "who": "oran", "on": "", "behind": false, "pivot": [  400,  170 ], "from": [  0,  538,  538,  287 ], "at": [  141.0,  35.0 ], "sway": 1.2, "shift": [  7,  4 ], "seconds": 7.0, "near": 0.35, "cheer": 3, "waves": 1 },
+  { "name": "drone", "who": "oran", "on": "", "behind": false, "pivot": [  1005,  130 ], "from": [  332,  828,  280,  172 ], "at": [  865.0,  41.0 ], "sway": 2.0, "shift": [  4,  7 ], "seconds": 4.6, "phase": 0.3, "near": 0.45, "cheer": 6, "waves": 2 },
+  { "name": "body", "who": "oran", "on": "", "behind": false, "pivot": [  680,  700 ], "from": [  0,  0,  640,  535 ], "at": [  336.0,  261.0 ], "near": 1.0 },
+  { "name": "scarf", "who": "oran", "on": "body", "behind": true, "pivot": [  808,  284 ], "from": [  615,  828,  243,  115 ], "at": [  775.0,  215.0 ], "sway": 2.4, "seconds": 3.8, "phase": 0.3, "cheer": 6, "waves": 2 },
+  { "name": "wrench", "who": "oran", "on": "body", "behind": true, "pivot": [  405,  350 ], "from": [  643,  0,  616,  409 ], "at": [  255.0,  58.0 ], "sway": 0.5, "seconds": 5.6, "phase": 0.3, "cheer": -2, "waves": 1 },
+  { "name": "tree", "who": "oran", "on": "body", "behind": false, "pivot": [  757,  612 ], "from": [  861,  828,  52,  103 ], "at": [  743.0,  614.0 ], "sway": 4.0, "seconds": 3.2, "phase": 0.5, "cheer": 9, "waves": 2.5 },
+  { "name": "light", "who": "oran", "on": "body", "behind": false, "pivot": [  935,  352 ], "from": [  0,  828,  193,  198 ], "at": [  921.0,  287.0 ], "sway": 1.6, "seconds": 5.6, "phase": 0.15, "cheer": -7, "waves": 1.5 },
+  { "name": "glow", "who": "oran", "on": "light", "behind": false, "pivot": [  1080,  315 ], "from": [  825,  538,  270,  257 ], "at": [  1015.0,  114.0 ] },
+  { "name": "head", "who": "oran", "on": "body", "behind": false, "pivot": [  665,  330 ], "from": [  541,  538,  281,  258 ], "at": [  558.0,  124.0 ], "sway": 1.3, "shift": [  0,  -1.2 ], "seconds": 5.6, "cheer": 3.5, "waves": 1.5, "blinks": true },
+  { "name": "ear", "who": "oran", "on": "head", "behind": false, "pivot": [  604,  235 ], "from": [  196,  828,  133,  181 ], "at": [  479.0,  162.0 ], "sway": 1.8, "seconds": 5.6, "phase": 0.25, "cheer": 6, "waves": 2.5 }
+ ],
+ "people": [],
+ "sparks": []
+}

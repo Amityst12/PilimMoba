@@ -53,6 +53,8 @@ func _run() -> void:
 		await _wait(3.4)
 		await _save("menu")
 		await _measure("menu", 1.5)
+	if "living" in shot_list and "menu" in shot_list:  # The painting of the menu: over three seconds, then happy heroes and closed eyes.
+		await _living("menu", get_tree().current_scene.get("_painting") as LivingPainting)
 	if "keys" in shot_list:
 		(get_tree().current_scene as Node).call("_on_controls")
 		await _wait(0.4)
@@ -113,6 +115,19 @@ func _run() -> void:
 		await _wait(0.3)
 		await _save("lobby_spells")
 		lobby._spell_book.visible = false
+		if "living" in shot_list:
+			for id: StringName in ChampionDB.IDS:
+				if not LivingPainting.has(String(id)) or (NetworkManager.launch_options.has("only") and String(NetworkManager.launch_options["only"]) != String(id)):
+					continue
+				lobby._select_preview(id)
+				await _wait(0.7)
+				await _living(String(id), lobby._painting, 3)
+			lobby._looks.pointed.emit(2)
+			lobby._show_figure(2)
+			lobby._take_look(2)
+			await _wait(0.5)
+			await _save("living_look")
+			lobby._take_look(0)
 	var patience: float = 20.0
 	while with_client and NetworkManager.players.size() < 2 and patience > 0.0:
 		await _wait(0.2)
@@ -2081,6 +2096,16 @@ func _reel_lobby(friends: Array[String] = []) -> void:
 		if id != 1:
 			NetworkManager.request_bot_champion(id, cast.pop_front())
 	await _wait(0.2)
+
+
+func _living(called: String, painting: LivingPainting, pictures: int = 4) -> void:
+	for i: int in range(pictures):
+		await _wait(0.75)
+		await _save("living_%s_%d" % [called, i])
+	for id: StringName in ChampionDB.IDS:
+		painting.cheer(id)
+	await _wait(0.11)
+	await _save("living_%s_blink" % called)
 
 
 ## All heroes, five in blue (--hero and --friends=a,b,c,d) and the others in red.

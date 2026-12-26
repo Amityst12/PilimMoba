@@ -1,0 +1,18 @@
+{
+ "size": [
+  1344,
+  756.0
+ ],
+ "unit": 1.0,
+ "back": -0.4,
+ "parts": [
+  { "name": "body", "who": "stephen", "on": "", "behind": false, "pivot": [  690,  700 ], "from": [  308,  0,  545,  556 ], "at": [  416.0,  240.0 ], "near": 1.0 },
+  { "name": "halo", "who": "stephen", "on": "body", "behind": true, "pivot": [  692,  296 ], "from": [  0,  759,  413,  356 ], "at": [  497.0,  -40.0 ], "sway": 1.6, "seconds": 8.0, "cheer": -3.5 },
+  { "name": "staff", "who": "stephen", "on": "body", "behind": true, "pivot": [  480,  435 ], "from": [  0,  0,  305,  756 ], "at": [  231.0,  -1.0 ], "sway": 1.1, "seconds": 5.6, "phase": 0.15, "cheer": -5 },
+  { "name": "ribbon", "who": "stephen", "on": "body", "behind": false, "pivot": [  722,  492 ], "from": [  569,  759,  283,  165 ], "at": [  709.0,  475.0 ], "sway": 1.8, "seconds": 4.4, "phase": 0.4, "cheer": 5, "waves": 2 },
+  { "name": "hand", "who": "stephen", "on": "body", "behind": false, "pivot": [  830,  478 ], "from": [  855,  759,  105,  96 ], "at": [  739.0,  454.0 ], "sway": 2.6, "seconds": 5.6, "phase": 0.3, "cheer": 8, "waves": 1.5 },
+  { "name": "head", "who": "stephen", "on": "body", "behind": false, "pivot": [  690,  282 ], "from": [  416,  759,  150,  209 ], "at": [  601.0,  95.0 ], "sway": 1.4, "shift": [  0,  -1.2 ], "seconds": 5.6, "cheer": 4, "waves": 1, "blinks": true }
+ ],
+ "people": [],
+ "sparks": []
+}
