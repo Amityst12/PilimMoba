@@ -183,6 +183,14 @@ func _go(step: String, actor: int) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _end(hero_id: int) -> void:
+	for effect: Node in Game.current.get_node("World/Effects").get_children():
+		if effect is HuntEffect:
+			_count("hunt %s" % ["over" if (effect as HuntEffect).over else "goes on"])
+		if effect is FlyoverEffect:
+			_count("%d balls of fur burst" % (effect as FlyoverEffect)._burst.size())
+			for i: int in (effect as FlyoverEffect)._look._balls:
+				if (effect as FlyoverEffect)._look._balls[i] != null:
+					_count("ball of fur lies there")
 	_counting = false
 	_all[_now] = {"counts": _counts, "notes": _notes, "units": _units(), "screen": _screen(), "hero": hero_id, "changes": _changes}
 	_photo(_now)
@@ -207,6 +215,7 @@ func _direct() -> void:
 	for part: String in wanted:
 		match part:
 			"hero": steps.append_array(["walk", "attack", "a_click", "stop", "cast 0", "cast 1", "cast 2", "cast 3"])
+			"aria": steps.append_array(["aria_leaves", "aria_sheds"])  # Rotem: what only the host finds out in the middle of an effect.
 			"spells": steps.append_array(SpellDB.SPELLS.keys().map(func(id: String) -> String: return "spell " + id))
 			"items": steps.append_array(ItemDB.ITEMS.keys().filter(func(id: String) -> bool: return ItemDB.get_item(id).has("active")).map(func(id: String) -> String: return "item " + id))
 			"states": steps.append_array(GameConst.Status.values().map(func(kind: int) -> String: return "status %d" % kind))
@@ -231,7 +240,7 @@ func _direct() -> void:
 			_check(await _until(func() -> bool: return _counts_there, 5.0), "the guest does not count")  # Nothing may overtake this on a bad line.
 			_go.rpc(step, me.owner_peer_id)
 			_happen(game, me, step)
-			await _wait(0.45 if quick else 6.5 if step in ["rain", "end"] else 1.7 + float(NetworkManager.launch_options.get("longer", 0.0)))
+			await _wait(0.45 if quick else 6.5 if step in ["rain", "end"] else 4.6 if step == "aria_sheds" else 1.7 + float(NetworkManager.launch_options.get("longer", 0.0)))
 			_end.rpc(me.net_id)
 			if step == "end":
 				return
@@ -253,6 +262,8 @@ func _curtain(game: Game) -> void:
 ## The same place, the same health, the same everything, for whoever has the turn.
 func _prepare(game: Game, me: Champion, step: String) -> void:
 	var foe: Champion = _foe(game, me)
+	for effect: Node in game.get_node("World/Effects").get_children():
+		effect.free()  # Whatever lies around from the step before.
 	for minion: Minion in game.minions.duplicate():
 		minion.free()
 	game._next_wave_time = INF
@@ -356,6 +367,16 @@ func _happen(game: Game, me: Champion, step: String) -> void:
 			tower.take_damage(tower.max_health * 0.5, GameConst.DamageType.TRUE, me)
 			tower.take_damage(tower.max_health * 20.0, GameConst.DamageType.TRUE, me)
 		"rain": game.rain.begin(PLACE.x)
+		"aria_leaves":
+			await _wait(1.1)
+			me.blink_to(PLACE + Vector3(-13.0, 0.0, 0.0))
+		"aria_sheds":
+			await _wait(3.1)
+			for effect: Node in game.get_node("World/Effects").get_children():
+				if effect is FlyoverEffect:
+					foe.blink_to((effect as FlyoverEffect).balls[2])
+					await _wait(0.8)
+					foe.blink_to((effect as FlyoverEffect).balls[5])
 		"end": game.end_match(me.team)
 
 
@@ -393,6 +414,8 @@ func _act(step: String) -> void:
 			await _wait(0.2)
 			await _key("stop", true)
 			await _key("stop", false)
+		"aria_leaves": await _cast(hands, foe, "ability_w")
+		"aria_sheds": await _cast(hands, foe, "ability_r")
 		"cast": await _cast(hands, foe, ["ability_q", "ability_w", "ability_e", "ability_r"][int(step.get_slice(" ", 1))])
 		"spell":
 			await _cast(hands, foe, "spell_1")

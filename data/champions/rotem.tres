@@ -1,0 +1,187 @@
+[gd_resource type="Resource" script_class="ChampionData" format=3]
+
+[ext_resource type="Script" path="res://core/abilities/AbilityData.gd" id="1_base"]
+[ext_resource type="Script" path="res://core/combat/StatusEffectData.gd" id="2_status"]
+[ext_resource type="Script" path="res://core/abilities/ProjectileAbility.gd" id="3_shot"]
+[ext_resource type="Script" path="res://core/abilities/HuntAbility.gd" id="4_hunt"]
+[ext_resource type="Script" path="res://core/abilities/DashAbility.gd" id="5_dash"]
+[ext_resource type="Script" path="res://core/abilities/FlyoverAbility.gd" id="6_flyover"]
+[ext_resource type="Script" path="res://core/abilities/ProwlPassive.gd" id="7_prowl"]
+[ext_resource type="Script" path="res://core/champions/ChampionData.gd" id="8_hero"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/rotem_p.png" id="10_p"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/rotem_q.png" id="11_q"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/rotem_w.png" id="12_w"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/rotem_e.png" id="13_e"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/rotem_r.png" id="14_r"]
+[ext_resource type="Texture2D" path="res://assets/icons/champions/rotem.png" id="15_face"]
+[ext_resource type="PackedScene" path="res://entities/champion/models/RotemModel.tscn" id="16_model"]
+
+[sub_resource type="Resource" id="slow_q"]
+script = ExtResource("2_status")
+kind = 0
+value = 0.28
+value_per_rank = PackedFloat32Array()
+duration = 1.5
+
+[sub_resource type="Resource" id="sour_q"]
+script = ExtResource("2_status")
+kind = 16
+value = 0.15
+value_per_rank = PackedFloat32Array(0.12, 0.14, 0.16, 0.18, 0.2)
+duration = 3.0
+
+[sub_resource type="Resource" id="ability_q"]
+script = ExtResource("3_shot")
+projectile_speed = 25.0
+projectile_width = 1.1
+id = &"lemon_quill"
+display_name = "Lemon Quill"
+description = "Throws a quill that he has kept in a lemon over night. The first enemy it hits makes a sour face: hurt, slowed, and with less armor for a while."
+icon = ExtResource("11_q")
+color = Color(1, 0.9, 0.2, 1)
+cast_range = 11.0
+cast_time = 0.2
+cooldown = PackedFloat32Array(7, 6.5, 6, 5.5, 5)
+mana_cost = PackedFloat32Array(45, 48, 51, 54, 57)
+indicator_size = 1.1
+base_damage = PackedFloat32Array(70, 105, 140, 175, 210)
+ad_ratio = 0.7
+damage_type = 0
+target_effects = Array[ExtResource("2_status")]([SubResource("slow_q"), SubResource("sour_q")])
+
+[sub_resource type="Resource" id="ability_w"]
+script = ExtResource("4_hunt")
+radius = 8.0
+lasts = 8.0
+every = 0.9
+id = &"arias_hunt"
+display_name = "Aria's Hunt"
+description = "Aria the rabbit hunts by herself in this circle. She jumps at whoever he is shooting at, else at the closest hero. Rotem keeps moving and shooting; the hunt ends when he leaves the circle."
+icon = ExtResource("12_w")
+color = Color(0.72, 0.6, 1, 1)
+targeting = 2
+cast_range = 5.0
+cooldown = PackedFloat32Array(18, 17, 16, 15, 14)
+mana_cost = PackedFloat32Array(40, 40, 40, 40, 40)
+indicator_size = 8.0
+base_damage = PackedFloat32Array(16, 24, 32, 40, 48)
+ad_ratio = 0.2
+damage_type = 1
+
+[sub_resource type="Resource" id="slow_e"]
+script = ExtResource("2_status")
+kind = 0
+value = 0.4
+value_per_rank = PackedFloat32Array()
+duration = 1.25
+
+[sub_resource type="Resource" id="ability_e"]
+script = ExtResource("5_dash")
+mode = 0
+dash_distance = 4.6
+travel_speed = 17.0
+burst_radius = 2.6
+id = &"roll_up"
+display_name = "Roll-Up"
+description = "Rolls up into a ball and away. The quills he loses stick in everybody around the place he leaves, and slow them."
+icon = ExtResource("13_e")
+color = Color(0.85, 0.72, 0.5, 1)
+targeting = 1
+cast_range = 4.6
+cooldown = PackedFloat32Array(14, 13, 12, 11, 10)
+mana_cost = PackedFloat32Array(50, 50, 50, 50, 50)
+blocked_by_root = true
+indicator_size = 1.1
+base_damage = PackedFloat32Array(50, 80, 110, 140, 170)
+ad_ratio = 0.4
+damage_type = 0
+target_effects = Array[ExtResource("2_status")]([SubResource("slow_e")])
+
+[sub_resource type="Resource" id="stun_r"]
+script = ExtResource("2_status")
+kind = 2
+value = 1.0
+value_per_rank = PackedFloat32Array()
+duration = 1.25
+
+[sub_resource type="Resource" id="slow_ball"]
+script = ExtResource("2_status")
+kind = 0
+value = 0.3
+value_per_rank = PackedFloat32Array()
+duration = 1.0
+
+[sub_resource type="Resource" id="ability_r"]
+script = ExtResource("6_flyover")
+behind = 6.0
+speed = 16.0
+delay = 0.3
+body_radius = 2.2
+balls = 12
+strip_width = 8.0
+ball_damage = PackedFloat32Array(45, 65, 85)
+ball_ad_ratio = 0.2
+ball_effects = Array[ExtResource("2_status")]([SubResource("slow_ball")])
+id = &"great_aria"
+display_name = "The Great Aria"
+description = "Calls the Great Aria. She comes from behind him and flies low over the bridge: whoever she touches is hurt and stunned. On her way she sheds balls of fur, and they do not like to be stepped on."
+icon = ExtResource("14_r")
+color = Color(0.72, 0.6, 1, 1)
+targeting = 1
+cast_range = 22.0
+cast_time = 0.3
+max_rank = 3
+is_ultimate = true
+cooldown = PackedFloat32Array(110, 95, 80)
+mana_cost = PackedFloat32Array(100, 100, 100)
+indicator_size = 4.4
+base_damage = PackedFloat32Array(200, 300, 400)
+ad_ratio = 0.8
+damage_type = 0
+target_effects = Array[ExtResource("2_status")]([SubResource("stun_r")])
+
+[sub_resource type="Resource" id="passive"]
+script = ExtResource("7_prowl")
+id = &"quills_up"
+display_name = "Quills Up"
+description = "Walking and shooting raise his quills. When all 20 stand, the next basic attack hits harder and heals him, more the more health he is missing."
+icon = ExtResource("10_p")
+color = Color(1, 0.9, 0.35, 1)
+max_stacks = 20
+
+[resource]
+script = ExtResource("8_hero")
+id = &"rotem"
+display_name = "Rotem"
+title = "The Lemon Porcupine"
+role = "Marksman"
+lore = "Everybody wants to hug him, once. He dips his quills in lemon because it is good for the skin, whose skin he does not say. Aria the rabbit goes wherever he goes. When she is in a mood, she grows as large as a house, and she sheds."
+color = Color(1, 0.88, 0.25, 1)
+model_scene = ExtResource("16_model")
+portrait = ExtResource("15_face")
+difficulty = 2
+mana_regen_per_level = 0.12
+max_health = 630.0
+health_per_level = 97.0
+health_regen = 2.4
+max_mana = 330.0
+mana_per_level = 38.0
+mana_regen = 2.6
+attack_damage = 53.0
+attack_damage_per_level = 2.9
+attack_speed = 0.8
+attack_speed_per_level = 0.025
+attack_range = 6.6
+attack_projectile_style = &"rotem_attack"
+attack_projectile_speed = 24.0
+attack_windup = 0.2
+armor = 20.0
+armor_per_level = 2.5
+magic_resist = 24.0
+magic_resist_per_level = 0.95
+move_speed = 4.7
+passive = SubResource("passive")
+abilities = Array[ExtResource("1_base")]([SubResource("ability_q"), SubResource("ability_w"), SubResource("ability_e"), SubResource("ability_r")])
+bot_skill_priority = PackedInt32Array(0, 1, 2)
+bot_item_build = PackedStringArray("guardian_hammer", "berserk_boots", "storm_bow", "endless_tusk", "blade_of_ruin", "hunters_pike", "blood_tusk")
+bot_preferred_range = 6.0

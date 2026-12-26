@@ -86,6 +86,10 @@ func shows_spell(spell: Node3D) -> bool:
 	if spell is BeamEffect:
 		var beam := spell as BeamEffect
 		return not hides_line(beam.global_position, beam.global_position + beam.direction * beam.length)
+	if spell is FlyoverEffect:
+		return true  # Long and full of small things: it hides every part of itself (FlyoverLook).
+	if spell is HuntEffect:
+		return not hides(spell.global_position, (spell as HuntEffect).radius)
 	return not hides(spell.global_position, (spell as AreaEffect).radius if spell is AreaEffect else 0.0)
 
 

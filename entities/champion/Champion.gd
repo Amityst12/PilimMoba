@@ -1493,13 +1493,13 @@ func _update_dash_fx(delta: float) -> void:
 
 ## The passive is full: the next basic attack is something special.
 func is_charged() -> bool:
-	return data != null and data.passive is WalkChargePassive and passive_stacks >= data.passive.max_stacks
+	return data != null and data.passive != null and data.passive.is_charged(self)
 
 
 func _update_charge_fx() -> void:
 	var charged: bool = not dead and is_charged()
 	if charged and _charge_fx == null:
-		_charge_fx = AbilityFx.buffalo_ready(self, data.passive.color)
+		_charge_fx = AbilityFx.charge_ready(self, data.passive)
 	elif not charged and _charge_fx != null:
 		AbilityFx.end_status(_charge_fx)
 		_charge_fx = null

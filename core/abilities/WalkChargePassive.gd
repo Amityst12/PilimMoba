@@ -13,6 +13,10 @@ extends PassiveData
 @export var shield_duration: float = 2.5
 
 
+func is_charged(caster: Champion) -> bool:
+	return caster.passive_stacks >= max_stacks
+
+
 func on_tick(caster: Champion, delta: float) -> void:
 	if caster.passive_stacks >= max_stacks:
 		return

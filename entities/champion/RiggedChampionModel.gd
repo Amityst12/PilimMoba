@@ -11,6 +11,7 @@ const RUN_REFERENCE_SPEED: float = 4.8
 @export var model_file: String = ""
 @export var wears_looks_of: String = ""  ## The hero whose looks (SkinDB) it wears, if it is not one itself.
 
+var pet_away: float = 0.0  ## For so long the animal that belongs to the hero is somewhere else (Aria).
 var look: int = 0  ## Which colours it wears (SkinDB). Set it before the model enters the tree.
 
 var anim: AnimationPlayer

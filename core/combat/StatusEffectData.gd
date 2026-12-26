@@ -43,4 +43,10 @@ func describe(rank: int) -> String:
 			return "next attack deals +%d damage" % roundi(v)
 		GameConst.Status.UNTARGETABLE:
 			return "untargetable for %.1fs" % duration
+		GameConst.Status.SUNDER:
+			return "breaks %d%% of the armor for %.1fs" % [roundi(v * 100.0), duration]
+		GameConst.Status.WOUND:
+			return "%d%% less healing for %.1fs" % [roundi(v * 100.0), duration]
+		GameConst.Status.SILENCE:
+			return "silences for %.1fs" % duration
 	return ""

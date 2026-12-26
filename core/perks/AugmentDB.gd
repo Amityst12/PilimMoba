@@ -175,6 +175,10 @@ const AUGMENTS: Dictionary = {
 		"text": "Flying Wrench ({key}) turns around at its end and flies back to you: it repairs your friends again and hits a second time for {part%} of the damage."},
 	"whole_squadron": {"name": "The Whole Squadron", "tier": Tier.PRISMATIC, "hero": "oran", "slot": 3, "count": 3.0, "every": 0.5, "part": 0.5, "wider": 0.2,
 		"text": "Eye in the Sky ({key}) is {wider%} larger and sends {count} drones. The first one stuns, the other two follow close behind for {part%} of the damage each."},
+	"lemon_tree": {"name": "Lemon Tree", "tier": Tier.GOLD, "hero": "rotem", "slot": 0, "count": 3.0, "spread": 26.0,
+		"text": "Lemon Quill ({key}) throws {count} quills in a fan. Each enemy is hit once."},
+	"moulting_season": {"name": "Moulting Season", "tier": Tier.PRISMATIC, "hero": "rotem", "slot": 3, "ways": 2.0,
+		"text": "The Great Aria ({key}) turns around at the end and flies back: she hits and stuns once more, and sheds as many balls again."},
 
 	# --- Quests ---------------------------------------------------------------------------------
 	"long_migration": {"name": "The Long Migration", "tier": Tier.SILVER, "goal": 600.0, "stats": {"hp": 60}, "prize": {"ms_pct": 0.15, "hp": 340},

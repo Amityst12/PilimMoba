@@ -345,9 +345,25 @@ func _try_ability(slot: int, target: Entity, enemies: Array, now: float, committ
 			if distance > ability.cast_range + area.radius * 0.5:
 				return false
 			cast_point = _predict(target, area.delay)
+	elif ability is HuntAbility:
+		var hunt := ability as HuntAbility
+		if not committed or distance > champion.attack_range + 1.5:
+			return false
+		# Around the bot itself, a little ahead: it is over as soon as the bot leaves the circle.
+		cast_point = champion.global_position.move_toward(target.global_position, minf(hunt.cast_range, hunt.radius * 0.35))
+	elif ability is FlyoverAbility:
+		var flight := ability as FlyoverAbility
+		if distance > flight.cast_range * 0.7:
+			return false
+		cast_point = _predict(target, flight.delay + (flight.behind + distance) / flight.speed)
 	elif ability is DashAbility:
 		var dash := ability as DashAbility
 		match dash.mode:
+			DashAbility.Mode.DASH when dash.burst_radius > 0.0 and target is Champion and distance <= dash.burst_radius + target.radius:
+				# Too close for a shooter: away from the enemy, and rather home than into the wall.
+				var out: Vector3 = (champion.flat_position() - target.flat_position()).normalized()
+				var home: Vector3 = (Arena.fountain_position(champion.team) - champion.flat_position()).normalized()
+				cast_point = champion.global_position + (out + home * 0.6).normalized() * dash.dash_distance
 			DashAbility.Mode.TARGET_DASH:
 				if distance > ability.cast_range + target.radius:
 					return false

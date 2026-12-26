@@ -32,6 +32,11 @@ func on_tick(_caster: Champion, _delta: float) -> void:
 	pass
 
 
+## Whether the next basic attack is something special. Asked on every screen, so it may only use what every screen knows.
+func is_charged(_caster: Champion) -> bool:
+	return false
+
+
 func build_tooltip(_caster: Champion) -> String:
 	return "[b][color=#%s]%s[/color][/b]  [color=#9aa4b2](passive)[/color]\n%s" % [
 		color.lightened(0.3).to_html(false), display_name, description]

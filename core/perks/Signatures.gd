@@ -28,7 +28,7 @@ static func _change(id: String, ability: AbilityData, v: Dictionary) -> void:
 			charge.dash_distance *= 1.0 + float(v["further"])
 			charge.cast_range *= 1.0 + float(v["further"])
 			charge.stops_at_hero = false
-		"three_suns", "family_pack":
+		"three_suns", "family_pack", "lemon_tree":
 			var shot := ability as ProjectileAbility
 			shot.projectile_count = int(v["count"])
 			shot.spread_degrees = v["spread"]
@@ -63,6 +63,8 @@ static func _change(id: String, ability: AbilityData, v: Dictionary) -> void:
 			area.radius *= 1.0 + float(v["wider"])
 			area.cast_range *= 1.0 + float(v["further"])
 			area.pull = v["pull"]
+		"moulting_season":
+			(ability as FlyoverAbility).ways = int(v["ways"])
 		"everybody_is_invited":
 			var tent := ability as SelfBuffAbility
 			tent.friend_reach = v["reach"]

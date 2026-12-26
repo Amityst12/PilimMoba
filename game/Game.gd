@@ -285,6 +285,14 @@ func _spawn_effect(data: Dictionary) -> Node:
 		var beam := BeamEffect.new()
 		beam.setup(data)
 		node = beam
+	elif String(data["effect"]) == "hunt":
+		var hunt := HuntEffect.new()
+		hunt.setup(data)
+		node = hunt
+	elif String(data["effect"]) == "flyover":
+		var flight := FlyoverEffect.new()
+		flight.setup(data)
+		node = flight
 	else:
 		var area := AreaEffect.new()
 		area.setup(data)
@@ -343,6 +351,30 @@ func spawn_beam(params: Dictionary) -> BeamEffect:
 	data["id"] = _alloc_id()
 	data["effect"] = "beam"
 	return effect_spawner.spawn(data) as BeamEffect
+
+
+func spawn_hunt(params: Dictionary) -> HuntEffect:
+	if not multiplayer.is_server() or phase != Phase.PLAYING:
+		return null
+	var data: Dictionary = params.duplicate()
+	data["id"] = _alloc_id()
+	data["effect"] = "hunt"
+	return effect_spawner.spawn(data) as HuntEffect
+
+
+func spawn_flyover(params: Dictionary) -> FlyoverEffect:
+	if not multiplayer.is_server() or phase != Phase.PLAYING:
+		return null
+	var data: Dictionary = params.duplicate()
+	data["id"] = _alloc_id()
+	data["effect"] = "flyover"
+	return effect_spawner.spawn(data) as FlyoverEffect
+
+
+## Something only the host could find out has happened to an effect that lives longer than a moment.
+func tell_effect(effect: Node3D, what: StringName, value: int = 0) -> void:
+	if multiplayer.is_server():
+		_rpc_effect.rpc(int(effect.get("net_id")), what, value)
 
 
 func spawn_minion(minion_type: int, team: int, lane: float = randf_range(-3.0, 3.0), at: Vector3 = Vector3.INF) -> Minion:
@@ -1326,6 +1358,15 @@ func _rpc_clock(time: float) -> void:
 		game_time = time
 	else:
 		game_time = lerpf(game_time, time, 0.2)
+
+
+## On the channel on which the effects themselves come, so that nobody hears of one that is not there yet.
+@rpc("authority", "call_local", "reliable")
+func _rpc_effect(id: int, what: StringName, value: int) -> void:
+	replay.note(&"_rpc_effect", [id, what, value])
+	var effect: Node = replay.ghost(id) if replay.playing else get_node_or_null("World/Effects/E%d" % id)
+	if effect != null and effect.has_method(&"hear"):
+		effect.call(&"hear", what, value)
 
 
 ## On a channel of its own: a lost one that is sent again does not hold up the orders and the abilities.

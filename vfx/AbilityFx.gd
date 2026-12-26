@@ -376,6 +376,34 @@ static func end_status(node: Node3D) -> void:
 	tween.tween_callback(node.queue_free)
 
 
+## The passive of a hero is full: how one sees that the next basic attack is something special.
+static func charge_ready(champion: Champion, passive: PassiveData) -> Node3D:
+	if passive is ProwlPassive:
+		return quills_ready(champion, passive.color)
+	return buffalo_ready(champion, passive.color)
+
+
+# --- Rotem ------------------------------------------------------------------------------------------
+
+## His quills stand and shine: the next one hits harder and heals him.
+static func quills_ready(champion: Champion, color: Color) -> Node3D:
+	var node := Node3D.new()
+	champion.visual.add_child(node)
+	var embers := CPUParticles3D.new()
+	embers.amount = amount(22)
+	embers.lifetime = 0.6
+	embers.local_coords = false
+	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	embers.emission_sphere_radius = 0.7
+	embers.gravity = Vector3(0.0, 2.0, 0.0)
+	embers.initial_velocity_max = 0.5
+	embers.mesh = Fx._spark_mesh(color.lightened(0.25), 0.05, true)
+	embers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(embers)
+	embers.position.y = 0.9
+	return node
+
+
 # --- DuckDuck -------------------------------------------------------------------------------------
 
 ## Horns of light on his head and embers at his feet: the next blow is a charge.

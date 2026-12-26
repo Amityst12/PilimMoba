@@ -19,6 +19,8 @@ enum Mode {
 @export var strike_radius: float = 1.1
 ## DASH: the first enemy champion in the way ends it.
 @export var stops_at_hero: bool = false
+## DASH: enemies this close to the place he leaves are struck, instead of those on the way. 0 = nothing stays behind.
+@export var burst_radius: float = 0.0
 ## Radius of the landing impact (LEAP). 0 = no impact.
 @export var impact_radius: float = 0.0
 
@@ -29,7 +31,7 @@ func _init() -> void:
 
 ## A dash that hurts whoever stands in the way.
 func strikes() -> bool:
-	return mode == Mode.DASH and not (base_damage.is_empty() and target_effects.is_empty())
+	return mode == Mode.DASH and burst_radius <= 0.0 and not (base_damage.is_empty() and target_effects.is_empty())
 
 
 func aim_size() -> float:
@@ -40,6 +42,10 @@ func aim_size() -> float:
 
 func aim_reach() -> float:
 	return dash_distance if mode == Mode.DASH else cast_range
+
+
+func around_caster() -> float:
+	return maxf(burst_radius, super())
 
 
 func execute(caster: Champion, rank: int, target_pos: Vector3, target: Entity) -> void:
@@ -72,6 +78,8 @@ func _dash(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> void
 	var on_arrive := func() -> void:
 		apply_self_effects(caster, rank)
 	var way: Dictionary = {"mode": "dash", "to": destination, "speed": travel_speed, "on_arrive": on_arrive}
+	if burst_radius > 0.0:
+		_leave_burst(game, caster, rank)
 	if strikes():
 		var damage: float = compute_damage(caster, rank)
 		var struck: Dictionary = {}
@@ -87,6 +95,24 @@ func _dash(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> void
 			return false
 	caster.start_dash(way)
 	game.play_fx("dash", caster.global_position, {"color": light(), "who_id": caster.net_id})
+
+
+## What stays behind bursts at once around the place he leaves.
+func _leave_burst(game: Game, caster: Champion, rank: int) -> void:
+	var damage: float = compute_damage(caster, rank)
+	var team: int = caster.team
+	var area: AreaEffect = game.spawn_area_effect({
+		"style": style_id(),
+		"pos": caster.flat_position(),
+		"radius": burst_radius,
+		"delay": 0.05,
+		"team": team,
+		"color": light(),
+	})
+	if area:
+		area.on_tick = func(effect: AreaEffect, _index: int) -> void:
+			for enemy: Entity in Game.current.find_enemies_in_radius(team, effect.global_position, burst_radius):
+				hit_target(caster, enemy, rank, damage)
 
 
 func _leap(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> void:
@@ -152,7 +178,7 @@ func _tooltip_lines(_caster: Champion, _rank: int) -> PackedStringArray:
 		Mode.BLINK:
 			lines.append("Teleports up to %.1f units." % cast_range)
 		Mode.DASH:
-			lines.append("Dashes %.1f units.%s" % [dash_distance, "" if not strikes() else
+			lines.append("Dashes %.1f units.%s" % [dash_distance, " Strikes everybody around the place he leaves." if burst_radius > 0.0 else "" if not strikes() else
 					" Ends at the first enemy hero." if stops_at_hero else " Strikes everybody in the way."])
 		Mode.LEAP:
 			lines.append("Leaps up to %.1f units, untargetable while airborne." % cast_range)

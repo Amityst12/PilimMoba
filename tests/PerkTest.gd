@@ -72,7 +72,7 @@ func _ready() -> void:
 	var mine := func(id: String) -> bool:
 		turn[0] += 1
 		return (turn[0] - 1) % parts == part if only.is_empty() else only.has(id)
-	var chapters: Dictionary = {"cards": _cards, "abilities": _abilities, "rain": _rain, "pilons": _pilons, "oran": _oran, "vote": _vote,
+	var chapters: Dictionary = {"cards": _cards, "abilities": _abilities, "rain": _rain, "pilons": _pilons, "oran": _oran, "rotem": _rotem, "vote": _vote,
 			"effects": _effects_shown, "sight": _sight, "shop": _shop, "profile": _profile, "updates": _updates, "colours": _colours, "strikes": _strikes}
 	for id: String in chapters:
 		if mine.call(id):
@@ -373,6 +373,152 @@ func _oran() -> void:
 	game.sight.on = dark
 
 
+## Rotem: his quills rise and heal, a lemon breaks armor, Aria hunts for him until he leaves or falls, he rolls away and leaves
+## quills behind, and the Great Aria stuns whom she touches and leaves balls for whoever is careless.
+func _rotem() -> void:
+	await _reset("rotem")
+	_play_as("rotem")
+	var kit: ChampionData = ChampionDB.get_champion(&"rotem")
+	for other: Champion in game.champions:
+		_put(other, Vector3(-30.0, 0.0, 8.0) if other != hero else Vector3.ZERO)
+	# Quills.
+	var prowl := kit.passive as ProwlPassive
+	hero.passive_stacks = 0
+	hero.passive_timer = 0.0
+	hero.health = hero.max_health * 0.5
+	hero.velocity = Vector3(5.0, 0.0, 0.0)
+	prowl.on_tick(hero, 1.0)
+	_check(hero.passive_stacks == int(5.0 / prowl.metres_per_quill), "%d quills after 5 m" % hero.passive_stacks)
+	hero.velocity = Vector3.ZERO
+	_check(prowl.on_basic_attack(hero, rival) == 0.0 and not hero.is_charged(), "a shot with lying quills is something special")
+	hero.passive_stacks = prowl.max_stacks - 1
+	prowl.on_basic_attack(hero, rival)
+	_check(hero.is_charged() and hero.passive_stacks == prowl.max_stacks, "%d quills stand" % hero.passive_stacks)
+	var before: float = hero.health
+	_check(prowl.on_basic_attack(hero, rival) > prowl.bonus_damage, "no stronger blow")
+	_is(hero.health - before, prowl.health + prowl.health_per_level * hero.level + (hero.max_health - before) * prowl.missing_ratio, "the quills heal", 0.03)
+	_check(hero.passive_stacks == 0 and not hero.is_charged(), "the quills still stand")
+	# Lemon: only the first one, and the armor of that one.
+	_put(rival, Vector3(4.0, 0.0, 0.0))
+	_put(second, Vector3(6.5, 0.0, 0.0))
+	_causes.clear()
+	kit.abilities[0].execute(hero, 5, Vector3(9.0, 0.0, 0.0), null)
+	await _seconds(0.6)
+	_check(_all(rival) > 50.0 and _all(second) == 0.0, "the quill: %.0f and %.0f" % [_all(rival), _all(second)])
+	_check(rival.statuses.slow_amount > 0.2 and is_equal_approx(rival.statuses.sunder, 0.2), "not sour: %.2f, %.2f" % [rival.statuses.slow_amount, rival.statuses.sunder])
+	await _hunts(kit)
+	# He rolls away; only who stood close to the old place is hurt, not who stands on his way.
+	rival.statuses.clear()
+	var roll := kit.abilities[2] as DashAbility
+	_check(not roll.strikes() and roll.around_caster() == roll.burst_radius and roll.aim_reach() == roll.dash_distance, "the marks of the roll")
+	_put(hero, Vector3.ZERO)
+	_put(rival, Vector3(-2.0, 0.0, 0.0))
+	_put(second, Vector3(4.3, 0.0, 0.0))
+	await _seconds(0.05)
+	_causes.clear()
+	roll.execute(hero, 5, Vector3(9.0, 0.0, 0.0), null)
+	await _seconds(0.7)
+	_check(_by(rival, &"roll_up") > 50.0 and rival.statuses.slow_amount > 0.3 and _by(second, &"roll_up") == 0.0, "the roll: %.0f and %.0f" % [_by(rival, &"roll_up"), _by(second, &"roll_up")])
+	_check(hero.planar_distance_to_point(Vector3.ZERO) > 3.0, "he stays: %.1f" % hero.planar_distance_to_point(Vector3.ZERO))
+	await _flies(kit)
+
+
+func _hunts(kit: ChampionData) -> void:
+	var ability := kit.abilities[1] as HuntAbility
+	var hunts := func() -> Array:
+		return game.get_node("World/Effects").get_children().filter(func(one: Node) -> bool: return one is HuntEffect and not (one as HuntEffect).over)
+	_put(hero, Vector3.ZERO)
+	_put(second, Vector3(3.0, 0.0, 1.0))
+	_put(rival, Vector3(6.5, 0.0, 0.0))
+	await _seconds(0.05)
+	_causes.clear()
+	ability.execute(hero, 5, Vector3(3.0, 0.0, 0.0), null)
+	hero.order_target_id = rival.net_id
+	hero.order = Champion.Order.ATTACK
+	hero._attack_ready_at = INF
+	await _seconds(0.8)
+	_is(_by(rival, &"arias_hunt"), GameConst.mitigate(ability.compute_damage(hero, 5), rival.magic_resist), "she bites whom he shoots at", 0.03)
+	_check(_by(second, &"arias_hunt") == 0.0, "and the closest one too")
+	hero.order_stop()
+	_put(rival, Vector3(20.0, 0.0, 0.0))
+	await _seconds(1.0)
+	_check(_by(second, &"arias_hunt") > 0.0, "nobody else is hunted")
+	_put(hero, Vector3(3.0, 0.0, -7.0))
+	await _seconds(0.1)
+	_check(hunts.call().size() == 1, "it ends inside of the circle")
+	ability.execute(hero, 5, Vector3(3.0, 0.0, 0.0), null)
+	await _seconds(0.1)
+	_check(hunts.call().size() == 1, "%d hunts at the same time" % hunts.call().size())
+	_put(hero, Vector3(3.0, 0.0, -11.5))
+	await _seconds(0.1)
+	_check(hunts.call().is_empty(), "it goes on without him")
+	_causes.clear()
+	await _seconds(1.2)
+	_check(_by(second, &"arias_hunt") == 0.0 and game.get_node("World/Effects").get_children().filter(func(one: Node) -> bool: return one is HuntEffect).is_empty(), "it bites after its end")
+	_put(hero, Vector3.ZERO)
+	ability.execute(hero, 5, Vector3.ZERO, null)
+	await _seconds(0.1)
+	hero.dead = true
+	await _seconds(0.1)
+	_check(hunts.call().is_empty(), "it goes on after his death")
+	hero.dead = false
+	await _seconds(0.1)
+	_put(hero, Vector3.ZERO)  # He had gone home.
+	var minion: Minion = game.spawn_minion(Minion.MinionType.MELEE, rival.team, 0.0, Vector3(2.0, 0.0, -1.0))
+	minion.set_physics_process(false)
+	_put(second, Vector3(-30.0, 0.0, 8.0))
+	await _seconds(0.1)
+	ability.execute(hero, 5, Vector3.ZERO, null)
+	await _seconds(0.8)
+	_check(minion.health < minion.max_health, "she does not hunt minions: %.0f of %.0f at %s, %d hunts" % [minion.health, minion.max_health, minion.global_position, hunts.call().size()])
+	minion.free()
+	await _seconds(ability.lasts)
+	_check(hunts.call().is_empty(), "it never ends")
+
+
+func _flies(kit: ChampionData) -> void:
+	var ability := kit.abilities[3] as FlyoverAbility
+	_put(hero, Vector3.ZERO)
+	_put(rival, Vector3(10.0, 0.0, 1.0))
+	_put(second, Vector3(10.0, 0.0, 8.0))
+	rival.statuses.clear()
+	rival.health = rival.max_health
+	second.health = second.max_health
+	await _seconds(0.05)
+	_causes.clear()
+	ability.execute(hero, 3, Vector3(20.0, 0.0, 0.0), null)
+	var flight: FlyoverEffect = game.get_node("World/Effects").get_children().filter(func(one: Node) -> bool: return one is FlyoverEffect)[0]
+	_check(flight.balls.size() >= 9 and flight.balls.size() == flight.times.size(), "%d balls" % flight.balls.size())
+	_check(Array(flight.balls).all(func(at: Vector3) -> bool: return absf(at.z) <= ability.strip_width * 0.5 and at.x > 0.0 and at.x < ability.cast_range + 1.0), "balls lie everywhere")
+	await _until(func() -> bool: return rival.statuses.stunned, 2.0)
+	_is(_by(rival, &"great_aria"), GameConst.mitigate(ability.compute_damage(hero, 3), rival.armor), "she touches him", 0.03)
+	_check(rival.statuses.stunned and _by(second, &"great_aria") == 0.0, "she touches everybody")
+	await _seconds(0.3)
+	_is(_by(rival, &"great_aria"), GameConst.mitigate(ability.compute_damage(hero, 3), rival.armor), "once", 0.03)
+	_put(rival, Vector3(-30.0, 0.0, 8.0))
+	await _until(func() -> bool: return flight.elapsed() > flight.flight_ends() + ability.ball_arms + 0.1, 4.0)
+	# A minion on a ball: nothing. A hero: it bursts under both, and only once.
+	var ball: Vector3 = flight.balls[3]
+	var minion: Minion = game.spawn_minion(Minion.MinionType.MELEE, rival.team, 0.0, ball)
+	minion.set_physics_process(false)
+	minion.global_position = ball
+	await _seconds(0.2)
+	_check(not flight.has_burst(3) and minion.health == minion.max_health, "a minion sets it off")
+	rival.statuses.clear()
+	_causes.clear()
+	_put(rival, ball + Vector3(0.3, 0.0, 0.0))
+	await _seconds(0.1)
+	_check(flight.has_burst(3) and minion.health < minion.max_health and rival.statuses.slow_amount > 0.2 and not rival.statuses.stunned, "a ball under a hero")
+	_is(_by(rival, &"great_aria"), GameConst.mitigate(ability.ball_blow(hero, 3), rival.armor), "what a ball does", 0.03)
+	await _seconds(0.3)
+	_is(_by(rival, &"great_aria"), GameConst.mitigate(ability.ball_blow(hero, 3), rival.armor), "one ball after the other", 0.03)
+	if is_instance_valid(minion):
+		minion.free()
+	_put(rival, Vector3(-30.0, 0.0, 8.0))
+	await _seconds(ability.ball_lasts + 0.8)
+	_check(not is_instance_valid(flight), "the balls stay for ever")
+
+
 func _vote() -> void:
 	await _reset("vote")
 	for case: Array in [[1, 0, 1, 1], [0, 1, 1, -1], [1, 0, 2, 0], [1, 1, 2, -1], [2, 0, 2, 1], [1, 1, 3, 0], [2, 1, 3, 1], [1, 2, 3, -1], [2, 1, 4, 0], [2, 2, 4, -1], [3, 1, 4, 1]]:
@@ -527,7 +673,15 @@ func _film() -> void:
 	hero.global_position = here
 	rival.global_position = Vector3(2.0, 0.0, 1.0)
 	second.global_position = Vector3(3.0, 0.0, -2.0)
-	await _seconds(3.0)
+	await _seconds(2.6)
+	# Something long goes on in the background, and ends before the film does.
+	var aria: ChampionData = ChampionDB.get_champion(&"rotem")
+	_put(shooter, Vector3(-4.0, 0.0, 9.0))
+	aria.abilities[3].execute(shooter, 1, Vector3(20.0, 0.0, 9.0), null)
+	aria.abilities[1].execute(shooter, 1, Vector3(-4.0, 0.0, 9.0), null)
+	var hunt: HuntEffect = game.get_node("World/Effects").get_children().filter(func(one: Node) -> bool: return one is HuntEffect)[0]
+	await _seconds(0.4)
+	hunt.finish()
 	hero.try_cast(0, rival.global_position, rival.net_id)
 	await _seconds(0.3)
 	rival.take_damage(90000.0, GameConst.DamageType.TRUE, hero)
@@ -561,6 +715,14 @@ func _film() -> void:
 	film.struck.connect(func(victim: Champion) -> void: struck.append(victim))
 	var casts: Array = film.clip["calls"].filter(func(call: Array) -> bool: return call[1] == &"_rpc_ability_cast")
 	_check(not casts.is_empty(), "no ability was kept")
+	var seen: Array = [false, false, false]
+	await _until(func() -> bool:
+		for ghost: Node in film.get_children():
+			seen[0] = seen[0] or (ghost is HuntEffect and not (ghost as HuntEffect).over)
+			seen[1] = seen[1] or (ghost is HuntEffect and (ghost as HuntEffect).over)
+			seen[2] = seen[2] or ghost is FlyoverEffect
+		return not film.playing or not seen.has(false), 20.0)
+	_check(seen == [true, true, true], "the hunt, its end and the flight in the film: %s" % [seen])
 	_check(await _until(func() -> bool: return not film.playing, 20.0), "it does not end")
 	_check(struck == [rival, second], "who falls: %d" % struck.size())
 	_check(hero.global_position.distance_to(there) < 0.6 and rival.dead == fallen and not hero.puppet, "not as before: %s" % hero.global_position)
@@ -689,6 +851,11 @@ func _all(target: Champion) -> float:
 	for cause: StringName in _causes.get(target, {}):
 		sum += _causes[target][cause]
 	return sum
+
+
+## What somebody has suffered from one thing alone.
+func _by(target: Champion, cause: StringName) -> float:
+	return float(_causes.get(target, {}).get(cause, 0.0))
 
 
 ## What one blow of an ability does to somebody, after armor.
@@ -2075,6 +2242,31 @@ func _augment_comes_around() -> void:
 
 func _augment_whole_squadron() -> void:
 	await _served("whole_squadron", 3, 3.4, 2.0)
+
+
+func _augment_lemon_tree() -> void:
+	await _own("lemon_tree", Vector3(6.0, 0.0, 0.0), Vector3(6.0, 0.0, 1.45))
+	hero.try_cast(0, Vector3(8.0, 0.0, 0.0), -1)
+	await _seconds(0.8)
+	_is(_all(rival), _blow(0, rival), "the quill in the middle", 0.03)
+	_is(_all(second), _blow(0, second), "the quill at the side", 0.03)
+
+
+func _augment_moulting_season() -> void:
+	await _own("moulting_season", Vector3(8.0, 0.0, 0.0), Vector3(0.0, 0.0, 14.0))
+	hero.try_cast(3, Vector3(12.0, 0.0, 0.0), -1)
+	await _seconds(1.5)
+	_is(float(_causes.get(rival, {}).get(&"great_aria", 0.0)), _blow(3, rival), "on the way there", 0.03)
+	_put(rival, Vector3(8.0, 0.0, 9.0))
+	await _seconds(1.0)
+	_put(rival, Vector3(3.0, 0.0, 9.0))
+	await _seconds(0.1)
+	var flight: FlyoverEffect = game.get_node("World/Effects").get_children().filter(func(one: Node) -> bool: return one is FlyoverEffect)[0]
+	_check(flight.ways == 2 and flight.balls.size() >= 18, "%d ways, %d balls" % [flight.ways, flight.balls.size()])
+	_causes.clear()
+	_put(rival, Vector3(hero.global_position.x - 3.0, 0.0, 0.0))
+	await _seconds(1.8)
+	_is(_all(rival), _blow(3, rival), "and back again", 0.03)
 
 
 # --- Quests ------------------------------------------------------------------------------------------

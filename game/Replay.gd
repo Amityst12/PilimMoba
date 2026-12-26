@@ -266,6 +266,12 @@ func _place_minions(now: PackedFloat32Array, then: PackedFloat32Array, part: flo
 			_herd.erase(id)
 
 
+## The copy of a shot or an effect that plays in the film now.
+func ghost(id: int) -> Node:
+	var found: Variant = _ghosts.get(id)
+	return found as Node if is_instance_valid(found) else null
+
+
 func _again(method: StringName, arguments: Array) -> void:
 	match method:
 		&"_spawn_projectile", &"_spawn_effect":

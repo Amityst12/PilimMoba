@@ -22,7 +22,7 @@ const CONNECT_TIMEOUT: float = 8.0
 const COMEBACK_TRIES: int = 5
 const HOME: String = "In the same network"
 const COMEBACK_PAUSE: float = 2.0
-const BOT_NAMES: Array[String] = ["Aria", "Bram", "Cora", "Dax", "Elin", "Finn", "Gwen", "Hugo", "Iris", "Juno"]
+const BOT_NAMES: Array[String] = ["Alma", "Bram", "Cora", "Dax", "Elin", "Finn", "Gwen", "Hugo", "Iris", "Juno"]
 
 var mode: Mode = Mode.NONE
 ## peer id (bots use negative ids) -> {id, name, team, champion, bot}
