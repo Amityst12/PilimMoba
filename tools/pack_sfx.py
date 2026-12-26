@@ -237,6 +237,38 @@ M |= {
 }
 
 
+def fingers(dur=.5, notes=((0, 1500), (.35, 2350), (.5, 2300), (.62, 1750), (1, 2700)), breath=.12):
+    """Somebody whistles for an animal through the fingers: one clean voice that slides, and a little breath."""
+    t = t_of(dur); u, f = np.array(notes).T; line = np.interp(t / dur, u, f)
+    ph = 2 * np.pi * np.cumsum(line * (1 + .006 * np.sin(2 * np.pi * 7 * t))) / SR
+    env = np.minimum(1, np.minimum(t / .02, (dur - t) / .06)) * (1 - .85 * np.exp(-((t / dur - .55) / .035) ** 2))
+    return norm((np.sin(ph) + .10 * np.sin(2 * ph) + breath * band(rng.normal(0, 1, len(t)), 1800, 7000)) * env)
+
+
+def rattle(dur=.45, count=26):
+    """Dry quills that knock against each other, close together at first."""
+    x = np.zeros(int(SR * dur) + SR // 10); t = t_of(.03)
+    for i in range(count):
+        a = int(SR * dur * (i / count) ** 1.5); f = rng.uniform(1500, 4200)
+        x[a:a + len(t)] += rng.uniform(.4, 1) * (1 - .6 * i / count) * np.sin(2 * np.pi * f * t) * np.exp(-t * 260)
+    return norm(x + .15 * band(np.abs(x) * rng.normal(0, 1, len(x)), 2000, 9000))
+
+
+for i, p in enumerate((.93, 1.0, 1.08)):
+    k = i + 1
+    M[f"rotem_swing_{k}"] = lambda p=p, k=k: mix("shoot", [(rec("swing3", 1.55 * p, .18), .7, 0), (air(.17, 1400, 7500, .25), .8, 0), (rattle(.07, 5), .30, 0)], .24)
+    M[f"rotem_hit_{k}"] = lambda p=p, k=k: mix("slash", [(rec("knifeSlice2", 1.35 * p, .2), .7, 0), (rec(f"hit_0{k}", 1.3 * p, .2), .7, 0), (thump(165 * p, 60, .14), .6, 0)], .34)
+M |= {
+    "rotem_q": lambda: mix("cast", [(rec("swing2", 1.15, .3), .8, 0), (air(.34, 900, 6500, .3), .7, 0), (rec("splash_02", 1.6, .4), .55, .05), (fizz(.4, 5000, False), .25, .08)], .62, .12),
+    "rotem_w": lambda: mix("cast", [(fingers(.52), .55, 0), (thump(150, 60, .12), .7, .50), (rec("cloth1", 1.2, .2), .5, .50), (thump(160, 64, .12), .7, .68), (rec("cloth3", 1.25, .2), .5, .68)], .95, .28, .7, -3),
+    "rotem_e": lambda: mix("spell", [(rattle(.5, 34), .8, 0), (rec("cloth2", .9, .4), .7, 0), (air(.45, 350, 3000, .3), .7, .02), (rec("stones_03", 1.2, .4), .5, .10), (thump(120, 45, .22), .7, 0)], .7, .12),
+    "rotem_r": lambda: mix("spell", [(fingers(.42, ((0, 1300), (.4, 2100), (.55, 2050), (1, 2900))), .13, 0)] + [(air(.42, 90, 1300, .45), 1.3, .30 + .36 * j) for j in range(3)]
+        + [(thump(62, 26, .5), .5, .42 + .36 * j) for j in range(3)] + [(bells([523.25, 783.99, 1046.5], 1.2, .12), .28, .3), (air(1.3, 300, 4200, .7), .35, .2)], 1.6, .35, 1.0, 1),
+    "rotem_bite": lambda: mix("hit", [(rec("rock_breaking_03", 2.7, .07), .8, 0), (rec("rock_breaking_02", 2.4, .07), .8, .055), (rec("cloth3", 1.3, .15), .4, 0), (thump(170, 70, .1), .5, 0)], .2),
+    "rotem_puff": lambda: mix("hit", [(air(.32, 150, 2200, .06), 1.0, 0), (rec("cloth1", .8, .3), .8, 0), (thump(120, 45, .2), .7, 0)], .4, .1, .3),
+}
+
+
 def arc(dur=.22, f=170):
     """An electric spark: a rough buzz that stutters, and a hiss above it."""
     t = t_of(dur); knots = np.arange(int(dur / .006) + 2) * .006; gate = np.interp(t, knots, rng.random(len(knots)) ** 2)

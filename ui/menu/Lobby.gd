@@ -24,6 +24,7 @@ var _frames: Dictionary = {}          # champion id -> AbilitySlot
 var _chips: Dictionary = {}           # role -> Button
 var _selected_preview_id: StringName = &""
 var _current_role_filter: String = "ALL"
+var _card_side: float = 74.0  ## A hero in the strip; the more heroes, the smaller.
 var _name: Label
 var _title: Label
 var _kit_row: HBoxContainer
@@ -224,7 +225,7 @@ func _build_center() -> void:
 	var tools := UI.hbox(4)
 	tools.alignment = BoxContainer.ALIGNMENT_CENTER
 	_place(tools, Rect2(290.0, 525.0, 700.0, 26.0))
-	for role: String in ["ALL", "FIGHTER", "TANK", "MAGE", "SUPPORT"]:
+	for role: String in ["ALL", "FIGHTER", "TANK", "MAGE", "MARKSMAN", "SUPPORT"]:
 		var chip := UI.button(role, func() -> void:
 			_current_role_filter = role
 			_filter_grid()
@@ -250,7 +251,8 @@ func _build_center() -> void:
 	tools.add_child(_search_input)
 
 	var heroes: int = ChampionDB.IDS.size()
-	var strip := UI.hbox(clampi(int((724.0 - 74.0 * heroes) / (heroes - 1)), 2, 10))
+	_card_side = minf(74.0, floorf((740.0 - 2.0 * (heroes - 1)) / heroes))
+	var strip := UI.hbox(clampi(int((740.0 - _card_side * heroes) / (heroes - 1)), 2, 10))
 	strip.alignment = BoxContainer.ALIGNMENT_CENTER
 	_place(strip, Rect2(270.0, 556.0, 740.0, 92.0))
 	for id: StringName in ChampionDB.IDS:
@@ -383,11 +385,11 @@ func _build_champ_card(data: ChampionData) -> Button:
 	var card := Button.new()
 	card.flat = true
 	card.focus_mode = Control.FOCUS_NONE
-	card.custom_minimum_size = Vector2(74.0, 92.0)
+	card.custom_minimum_size = Vector2(_card_side, 92.0)
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for state: String in ["normal", "hover", "pressed"]:
 		card.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	var frame := AbilitySlot.make(74.0)
+	var frame := AbilitySlot.make(_card_side)
 	frame.show_icon(data.portrait, data.color, "")
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(frame)
@@ -395,9 +397,9 @@ func _build_champ_card(data: ChampionData) -> Button:
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	caption.position = Vector2(0.0, 75.0)
-	caption.size = Vector2(74.0, 18.0)
+	caption.size = Vector2(_card_side, 18.0)
 	card.add_child(caption)
-	card.pivot_offset = Vector2(37.0, 74.0)
+	card.pivot_offset = Vector2(_card_side * 0.5, _card_side)
 	card.mouse_entered.connect(func() -> void:
 		Sfx.play("hover", -14.0, 0.02)
 		card.create_tween().tween_property(card, "scale", Vector2.ONE * 1.10, 0.12).set_ease(Tween.EASE_OUT)

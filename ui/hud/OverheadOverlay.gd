@@ -18,7 +18,7 @@ const STRUCTURE_SIZE: Vector2 = Vector2(112.0, 9.0)
 const CHAMPION_SIZE: Vector2 = Vector2(98.0, 11.0)
 const MONSTER_SIZE: Vector2 = Vector2(60.0, 7.0)
 ## The tallest heroes reach over the common height of a bar: so many meters on top of it.
-const LIFT: Dictionary = {"duckduck": 0.8, "rogo": 0.65, "oran": 0.4}
+const LIFT: Dictionary = {"duckduck": 0.8, "rogo": 0.65, "oran": 0.4, "rotem": 0.35}
 
 
 static func _bar_height(entity: Entity) -> float:

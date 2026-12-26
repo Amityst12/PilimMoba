@@ -17,7 +17,7 @@ func _run_suite() -> void:
 
 	# 1. Check Champion Registry
 	print("[1/7] Verifying Champion Database...")
-	assert(ChampionDB.IDS.size() >= 9, "Somebody has left the database of champions")
+	assert(ChampionDB.IDS.size() >= 10, "Somebody has left the database of champions")
 	for cid: StringName in ChampionDB.IDS:
 		var cdata: ChampionData = ChampionDB.get_champion(cid)
 		assert(cdata != null, "Champion data must load for %s" % cid)
