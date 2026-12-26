@@ -3,6 +3,7 @@ extends CanvasLayer
 ## In-game HUD: hotbar, score plate, minimap, kill feed, announcements and the respawn timer.
 ## The shop, the score table and the end screen live in their own scripts.
 
+const CARDS_WAIT: Texture2D = preload("res://assets/icons/ui/mayhem.png")  # An augment that has not been chosen yet.
 const HealthRelic = preload("res://entities/relic/HealthRelic.gd")
 const BANNER: Shader = preload("res://assets/shaders/ui_banner.gdshader")
 ## The map is turned like the camera, so that every direction is the same on the map and on the screen.
@@ -56,6 +57,7 @@ var _spell_slots: Array[AbilitySlot] = []
 var _spells_seen: PackedStringArray = []
 var _augment_slots: Array[AbilitySlot] = []
 var _augments_seen: PackedStringArray = []
+var _badges_seen: PackedInt32Array = []
 var _augments: AugmentPanel
 var _item_slots: Array[AbilitySlot] = []
 var _items_seen: PackedStringArray = []
@@ -324,6 +326,10 @@ func _build_ui() -> void:
 	root.add_child(_radial)
 	_augments = AugmentPanel.new()
 	_augments.setup(_game)
+	_augments.refused.connect(func() -> void:
+		_on_command_failed(-1, "cards_wait")
+		if _champion and _champion.augments.size() < _augment_slots.size():
+			_augment_slots[_champion.augments.size()].refuse())
 	root.add_child(_augments)
 	_chrome.append(_augments)
 	_shop_modal = ShopPanel.new()
@@ -464,6 +470,10 @@ func _build_hotbar(parent: Control) -> void:
 	for i: int in range(AugmentDB.LEVELS.size()):
 		var gem := AbilitySlot.make(30.0)
 		gem.visible = false
+		gem.cost.add_theme_font_size_override("font_size", 11)
+		gem.cost.position = Vector2(-4.0, 11.0)
+		gem.cost.size = Vector2(34.0, 14.0)
+		gem.cost.add_theme_color_override("font_color", Color(1.0, 0.93, 0.72))
 		_place(dock, gem, Rect2(3.0 + 33.0 * i, 12, 30, 30))
 		_augment_slots.append(gem)
 	_effect_bar = EffectBar.new()
@@ -895,15 +905,40 @@ func _update_abilities(delta: float) -> void:
 		_spell_slots[i].show_state(_champion.castable_wait(Champion.SPELL_SLOT + i), true, true,
 				riding or (_controller != null and _controller.aiming_slot == Champion.SPELL_SLOT + i), false, delta)
 	_effect_bar.refresh(_champion.effects, 0 if _champion.dead else _champion.status_flags, _game.game_time)
-	var gained: bool = _augments_seen != _champion.augments
+	_update_augments(delta)
+
+
+## The augments of the hero. A quest shows how far it is and gets a tick when it is done; cards that wait to be chosen glow
+## in the next place.
+func _update_augments(delta: float) -> void:
+	var waiting: bool = _augments.waiting() and not _augments.is_open()
+	var changed: bool = _augments_seen != _champion.augments or _badges_seen != _champion.badges
 	_augments_seen = _champion.augments.duplicate()
+	_badges_seen = _champion.badges.duplicate()
 	for i: int in range(_augment_slots.size()):
 		var gem: AbilitySlot = _augment_slots[i]
-		gem.visible = i < _champion.augments.size()
-		if gem.visible:
-			if gained:
-				gem.show_icon(AugmentDB.icon(_champion.augments[i]), AugmentDB.color(_champion.augments[i]), AugmentDB.describe(_champion.augments[i]))
-			_show_badge(gem, _champion.badges[i] if i < _champion.badges.size() else 0, delta)
+		gem.visible = i < _champion.augments.size() or waiting and i == _champion.augments.size()
+		if not gem.visible:
+			gem.way = -1.0
+			continue
+		if i == _champion.augments.size():
+			gem.way = -1.0
+			gem.cost.text = ""
+			gem.show_icon(CARDS_WAIT, UITheme.GOLD, "[b]An augment is waiting[/b]\nChoose it in your base or while you are down.")
+			gem.show_state(0.0, true, true, false, true, delta)
+			changed = true  # Once it is chosen, the place needs its own picture.
+			continue
+		var id: String = _champion.augments[i]
+		var badge: int = _champion.badges[i] if i < _champion.badges.size() else 0
+		var quest: bool = AugmentDB.is_quest(id)
+		var enemies: int = _game.champions.filter(func(c: Champion) -> bool: return c.team != _champion.team).size()
+		if changed or gem.icon.texture == CARDS_WAIT:
+			gem.show_icon(AugmentDB.icon(id), AugmentDB.color(id), AugmentDB.describe(id) + (AugmentDB.quest_line(id, badge, enemies) if quest else ""))
+		if quest and i < _champion.badges.size():
+			gem.way = 1.0 if badge == Perk.DONE else minf(0.99, 1.0 - badge / AugmentDB.goal(id, enemies))
+		elif not quest:
+			gem.way = -1.0
+		_show_badge(gem, 0 if badge == Perk.DONE else badge, delta)
 
 
 ## Tells the controller what the mouse rests on, so that the ground shows how far it reaches.
@@ -929,7 +964,7 @@ func _update_preview() -> void:
 ## A number of stacks on the picture, or the seconds until it works again.
 func _show_badge(slot: AbilitySlot, badge: int, delta: float) -> void:
 	slot.show_state(float(maxi(0, -badge)), true, true, false, false, delta)
-	slot.cost.text = str(badge) if badge > 0 else ""
+	slot.cost.text = "" if badge <= 0 else str(badge) if badge < 1000 else "%.1fk" % (badge / 1000.0)
 
 
 func _update_inventory(delta: float) -> void:
@@ -1095,8 +1130,8 @@ func _on_command_failed(slot: int, reason: String) -> void:
 		"not_learned": text = "Not learned yet"
 		"rooted": text = "You are rooted"
 		"silenced": text = "You are silenced"
-		"cards_wait": text = "Augments are chosen while you are down or before you leave the base"
-		"not_in_base": text = "You can buy at the fountain before you leave it, or while you are dead"
+		"cards_wait": text = "Choose it in your base or while you are down"
+		"not_in_base": text = "You can buy in your base or while you are down"
 		"not_enough_gold": text = "Not enough gold"
 		"inventory_full": text = "Your bag is full"
 		"already_owned": text = "You already have one"

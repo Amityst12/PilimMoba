@@ -38,6 +38,9 @@ func _ready() -> void:
 	box.add_child(_dropdown_row("Graphics", Settings.QUALITY_LABELS, Settings.graphics_quality, func(idx: int) -> void:
 		Settings.set_quality(idx)
 		Settings.save_settings()))
+	box.add_child(_toggle_row("Keep Mouse in Full Screen", Settings.keep_mouse, func(v: bool) -> void:
+		Settings.keep_mouse = v
+		Settings.save_settings()))
 	box.add_child(_toggle_row("V-Sync", Settings.vsync, func(v: bool) -> void:
 		Settings.vsync = v
 		Settings.apply()

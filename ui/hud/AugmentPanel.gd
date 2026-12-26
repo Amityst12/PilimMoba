@@ -1,7 +1,10 @@
 class_name AugmentPanel
 extends Control
-## The three augment cards. They are chosen while the hero is down or before it leaves its base, like items: then they
-## open by themselves. On the battlefield a small sign says that cards are waiting. C opens and closes, 1 to 3 choose.
+## The three augment cards. They are chosen in the own base or while the hero is down, like items. They open by themselves
+## at the fountain and for a fallen hero; elsewhere in the base, where there may be a fight, a button offers them. On the
+## battlefield only a glowing place among the augments tells of them (HUD). C opens and closes, 1 to 3 choose.
+
+signal refused  ## He asked for the cards on the battlefield.
 
 const WELCOME: float = 2.8  # The first cards wait until the bridge has said hello.
 const CARD := Vector2(236.0, 336.0)
@@ -16,8 +19,6 @@ var _title: Label
 var _hint: Label
 var _cards: Array[AugmentCard] = []
 var _shown: PackedStringArray = []
-var _sign: ForgedPanel             # "Cards are waiting for you", while the hero is on the battlefield.
-var _nudge: float = 0.0
 var _asked: bool = false          # He closed the cards himself: they only come back when he calls them.
 var _locked: float = 0.0
 
@@ -33,20 +34,6 @@ func _init() -> void:
 	_button.offset_bottom = -204.0
 	_button.visible = false
 	add_child(_button)
-	_sign = ForgedPanel.make(8, 9.0, 0.0, Color(0.95, 0.76, 0.38, 0.35))
-	_sign.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_sign.offset_left = -170.0
-	_sign.offset_right = 170.0
-	_sign.offset_top = -196.0
-	_sign.offset_bottom = -162.0
-	_sign.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_sign.visible = false
-	var words := UI.label("Augment waiting: choose it when you are down", 13, UITheme.GOLD, true)
-	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_sign.add_child(words)
-	add_child(_sign)
 	_stage = UI.full_rect(Control.new())
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.visible = false
@@ -93,8 +80,7 @@ func toggle() -> void:
 	elif allowed():
 		_open()
 	elif waiting():
-		_nudge = 1.0
-		Sfx.play("error", -10.0)
+		refused.emit()
 
 
 func _process(delta: float) -> void:
@@ -102,21 +88,18 @@ func _process(delta: float) -> void:
 	_champion = _game.local_champion if _game != null else null
 	var ready: bool = waiting() and _game.is_playing() and _game.game_time > WELCOME
 	var may: bool = ready and _champion.can_shop()
-	_nudge = move_toward(_nudge, 0.0, delta * 2.5)
-	_sign.visible = ready and not may
-	_sign.modulate = Color(1.0, 1.0, 1.0, 0.82).lerp(Color(1.7, 1.5, 1.2), _nudge)
 	_button.visible = may and not _stage.visible
 	if _button.visible:
 		_button.modulate = Color.WHITE.lerp(Color(1.45, 1.30, 1.05), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006))
 	if not may:
 		if _stage.visible and _locked <= 0.0:
-			_close()  # Off to the fight without a choice: the cards wait until the hero is down.
+			_close()  # Off to the fight without a choice: the cards wait.
 		_asked = false
 		if not waiting():
 			_shown = []
 		return
 	if not _stage.visible:
-		if not _asked:
+		if not _asked and (_champion.dead or _game.is_in_fountain(_champion)):
 			_open()
 	elif _shown != _champion.augment_offer and _locked <= 0.0:
 		_deal()

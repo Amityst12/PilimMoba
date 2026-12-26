@@ -59,6 +59,7 @@ var screen_shake: bool = true
 ## The hints of the first match. They go away for good when they are through or closed.
 var first_steps: bool = true
 var quick_cast: bool = false  ## Abilities go off when the key goes down, without aiming first.
+var keep_mouse: bool = true  ## In a match on the full screen the mouse does not wander to a second screen.
 var pointer_size: int = 1  ## Mouse pointer: usual, large, huge (UICursor.SIZES).
 var hero_line: int = 1  ## The line around the heroes: none, thin, strong (ModelLib.LINE_WIDTHS).
 var own_team_blue: bool = true  ## The own team is blue on this screen, whichever side it plays on.
@@ -115,6 +116,7 @@ func load_settings() -> void:
 	screen_shake = config.get_value("game", "screen_shake", screen_shake)
 	quick_cast = config.get_value("game", "quick_cast", quick_cast)
 	pointer_size = config.get_value("game", "pointer_size", pointer_size)
+	keep_mouse = config.get_value("game", "keep_mouse", keep_mouse)
 	hero_line = config.get_value("video", "hero_line", hero_line)
 	own_team_blue = config.get_value("game", "own_team_blue", own_team_blue)
 	look_for_updates = config.get_value("game", "look_for_updates", look_for_updates)
@@ -160,6 +162,7 @@ func save_settings() -> void:
 	config.set_value("game", "screen_shake", screen_shake)
 	config.set_value("game", "quick_cast", quick_cast)
 	config.set_value("game", "pointer_size", pointer_size)
+	config.set_value("game", "keep_mouse", keep_mouse)
 	config.set_value("video", "hero_line", hero_line)
 	config.set_value("game", "own_team_blue", own_team_blue)
 	config.set_value("game", "look_for_updates", look_for_updates)

@@ -73,6 +73,7 @@ func _host() -> void:
 	await _wait(9.0)
 	guest.gain_augment("rolls_back")
 	guest.gain_augment("hunting_season")
+	guest.gain_augment("long_trunk")
 	guest.apply_status(GameConst.Status.HASTE, 0.3, 8.0, guest, &"probe")
 	await _wait(1.0)
 	(guest.get_perk(&"hunting_season") as AugmentPerks.Quest).go_on(guest, 99.0)
@@ -149,13 +150,17 @@ func _guest() -> void:
 	var foes: Array = game.champions.filter(func(c: Champion) -> bool: return c.team != hero.team)
 	_check(await _until(func() -> bool: return foes.all(func(c: Champion) -> bool: return not c.visible and not game.sight.shows(c)), 3.0), "an enemy in the enemy base is seen")
 	_check(game.champions.all(func(c: Champion) -> bool: return c.team != hero.team or (c.visible and game.sight.shows(c))), "a friend is hidden")
+	# The numbers behind the attack ring and the descriptions.
+	_check(await _until(func() -> bool: return game.champions.all(func(c: Champion) -> bool:
+		return absf(c.attack_range - c.data.attack_range) < 0.01 and c.attack_damage > 20.0), 4.0),
+			"a wrong attack range: %s" % [game.champions.map(func(c: Champion) -> String: return "%s %.1f, not %.1f, damage %d" % [c.champion_id, c.attack_range, c.data.attack_range, c.attack_damage])])
 	# Cards.
 	_check(await _until(func() -> bool: return hero.augment_offer.size() == 3, 6.0), "no cards")
 	var hand: PackedStringArray = hero.augment_offer.duplicate()
 	game.cmd_reroll.rpc_id(1, 0)
 	_check(await _until(func() -> bool: return hero.augment_offer.size() == 3 and hero.augment_offer[0] != hand[0], 3.0), "no new card")
 	var pick: int = 0
-	while hero.augment_offer[pick] in ["rolls_back", "hunting_season"]:  # The host gives these two later on.
+	while hero.augment_offer[pick] in ["rolls_back", "hunting_season", "long_trunk"]:  # The host gives these later on.
 		pick += 1
 	var wanted: String = hero.augment_offer[pick]
 	game.cmd_augment.rpc_id(1, pick)
@@ -189,6 +194,11 @@ func _guest() -> void:
 	await _wait(0.3)
 	_check((hero.get_ability(0) as ProjectileAbility).way_back > 0.0 and hero.get_ability(0).description.contains("It Rolls Back"), "the changed ability is not known here")
 	_check(await _until(func() -> bool: return _heard.any(func(text: String) -> bool: return text.contains("Quest complete")), 6.0), "the quest: %s" % [_heard])
+	_check(await _until(func() -> bool:
+		var place: int = hero.augments.find("hunting_season")
+		return place < hero.badges.size() and hero.badges[place] == Perk.DONE, 3.0), "a finished quest looks unfinished: %s" % hero.badges)
+	_check(await _until(func() -> bool: return hero.augments.has("long_trunk") and hero.attack_range > hero.data.attack_range + 0.5, 3.0),
+			"the ring of the attack does not grow: %.2f" % hero.attack_range)
 	# A pilon stands beside the guest.
 	_check(game.pilons.snacks == Pilons.SNACKS, "%d peanuts in the pocket" % game.pilons.snacks)
 	var sounds: Array[String] = []

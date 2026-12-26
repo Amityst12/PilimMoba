@@ -81,7 +81,25 @@ func is_input_blocked() -> bool:
 
 # --- Frame update -------------------------------------------------------------------------------
 
+## On the full screen the mouse stays in the match instead of wandering to a second screen. It is free again as soon as the
+## player turns to another window.
+func _hold_mouse() -> void:
+	var hold: bool = holds_mouse(Settings.keep_mouse, Settings.window_mode_idx, DisplayServer.window_is_focused(), _game.phase == Game.Phase.PLAYING)
+	var wanted: Input.MouseMode = Input.MOUSE_MODE_CONFINED if hold else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != wanted:
+		Input.mouse_mode = wanted
+
+
+static func holds_mouse(keep: bool, window_mode: int, focused: bool, playing: bool) -> bool:
+	return keep and window_mode != 0 and focused and playing
+
+
+func _exit_tree() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
 func _process(delta: float) -> void:
+	_hold_mouse()
 	var champion: Champion = _game.local_champion
 	var active: bool = champion != null and not champion.dead and _game.phase == Game.Phase.PLAYING
 	hovered = _pick_entity() if _game.phase == Game.Phase.PLAYING else null
@@ -165,7 +183,7 @@ func _update_indicators(champion: Champion) -> void:
 	_aim_time += delta
 	if shown == BASIC_ATTACK:
 		_aim_time = 1.0  # At once: many players click right after the key.
-		_show_range_ring(champion.display_position(), champion.attack_range + champion.radius,
+		_show_range_ring(champion.display_position(), attack_ring(champion),
 				Color(1.0, 0.38, 0.26, clampf(_attack_ring / 0.25, 0.0, 1.0) if mode == Mode.NORMAL and preview == NOTHING else 1.0), true)
 		return
 	if mode == Mode.NORMAL:
@@ -174,6 +192,11 @@ func _update_indicators(champion: Champion) -> void:
 	var ability: AbilityData = champion.get_castable(aiming_slot)
 	if ability:
 		_show_aim(champion, ability, _rig.mouse_ground_position())
+
+
+## How far the basic attack reaches from the middle of the hero. Whoever stands on this ring or touches it is struck.
+static func attack_ring(champion: Champion) -> float:
+	return champion.attack_range + champion.radius
 
 
 ## The mouse rests on an ability: how far it goes, and how it lies on the ground in front of the hero.

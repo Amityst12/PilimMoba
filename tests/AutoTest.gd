@@ -151,7 +151,6 @@ func _run_suite() -> void:
 
 	# ARAM Shop Lock Test: leaving fountain locks shop
 	champ.global_position = Vector3(0.0, 0.0, 0.0) # Move to center bridge
-	champ.has_left_fountain = true
 	assert(not champ.can_shop(), "ARAM: Cannot shop after leaving fountain until death")
 	print("  ARAM Dead-to-Shop rule verified: can_shop = false while alive on bridge")
 

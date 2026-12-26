@@ -183,6 +183,10 @@ static func power(c: Champion, ad: float, ap: float) -> float:
 	return maxf(c.attack_damage * ad, c.ability_power * ap)
 
 
+## On the icon of a quest whose goal is reached.
+const DONE: int = 1000000
+
+
 ## Positive: a number on the icon. Negative: seconds until it is ready. 0: nothing.
 func badge() -> int:
 	var wait: float = ready_at - now()

@@ -41,7 +41,10 @@ var items: PackedStringArray = PackedStringArray()
 var respawn_at: float = 0.0
 var passive_stacks: int = 0
 ## [AD, AP, armor, MR, attack speed, move speed, range, cooldown fraction, crit, lifesteal, omnivamp, haste]
-var stat_block: PackedFloat32Array = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+var stat_block: PackedFloat32Array = PackedFloat32Array():
+	set(value):
+		stat_block = value
+		_learn_numbers()
 ## Hero spells (see SpellDB): their ids, when they are ready again, and the unit hit by the snowball that can be jumped to.
 var spells: PackedStringArray = SpellDB.DEFAULT
 var spell_ends: PackedFloat32Array = PackedFloat32Array([0.0, 0.0])
@@ -72,7 +75,6 @@ var recall_end: float = 0.0
 var is_concealed: bool = false
 var current_brush_idx: int = -1
 var reveal_timer: float = 0.0
-var has_left_fountain: bool = false
 
 # --- Replicated (always) ----------------------------------------------------------
 var mana: float = 300.0
@@ -203,6 +205,8 @@ func _ready() -> void:
 	super._ready()
 	if multiplayer.is_server():
 		_initialize_server_state()
+	else:
+		_learn_numbers()
 
 
 func _initialize_server_state() -> void:
@@ -434,7 +438,6 @@ func _server_tick(delta: float, now: float) -> void:
 		if reveal_timer > 0.0:
 			reveal_timer -= delta
 		is_concealed = b_idx != -1 and reveal_timer <= 0.0
-	_watch_the_gate()
 	if spell_mark >= 0 and (now > _mark_until or Game.current.get_entity(spell_mark) == null or Game.current.get_entity(spell_mark).dead):
 		spell_mark = -1
 	if augment_offer.is_empty():
@@ -993,9 +996,9 @@ func worth() -> int:
 	return maxi(GameConst.KILL_GOLD - maxi(0, fall_streak - 1) * GameConst.WORTH_LESS_PER_FALL, GameConst.WORTH_LEAST)
 
 
-## Items are bought and augment cards are chosen before the hero leaves its base and whenever it is down.
+## Items are bought and augment cards are chosen in the own base and whenever the hero is down.
 func can_shop() -> bool:
-	return dead or not has_left_fountain
+	return dead or Arena.is_base(team, global_position)
 
 
 func buy_item(item_id: String) -> String:
@@ -1109,9 +1112,28 @@ func _on_effects_changed() -> void:
 	effects = statuses.summary()
 
 
+## Only the host works the numbers out. Everybody else learns them from the block: the ring of the attack range, the
+## damage in the descriptions and the way a hero swings depend on them.
+func _learn_numbers() -> void:
+	if stat_block.size() < 13 or not is_inside_tree() or multiplayer.is_server():
+		return
+	attack_damage = stat_block[0]
+	ability_power = stat_block[1]
+	armor = stat_block[2]
+	magic_resist = stat_block[3]
+	base_attack_speed = stat_block[4]
+	attack_range = stat_block[6]
+	cdr = stat_block[7]
+	crit = stat_block[8]
+	lifesteal = stat_block[9]
+	omnivamp = stat_block[10]
+	haste = stat_block[11]
+	heal_power = stat_block[12]
+
+
 func _update_stat_block() -> void:
 	var block := PackedFloat32Array([attack_damage, ability_power, armor, magic_resist,
-			get_attack_speed(), get_move_speed(), attack_range, cdr, crit, lifesteal, omnivamp, haste])
+			get_attack_speed(), get_move_speed(), attack_range, cdr, crit, lifesteal, omnivamp, haste, heal_power])
 	if block != stat_block:
 		stat_block = block
 	var numbers := PackedInt32Array()
@@ -1356,7 +1378,6 @@ func _on_death(_killer: Entity) -> void:
 	fell_worth = worth()
 	fell_streak = kill_streak
 	fall_streak += 1
-	has_left_fountain = false
 	kill_streak = 0
 	var wait: float = GameConst.respawn_time(level) * (GameConst.RUSH_RESPAWN if in_a_rush() else 1.0)
 	for perk: Perk in perks:
@@ -1419,19 +1440,8 @@ func is_targetable_by(other_team: int) -> bool:
 	return not is_concealed or Game.current == null or Game.current.has_eyes_in_brush(other_team, current_brush_idx)
 
 
-## Whether this life has already begun for real. The host decides by it, a guest needs it for the shop and the cards.
-func _watch_the_gate() -> void:
-	if not has_left_fountain and Game.current != null and not Game.current.is_in_fountain(self):
-		has_left_fountain = true
-
-
 func _process(delta: float) -> void:
 	super._process(delta)
-	if not multiplayer.is_server() and Game.current != null and Game.current.is_playing():
-		if dead:
-			has_left_fountain = false
-		else:
-			_watch_the_gate()
 	_update_stealth_visuals()
 	if visual != null and not Fx.is_headless():
 		_color_line()

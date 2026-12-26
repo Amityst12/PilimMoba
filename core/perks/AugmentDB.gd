@@ -289,5 +289,19 @@ static func is_own(id: String) -> bool:
 	return AUGMENTS.get(id, {}).has("slot")
 
 
+## What a quest asks for, for a hero with that many enemies.
+static func goal(id: String, enemies: int) -> float:
+	var all: float = float(AUGMENTS[id].get("goal", 1.0))
+	return minf(all, maxf(1.0, enemies)) if id == "the_big_five" else all
+
+
+## How far a quest is, by the number on its icon.
+static func quest_line(id: String, badge: int, enemies: int) -> String:
+	if badge == Perk.DONE:
+		return "\n[color=#73f280][b]Quest complete. The prize is yours.[/b][/color]"
+	var all: int = int(goal(id, enemies))
+	return "\n[color=#ffcf5c][b]%d of %d[/b][/color]" % [all - clampi(badge, 0, all), all]
+
+
 static func is_quest(id: String) -> bool:
 	return AUGMENTS.get(id, {}).has("prize")

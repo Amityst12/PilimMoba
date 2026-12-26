@@ -134,7 +134,6 @@ func _cards() -> void:
 	_game.game_time = 440.0
 	_player_view()
 	_hero.blink_to(Arena.fountain_position(_hero.team))
-	_hero.has_left_fountain = false
 	await _frames(0.8)
 	_at(0.15, func() -> void:
 		_hero.augment_offer = PackedStringArray(["falling_stars", "report_again" if AugmentDB.AUGMENTS.has("report_again") else "colossus", "black_hole"])

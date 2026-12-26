@@ -10,7 +10,7 @@ const LONGEST: float = 40.0
 const TIPS: Array[String] = [
 	"The green crystals on the bridge heal you. Step on one when you are hurt.",
 	"Tall reeds hide you until an enemy walks in.",
-	"You can open the shop while you are dead. Press P.",
+	"You can buy in your base and while you are down. Press P.",
 	"Hold Ctrl and press an ability key to upgrade it.",
 	"Towers hit hard. Let your minions go in first.",
 	"Hold an ability key to aim, let go to cast.",

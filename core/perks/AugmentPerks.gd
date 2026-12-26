@@ -532,7 +532,7 @@ class Quest extends Perk:
 
 	## What is left to do.
 	func badge() -> int:
-		return 0 if done else ceili(goal() - way)
+		return DONE if done else ceili(goal() - way)
 
 
 class LongMigration extends Quest:

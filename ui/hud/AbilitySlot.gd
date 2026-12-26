@@ -24,6 +24,16 @@ var _hover: float = 0.0
 var _press: float = 0.0
 var _shake: float = 0.0
 var _inside: bool = false
+var _mark: Control  # Lies over the picture.
+## A quest: how far it is, from 0 to 1 (done). Below 0 there is no quest.
+var way: float = -1.0:
+	set(value):
+		if value == way:
+			return
+		if value >= 1.0 and way >= 0.0:
+			_flash = 1.0
+		way = value
+		_mark.queue_redraw()
 
 
 static func make(side: float, key: String = "", ranks: int = 0) -> AbilitySlot:
@@ -58,6 +68,11 @@ static func make(side: float, key: String = "", ranks: int = 0) -> AbilitySlot:
 	slot.add_child(slot.cost)
 	for text: Label in [slot.clock, slot.corner, slot.cost]:
 		text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot._mark = Control.new()
+	slot._mark.size = Vector2(side, side)
+	slot._mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot._mark.draw.connect(slot._draw_mark)
+	slot.add_child(slot._mark)
 	if ranks > 0:
 		slot.plus = UI.button("+", func() -> void: slot.learn_pressed.emit())
 		slot.plus.add_theme_font_size_override("font_size", 20)
@@ -142,6 +157,23 @@ func _draw() -> void:
 			draw_colored_polygon(PackedVector2Array([gem[0], gem[1], at]), Color(1.0, 0.95, 0.75))
 		gem.append(gem[0])
 		draw_polyline(gem, Color(0.62, 0.47, 0.22) if i < rank else Color(0.28, 0.31, 0.38), 1.0, true)
+
+
+func _draw_mark() -> void:
+	if way >= 1.0:
+		_mark.draw_rect(Rect2(0.5, 0.5, _side - 1.0, _side - 1.0), Color(0.45, 0.95, 0.50), false, 2.0)
+		paint_tick(_mark, Vector2(_side - 5.0, _side - 5.0), 7.5)
+	elif way >= 0.0:
+		_mark.draw_rect(Rect2(1.0, _side - 5.0, _side - 2.0, 5.0), Color(0.03, 0.04, 0.07, 0.95))
+		_mark.draw_rect(Rect2(2.0, _side - 4.0, (_side - 4.0) * way, 3.0), Color(1.0, 0.80, 0.36))
+
+
+## A white tick on green: done.
+static func paint_tick(on: Control, at: Vector2, radius: float) -> void:
+	on.draw_circle(at, radius + 1.5, Color(0.02, 0.05, 0.04), true, -1.0, true)
+	on.draw_circle(at, radius, Color(0.16, 0.66, 0.30), true, -1.0, true)
+	on.draw_polyline(PackedVector2Array([at + Vector2(-0.48, 0.02) * radius, at + Vector2(-0.12, 0.40) * radius, at + Vector2(0.52, -0.38) * radius]),
+			Color.WHITE, radius * 0.30, true)
 
 
 func _make_custom_tooltip(text: String) -> Object:

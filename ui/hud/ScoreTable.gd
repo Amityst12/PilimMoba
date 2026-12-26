@@ -81,6 +81,13 @@ func _row(champion: Champion, tint: Color, game: Game) -> Control:
 		gem.custom_minimum_size = Vector2(18, 18)
 		gem.tooltip_text = AugmentDB.title(id)
 		gem.add_child(UI.texture_rect(AugmentDB.icon(id), Vector2(16, 16)))
+		var place: int = champion.augments.find(id)
+		if place < champion.badges.size() and champion.badges[place] == Perk.DONE:
+			var tick := Control.new()
+			tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tick.draw.connect(func() -> void: AbilitySlot.paint_tick(tick, Vector2(13.0, 13.0), 4.5))
+			gem.add_child(tick)
+			gem.tooltip_text += "  -  quest complete"
 		top.add_child(gem)
 	var bag := UI.hbox(2)
 	middle.add_child(bag)

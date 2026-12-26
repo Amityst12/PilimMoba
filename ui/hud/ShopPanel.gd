@@ -365,7 +365,7 @@ func refresh() -> void:
 	_sell.disabled = _bag_pick < 0 or not may_shop
 	_quick.disabled = not may_shop or ItemDB.plan(_champion.data.bot_item_build, bag, gold).is_empty()
 	var reason: String = ItemDB.refusal(selected, bag) if selected != "" else ""
-	_notice.text = "You can buy at the fountain before you leave it, or while you are dead" if not may_shop else \
+	_notice.text = "You can buy in your base or while you are down" if not may_shop else \
 			String({"inventory_full": "Your bag is full", "already_owned": "You already have one", "one_pair": "One pair of boots is enough"}.get(reason, ""))
 	_action.text = "BUY   %d" % ItemDB.price(selected, bag)
 	_action.disabled = selected == "" or not may_shop or reason != "" or gold < ItemDB.price(selected, bag)

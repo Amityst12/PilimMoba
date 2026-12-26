@@ -215,6 +215,8 @@ func _run() -> void:
 				await _aim(game, rig)
 			"ranges":
 				await _ranges(game, hud, rig)
+			"quests":
+				await _quests(game, hud)
 			"smooth":
 				await _smoothness(game, "host")
 			"again":
@@ -280,7 +282,6 @@ func _run() -> void:
 				hud.visible = true
 				rig.set_process(true)
 				var buyer: Champion = game.local_champion
-				buyer.has_left_fountain = false
 				buyer.blink_to(game.fountain_position(buyer.team))
 				buyer.order_stop()
 				buyer.level = 9
@@ -865,7 +866,6 @@ func _augments(game: Game, hud: CanvasLayer) -> void:
 	if NetworkManager.launch_options.has("hand"):  # --hand=echo,meteor,colossus shows exactly these.
 		hands = [Array(String(NetworkManager.launch_options["hand"]).split(","))]
 	hero.blink_to(Arena.fountain_position(hero.team))  # Cards are only taken there, or while down.
-	hero.has_left_fountain = false
 	await _wait(0.4)
 	for i: int in range(hands.size()):
 		hero.augment_offer = PackedStringArray(hands[i])
@@ -1107,6 +1107,36 @@ func _aim(game: Game, rig: CameraRig) -> void:
 
 
 ## The real keys and a real pointer: A shows the range, a slot under the pointer shows its own, and the table stays while Tab is held.
+## Two quests, one of them done, and an augment that waits on the battlefield.
+func _quests(game: Game, hud: CanvasLayer) -> void:
+	hud.visible = true
+	var hero: Champion = game.local_champion
+	for other: Champion in game.champions:
+		other.brain = null
+		other.order_stop()
+	hero.augment_offer = PackedStringArray()
+	hero.augment_round = 99
+	hero.blink_to(Vector3(-6.0, 0.0, 0.0))
+	hero.gain_augment("shield_of_the_herd")
+	hero.gain_augment("hunting_season")
+	(hero.get_perk(&"shield_of_the_herd") as AugmentPerks.Quest).go_on(hero, 6200.0)
+	(hero.get_perk(&"hunting_season") as AugmentPerks.Quest).go_on(hero, 9.0)
+	await _wait(1.0)
+	await _save("quests_running")
+	(hero.get_perk(&"hunting_season") as AugmentPerks.Quest).go_on(hero, 9.0)
+	await _wait(0.5)
+	await _save("quests_complete")
+	hero.augment_offer = PackedStringArray(["echo", "meteor", "colossus"])
+	await _wait(4.0)
+	await _save("quests_waiting")
+	(hud as HUD)._augments.toggle()
+	await _wait(0.25)
+	await _save("quests_refused")
+	hero.blink_to(Arena.fountain_position(hero.team) + Vector3(0.0, 0.0, 14.0))
+	await _wait(1.5)
+	await _save("quests_base")
+
+
 func _ranges(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
 	var input: PlayerController = game.get_node("PlayerController") as PlayerController
 	var hero: Champion = game.local_champion

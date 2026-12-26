@@ -1,6 +1,7 @@
 extends Node
 ## Tries every hero spell, every augment and every item once, alone, and checks that it does what its card says.
-##   godot --headless --audio-driver Dummy --fixed-fps 60 --path . -- --autotest --perk-test [--only=echo,flash]
+##   godot --headless --audio-driver Dummy --fixed-fps 60 --path . -- --autotest --perk-test [--only=echo,flash] [--part=2/6]
+## --part=2/6 does the second of six shares, so that six copies of the game can do all of it at the same time.
 ## --only=duels measures how long it takes to bring a hero down, --only=towers the same with and for towers.
 
 const PHYSICAL: int = GameConst.DamageType.PHYSICAL
@@ -64,30 +65,19 @@ func _ready() -> void:
 	game._spawn_queue.clear()
 	await _seconds(0.2)
 	var only: PackedStringArray = String(NetworkManager.launch_options.get("only", "")).split(",", false)
-	if only.is_empty():
-		await _cards()
-	if only.is_empty() or only.has("abilities"):
-		await _abilities()
-	if only.is_empty() or only.has("updates"):
-		_updates()
-	if only.is_empty() or only.has("colours"):
-		_colours()
-	if only.is_empty() or only.has("rain"):
-		await _rain()
-	if only.is_empty() or only.has("pilons"):
-		await _pilons()
-	if only.is_empty() or only.has("oran"):
-		await _oran()
-	if only.is_empty() or only.has("vote"):
-		await _vote()
-	if only.is_empty() or only.has("effects"):
-		await _effects_shown()
-	if only.is_empty() or only.has("sight"):
-		await _sight()
-	if only.is_empty() or only.has("shop"):
-		await _shop()
-	if only.is_empty() or only.has("profile"):
-		await _profile()
+	var share: PackedStringArray = String(NetworkManager.launch_options.get("part", "1/1")).split("/")
+	var part: int = int(share[0]) - 1
+	var parts: int = int(share[1])
+	var turn: Array[int] = [0]
+	var mine := func(id: String) -> bool:
+		turn[0] += 1
+		return (turn[0] - 1) % parts == part if only.is_empty() else only.has(id)
+	var chapters: Dictionary = {"cards": _cards, "abilities": _abilities, "rain": _rain, "pilons": _pilons, "oran": _oran, "vote": _vote,
+			"effects": _effects_shown, "sight": _sight, "shop": _shop, "profile": _profile, "updates": _updates, "colours": _colours, "strikes": _strikes}
+	for id: String in chapters:
+		if mine.call(id):
+			@warning_ignore("redundant_await")
+			await (chapters[id] as Callable).call()
 	if only.has("duels"):
 		await _duels()
 	if only.has("towers"):
@@ -101,7 +91,7 @@ func _ready() -> void:
 		plan.append(["item", id])
 	var missing: PackedStringArray = []
 	for entry: Array in plan:
-		if not only.is_empty() and not only.has(entry[1]):
+		if not mine.call(entry[1]):
 			continue
 		await _reset("%s %s" % entry)
 		if entry[0] != "spell":
@@ -112,7 +102,7 @@ func _ready() -> void:
 			await call(method)
 		elif entry[0] == "spell" or PerkDB.rule(entry[1]) != null:
 			missing.append(entry[1])
-	if only.is_empty() or only.has("replay"):
+	if mine.call("replay"):
 		await _film()  # Last: it ends the match.
 	if not missing.is_empty():
 		_subject = "tests"
@@ -150,6 +140,32 @@ func _updates() -> void:
 	_check(not text.contains("http") and text.contains(GameConst.GAME_VERSION) and text.ends_with("\n192.168.1.7:7800"), text)
 	Updates.latest = before
 	Updates.has_setup = had_setup
+
+
+## The ring of the attack range tells the truth: whoever touches it is struck at once, whoever stands outside is not.
+func _strikes() -> void:
+	for c: Champion in game.champions:
+		for trunk: bool in [false, true]:
+			await _reset("strikes of " + c.champion_id)
+			var foe: Champion = game.champions.filter(func(other: Champion) -> bool: return other.team != c.team)[0]
+			for other: Champion in game.champions:
+				if other != c and other != foe:  # Nobody stands in between and pushes.
+					_put(other, Vector3(Arena.team_sign(other.team) * 34.0, 0.0, -7.0 + 2.0 * game.champions.find(other)))
+			if trunk:
+				_gain(c, "long_trunk")
+				_check(c.attack_range > c.data.attack_range + 0.5, "Long Trunk reaches no further: %.2f" % c.attack_range)
+			var ring: float = PlayerController.attack_ring(c)
+			for beyond: float in [-0.1, 0.4]:
+				_put(c, Vector3(-4.0, 0.0, 0.0))
+				_put(foe, Vector3(-4.0 + ring + foe.radius + beyond, 0.0, 0.0))
+				foe.health = foe.max_health
+				await _seconds(1.2)  # The last blow has to be over.
+				var before: int = c.swings
+				c.order_attack(foe)
+				await _seconds(0.05)
+				var walked: float = c.planar_distance_to_point(Vector3(-4.0, 0.0, 0.0))
+				_check((c.swings > before) == (beyond < 0.0), "%s strikes with the enemy %.1f from the ring of %.2f: %s, walked %.2f" % [c.champion_id, beyond, ring, c.swings > before, walked])
+				c.order_stop()
 
 
 ## Everybody sees the own team in blue: the same message, two screens.
@@ -749,7 +765,6 @@ func _look_over(kind: String, id: String) -> void:
 		_plain_numbers(subject, AugmentDB.AUGMENTS[id].get("stats", {}))
 	else:
 		hero.gold = 100000
-		hero.has_left_fountain = false
 		hero.blink_to(game.fountain_position(hero.team))
 		_check(hero.buy_item(id) == "" and hero.items.has(id), "cannot be bought")
 		_plain_numbers(hero, ItemDB.get_item(id).get("stats", {}))
@@ -835,7 +850,8 @@ func _cards() -> void:
 	await _seconds(0.1)
 	_check(hero.augment_offer.size() == 3 and hero.augment_round == 3, "rounds come one after the other")
 	# On the battlefield the cards have to wait, until the hero is down.
-	hero.has_left_fountain = true
+	_check(hero.can_shop(), "the hero starts in its base")
+	hero.global_position = Vector3(Arena.team_sign(hero.team) * (Arena.BASE_START_X - 1.0), 0.0, 0.0)
 	var waiting: PackedStringArray = hero.augment_offer.duplicate()
 	game.cmd_augment(0)
 	game.cmd_reroll(0)
@@ -844,12 +860,22 @@ func _cards() -> void:
 	game.cmd_augment(2)
 	_check(hero.augments.size() == 3 and hero.augments[2] == waiting[2], "a choice while down")
 	hero.dead = false
-	hero.has_left_fountain = false
+	hero.global_position = Vector3(-Arena.team_sign(hero.team) * Arena.FOUNTAIN_X, 0.0, 0.0)
+	_check(not hero.can_shop(), "the base of the enemy is no shop")
+	hero.global_position = Arena.fountain_position(hero.team)
+	_check(int(ProjectSettings.get_setting("internationalization/rendering/root_node_layout_direction")) == Window.LAYOUT_DIRECTION_LTR - Window.LAYOUT_DIRECTION_APPLICATION_LOCALE
+			and not get_tree().root.is_layout_rtl(), "a Hebrew Windows would mirror the screen")
+	_check(PlayerController.holds_mouse(true, 1, true, true) and PlayerController.holds_mouse(true, 2, true, true), "the mouse leaves the full screen")
+	_check(not PlayerController.holds_mouse(true, 0, true, true) and not PlayerController.holds_mouse(true, 1, false, true)
+			and not PlayerController.holds_mouse(true, 1, true, false) and not PlayerController.holds_mouse(false, 1, true, true), "the mouse is caught")
 	for id: String in AugmentDB.AUGMENTS:
 		var about: bool = AugmentDB.AUGMENTS[id].has("slot") or AugmentDB.AUGMENTS[id].has("about")
 		_check(about == AugmentDB.title(id).ends_with(")") and not AugmentDB.text(id).contains("{"), "%s names the key of its ability" % id)
 		_check(about == (AugmentDB.keys(id) != "") and (not about or AugmentDB.text(id).contains(AugmentDB.keys(id))), "%s has the key in its text" % id)
 	await _seconds(0.1)
+	# Back home, alive, and not only at the fountain.
+	hero.global_position = Vector3(Arena.team_sign(hero.team) * (Arena.BASE_START_X + 1.0), 0.0, 14.0)
+	_check(hero.can_shop() and not game.is_in_fountain(hero), "the base is more than the fountain")
 	game.cmd_augment(2)
 	await _seconds(0.1)
 	_check(hero.augments.size() == 4 and hero.augment_offer.is_empty(), "four augments, then no more")
@@ -910,14 +936,15 @@ func _grown(c: Champion, level: int) -> void:
 	c.ability_ranks = PackedInt32Array([0, 0, 0, 0])
 	c.skill_points = level
 	c.gold = WORTH[level]
-	c.has_left_fountain = false
+	var stood: Vector3 = c.global_position
+	c.global_position = Arena.fountain_position(c.team)  # Where the shop is.
 	c.rebuild_perks()
 	var brain := BotBrain.new(c)
 	for i: int in range(3):
 		brain._spend_skill_points()
 	for i: int in range(12):
 		brain._shop()
-	c.has_left_fountain = true
+	c.global_position = stood
 	c.gold = 0
 	c.health = c.max_health
 	c.mana = c.max_mana
@@ -1574,7 +1601,6 @@ func _shop() -> void:
 			_check(ItemDB.exists(part), "%s is made of %s, which does not exist" % [id, part])
 			sum += ItemDB.cost(part)
 		_check(sum < ItemDB.cost(id) or sum == 0, "%s costs %d, its parts %d" % [id, ItemDB.cost(id), sum])
-	hero.has_left_fountain = false
 	hero.blink_to(game.fountain_position(hero.team))
 	hero.gold = 1000
 	_check(hero.buy_item("long_sword") == "" and hero.buy_item("ruby_crystal") == "" and hero.gold == 250, "two parts for 750, %d left" % hero.gold)
@@ -1597,12 +1623,12 @@ func _shop() -> void:
 	_check(hero.buy_item("blood_tusk") == "" and hero.items.size() == 4, "a hammer and a fang go into the tusk: %s" % [hero.items])
 	hero.gold = 0
 	_check(hero.sell_item(hero.items.find("blood_tusk")) == "" and hero.gold == int(2800 * GameConst.SELL_RATIO), "sells for %d" % hero.gold)
-	hero.has_left_fountain = true
+	hero.blink_to(Vector3.ZERO)
 	_check(hero.buy_item("dagger") == "not_in_base", "not on the bridge")
 	# Every bot can finish its whole bag.
 	for c: Champion in game.champions:
 		await _reset("shop of " + c.champion_id)
-		c.has_left_fountain = false
+		c.global_position = Arena.fountain_position(c.team)
 		var brain := BotBrain.new(c)
 		for i: int in range(40):
 			c.gold += 700
@@ -2065,7 +2091,7 @@ func _augment_long_migration() -> void:
 	var sheet: Dictionary = _sheet(hero)
 	perk.go_on(hero, 600.0)
 	_is(_sheet(hero)["hp"] - sheet["hp"], 340.0, "health of the prize")
-	_check(perk.done and perk.badge() == 0 and _sheet(hero)["ms"] > sheet["ms"] * 1.1, "faster in the end")
+	_check(perk.done and perk.badge() == Perk.DONE and _sheet(hero)["ms"] > sheet["ms"] * 1.1, "faster in the end")
 
 
 func _augment_hunting_season() -> void:

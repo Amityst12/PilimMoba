@@ -111,6 +111,11 @@ static func team_sign(team: int) -> float:
 	return -1.0 if team == GameConst.TEAM_BLUE else 1.0
 
 
+## The place behind the great crystal of a team, from edge to edge.
+static func is_base(team: int, point: Vector3) -> bool:
+	return point.x * team_sign(team) >= BASE_START_X
+
+
 static func fountain_position(team: int) -> Vector3:
 	return Vector3(FOUNTAIN_X * team_sign(team), 0.0, 0.0)
 
