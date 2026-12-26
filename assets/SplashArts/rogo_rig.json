@@ -8,8 +8,8 @@
  "parts": [
   { "name": "body", "who": "rogo", "on": "", "behind": false, "pivot": [  690,  680 ], "from": [  0,  0,  626,  648 ], "at": [  375.0,  51.0 ], "near": 1.0 },
   { "name": "cloth", "who": "rogo", "on": "body", "behind": false, "pivot": [  738,  468 ], "from": [  193,  651,  118,  150 ], "at": [  678.0,  457.0 ], "sway": 2.2, "seconds": 4.4, "phase": 0.3, "cheer": 3, "waves": 2 },
-  { "name": "fist", "who": "rogo", "on": "body", "behind": false, "pivot": [  912,  228 ], "from": [  0,  651,  190,  219 ], "at": [  888.0,  186.0 ], "sway": 1.8, "seconds": 5.4, "phase": 0.2, "cheer": -5.5, "waves": 2 },
-  { "name": "head", "who": "rogo", "on": "body", "behind": false, "pivot": [  690,  262 ], "from": [  629,  0,  244,  318 ], "at": [  555.0,  23.0 ], "sway": 1.3, "shift": [  0,  -1.4 ], "seconds": 5.4, "cheer": 2, "waves": 2, "blinks": true }
+  { "name": "fist", "who": "rogo", "on": "body", "behind": false, "pivot": [  912,  228 ], "from": [  0,  651,  190,  218 ], "at": [  888.0,  187.0 ], "sway": 1.8, "seconds": 5.4, "phase": 0.2, "cheer": -5.5, "waves": 2 },
+  { "name": "head", "who": "rogo", "on": "body", "behind": false, "pivot": [  690,  262 ], "from": [  629,  0,  244,  316 ], "at": [  555.0,  25.0 ], "sway": 1.3, "shift": [  0,  -1.4 ], "seconds": 5.4, "cheer": 2, "waves": 2, "blinks": true }
  ],
  "people": [],
  "sparks": [

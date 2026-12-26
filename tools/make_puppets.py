@@ -149,7 +149,25 @@ class Puppet:
                 seam = np.where(cv2.dilate(mine, disc(round(8 * self.unit))) > .5, np.clip(rest - thick, 0, 1), 0)
                 self.masks[part["name"]] = np.maximum(mine, seam)
                 self.masks[part["from"]] = rest - seam
+        self.shave()
         self.outlines()
+
+    def shave(self):
+        """Where a map is a little too wide, the sky around a figure would move with it: that is taken off, from outside."""
+        body = (np.max([self.masks[n] for n in self.order], axis=0) > .5).astype(np.uint8)
+        far_out = (cv2.dilate(body, disc(round(3 * self.unit))) == 0).astype(np.float32)
+        deep = (cv2.erode(body, disc(round(9 * self.unit))) > 0).astype(np.float32)
+        sky, flesh = spread(self.guide, far_out), spread(self.guide, deep)
+        soft = cv2.GaussianBlur(self.guide, (0, 0), .8 * self.unit)
+        near, far = np.linalg.norm(soft - sky, axis=-1), np.linalg.norm(soft - flesh, axis=-1)
+        alike = ((near < .12) & (far > near + .10)).astype(np.uint8)
+        off = 1 - body
+        for _ in range(round(8 * self.unit)):
+            off |= cv2.dilate(off, disc(1)) & alike
+        off = cv2.morphologyEx(off, cv2.MORPH_OPEN, disc(1)) & body
+        self.shaved = off.mean()
+        for name in self.order:
+            self.masks[name] = np.where(off > 0, 0, self.masks[name])
 
     def outlines(self):
         """The dark line around a figure goes with it, not with whatever lies behind it."""
@@ -386,7 +404,7 @@ def make(name, source, only_moves):
     make_glow(name, art, (back * 255).astype(np.uint8))
     make_lids(name, art, source)
     puppet.write_rig(boxes, spots)
-    print(name, "%d parts, sheet %dx%d" % (len(layers), sheet.shape[1], sheet.shape[0]))
+    print(name, "%d parts, sheet %dx%d, %.2f%% shaved" % (len(layers), sheet.shape[1], sheet.shape[0], puppet.shaved * 100))
 
 
 def main():

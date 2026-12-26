@@ -16,7 +16,7 @@
   { "name": "cape_left", "who": "erez", "on": "body", "behind": true, "pivot": [  585,  410 ], "from": [  845,  676,  340,  323 ], "at": [  296.93,  345.77 ], "sway": 1.3, "seconds": 5.4, "phase": 0.1, "cheer": 2.5, "waves": 1.5 },
   { "name": "cape_right", "who": "erez", "on": "body", "behind": true, "pivot": [  810,  390 ], "from": [  939,  0,  299,  424 ], "at": [  745.26,  316.47 ], "sway": -1.3, "seconds": 5.4, "phase": 0.25, "cheer": -2.5, "waves": 1.5 },
   { "name": "cape_middle", "who": "erez", "on": "body", "behind": true, "pivot": [  690,  600 ], "from": [  927,  1010,  227,  146 ], "at": [  576.28,  560.65 ] },
-  { "name": "head", "who": "erez", "on": "body", "behind": false, "pivot": [  678,  225 ], "from": [  576,  1010,  119,  205 ], "at": [  619.26,  59.58 ], "sway": 1.2, "shift": [  0,  -1.2 ], "seconds": 5.2, "cheer": -2, "waves": 1, "blinks": true },
+  { "name": "head", "who": "erez", "on": "body", "behind": false, "pivot": [  678,  225 ], "from": [  576,  1010,  119,  204 ], "at": [  619.26,  60.56 ], "sway": 1.2, "shift": [  0,  -1.2 ], "seconds": 5.2, "cheer": -2, "waves": 1, "blinks": true },
   { "name": "sword", "who": "erez", "on": "body", "behind": false, "pivot": [  498,  405 ], "from": [  497,  0,  439,  577 ], "at": [  140.65,  -18.56 ], "sway": 1.0, "seconds": 5.2, "phase": 0.15, "cheer": -3 }
  ],
  "people": [],

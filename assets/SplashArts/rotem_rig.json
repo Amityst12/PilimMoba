@@ -6,19 +6,19 @@
  "unit": 1.0,
  "back": -0.4,
  "parts": [
-  { "name": "ball_far", "who": "rotem", "on": "", "behind": false, "pivot": [  935,  122 ], "from": [  0,  1186,  204,  83 ], "at": [  755.0,  67.0 ], "sway": 1.5, "shift": [  3,  5 ], "seconds": 5.2, "near": 0.25 },
-  { "name": "ball_small", "who": "rotem", "on": "", "behind": false, "pivot": [  852,  160 ], "from": [  322,  1186,  27,  26 ], "at": [  839.0,  147.0 ], "shift": [  2,  4 ], "seconds": 4.3, "phase": 0.4, "near": 0.2 },
-  { "name": "ball_left", "who": "rotem", "on": "", "behind": false, "pivot": [  195,  232 ], "from": [  207,  1186,  112,  61 ], "at": [  170.0,  191.0 ], "sway": 1.5, "shift": [  2,  5 ], "seconds": 4.8, "phase": 0.7, "near": 0.35 },
+  { "name": "ball_far", "who": "rotem", "on": "", "behind": false, "pivot": [  935,  122 ], "from": [  0,  1184,  203,  83 ], "at": [  756.0,  67.0 ], "sway": 1.5, "shift": [  3,  5 ], "seconds": 5.2, "near": 0.25 },
+  { "name": "ball_small", "who": "rotem", "on": "", "behind": false, "pivot": [  852,  160 ], "from": [  320,  1184,  27,  26 ], "at": [  839.0,  147.0 ], "shift": [  2,  4 ], "seconds": 4.3, "phase": 0.4, "near": 0.2 },
+  { "name": "ball_left", "who": "rotem", "on": "", "behind": false, "pivot": [  195,  232 ], "from": [  206,  1184,  111,  61 ], "at": [  171.0,  191.0 ], "sway": 1.5, "shift": [  2,  5 ], "seconds": 4.8, "phase": 0.7, "near": 0.35 },
   { "name": "aria", "who": "rotem", "on": "", "behind": false, "pivot": [  370,  230 ], "from": [  0,  593,  327,  369 ], "at": [  225.0,  58.0 ], "sway": 0.9, "shift": [  1,  6 ], "seconds": 6.0, "near": 0.55, "cheer": 1 },
-  { "name": "aria_ear_left", "who": "rotem", "on": "aria", "behind": true, "pivot": [  285,  135 ], "from": [  656,  593,  370,  218 ], "at": [  -30.0,  -15.0 ], "sway": 1.6, "seconds": 6.0, "phase": 0.16, "cheer": 3.5, "waves": 2 },
-  { "name": "aria_ear_right", "who": "rotem", "on": "aria", "behind": true, "pivot": [  408,  128 ], "from": [  198,  965,  469,  212 ], "at": [  346.0,  -30.0 ], "sway": -1.6, "seconds": 6.0, "phase": 0.16, "cheer": -3.5, "waves": 2 },
-  { "name": "bunny", "who": "rotem", "on": "", "behind": false, "pivot": [  420,  720 ], "from": [  0,  965,  195,  218 ], "at": [  333.0,  532.0 ], "near": 0.8 },
+  { "name": "aria_ear_left", "who": "rotem", "on": "aria", "behind": true, "pivot": [  285,  135 ], "from": [  656,  593,  370,  217 ], "at": [  -30.0,  -14.0 ], "sway": 1.6, "seconds": 6.0, "phase": 0.16, "cheer": 3.5, "waves": 2 },
+  { "name": "aria_ear_right", "who": "rotem", "on": "aria", "behind": true, "pivot": [  408,  128 ], "from": [  197,  965,  469,  212 ], "at": [  346.0,  -30.0 ], "sway": -1.6, "seconds": 6.0, "phase": 0.16, "cheer": -3.5, "waves": 2 },
+  { "name": "bunny", "who": "rotem", "on": "", "behind": false, "pivot": [  420,  720 ], "from": [  0,  965,  194,  216 ], "at": [  334.0,  532.0 ], "near": 0.8 },
   { "name": "body", "who": "rotem", "on": "", "behind": false, "pivot": [  690,  700 ], "from": [  0,  0,  549,  590 ], "at": [  432.0,  206.0 ], "near": 1.0 },
   { "name": "head", "who": "rotem", "on": "body", "behind": false, "pivot": [  688,  352 ], "from": [  330,  593,  323,  331 ], "at": [  498.0,  68.0 ], "sway": 1.4, "shift": [  0,  -1.2 ], "seconds": 5.0, "cheer": -2, "waves": 1, "blinks": true },
-  { "name": "flower", "who": "rotem", "on": "head", "behind": false, "pivot": [  742,  184 ], "from": [  1013,  965,  107,  122 ], "at": [  701.0,  99.0 ], "sway": 2.4, "seconds": 5.0, "phase": 0.2 },
-  { "name": "scarf", "who": "rotem", "on": "body", "behind": false, "pivot": [  660,  350 ], "from": [  670,  965,  211,  149 ], "at": [  569.0,  321.0 ] },
+  { "name": "flower", "who": "rotem", "on": "head", "behind": false, "pivot": [  742,  184 ], "from": [  1012,  965,  107,  122 ], "at": [  701.0,  99.0 ], "sway": 2.4, "seconds": 5.0, "phase": 0.2 },
+  { "name": "scarf", "who": "rotem", "on": "body", "behind": false, "pivot": [  660,  350 ], "from": [  669,  965,  211,  149 ], "at": [  569.0,  321.0 ] },
   { "name": "spear", "who": "rotem", "on": "body", "behind": false, "pivot": [  948,  385 ], "from": [  552,  0,  414,  379 ], "at": [  851.0,  152.0 ], "sway": 1.8, "seconds": 5.0, "phase": 0.12, "cheer": -4 },
-  { "name": "paw", "who": "rotem", "on": "body", "behind": false, "pivot": [  496,  486 ], "from": [  884,  965,  126,  145 ], "at": [  375.0,  382.0 ], "sway": 3.5, "seconds": 5.0, "phase": 0.3, "cheer": 6.5, "waves": 2 }
+  { "name": "paw", "who": "rotem", "on": "body", "behind": false, "pivot": [  496,  486 ], "from": [  883,  965,  126,  145 ], "at": [  375.0,  382.0 ], "sway": 3.5, "seconds": 5.0, "phase": 0.3, "cheer": 6.5, "waves": 2 }
  ],
  "people": [],
  "sparks": []
