@@ -5,7 +5,7 @@ extends Node
 ##   host:   --mirror-probe=<folder> --host --hidden --port=N --hero=erez --steps=hero
 ##   guest:  --mirror-probe=<folder> --join=127.0.0.1 --port=N --hero=erez
 ## Steps: hero (walking, attacks and abilities), spells, items, states, screens, augments, bags, arena, end, or single names.
-## With --against the two are enemies, with --dark the night is on.
+## With --against the two are enemies, with --dark the night is on, with --longer=0.5 they look half a second later.
 ## Without a window the effects are made all the same, so that they can be counted. With a window and --pictures each
 ## computer also keeps a picture of every step and of the shop, the cards, the table and the end.
 
@@ -19,7 +19,10 @@ var _notes: Dictionary = {}
 var _all: Dictionary = {}      # Step -> everything of it.
 var _popups: Array = []
 var _over: bool = false
+var _flags: Dictionary = {}     # Of every hero, and when they changed.
+var _changes: Array = []
 var _ready_there: bool = false
+var _counts_there: bool = false
 
 
 func _init() -> void:
@@ -127,6 +130,11 @@ func _on_node(node: Node) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _counting and Game.current != null:  # Both run on one computer, so they share a clock.
+		for c: Champion in Game.current.champions:
+			if int(_flags.get(c.net_id, 0)) != c.status_flags:
+				_flags[c.net_id] = c.status_flags
+				_changes.append([c.net_id, c.status_flags, roundi(Time.get_unix_time_from_system() * 1000.0)])
 	if not _counting or not is_instance_valid(OverheadOverlay.current):
 		return
 	for popup: Dictionary in OverheadOverlay.current._popups:
@@ -155,8 +163,20 @@ func _begin(step: String, actor: int) -> void:
 	_now = "%s|%s" % [step, "own" if actor == multiplayer.get_unique_id() else "other"]
 	_counts = {}
 	_notes = {}
+	_changes = []
 	_popups = OverheadOverlay.current._popups.map(func(popup: Dictionary) -> Vector3: return popup["world_pos"])
 	_counting = true
+	if _who == "guest":
+		_counting_too.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _counting_too() -> void:
+	_counts_there = true
+
+
+@rpc("authority", "call_local", "reliable")
+func _go(step: String, actor: int) -> void:
 	if actor == multiplayer.get_unique_id():
 		_act(step)
 
@@ -164,7 +184,7 @@ func _begin(step: String, actor: int) -> void:
 @rpc("authority", "call_local", "reliable")
 func _end(hero_id: int) -> void:
 	_counting = false
-	_all[_now] = {"counts": _counts, "notes": _notes, "units": _units(), "screen": _screen(), "hero": hero_id}
+	_all[_now] = {"counts": _counts, "notes": _notes, "units": _units(), "screen": _screen(), "hero": hero_id, "changes": _changes}
 	_photo(_now)
 
 
@@ -206,11 +226,12 @@ func _direct() -> void:
 			_prepare(game, me, step)
 			_look_at.rpc(me.net_id)
 			await _wait(0.3 if quick else 0.45)
+			_counts_there = false
 			_begin.rpc(step, me.owner_peer_id)
-			if not quick:
-				await _wait(0.15)  # Whatever happens now must not overtake the message on a bad line.
+			_check(await _until(func() -> bool: return _counts_there, 5.0), "the guest does not count")  # Nothing may overtake this on a bad line.
+			_go.rpc(step, me.owner_peer_id)
 			_happen(game, me, step)
-			await _wait(0.45 if quick else 6.5 if step in ["rain", "end"] else 1.7)
+			await _wait(0.45 if quick else 6.5 if step in ["rain", "end"] else 1.7 + float(NetworkManager.launch_options.get("longer", 0.0)))
 			_end.rpc(me.net_id)
 			if step == "end":
 				return

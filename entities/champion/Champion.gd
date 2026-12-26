@@ -154,7 +154,8 @@ var dash_color: Color = Color(0.7, 0.85, 1.0)
 var shield_style: String = ""
 var shield_color: Color = Color(0.55, 0.8, 1.0)
 var _dash_ribbon: Node3D
-var _dash_heard: bool = false  # A guest may get the whole of a short dash between two pictures.
+var _dash_heard_until: int = 0  # A guest may get the whole of a short dash between two updates; the message of it always comes.
+var _dash_seen_at: int = -1000
 var _charge_fx: Node3D
 var _dash_linger: float = 0.0
 var _ghost_left: float = 0.0
@@ -1453,16 +1454,22 @@ func _process(delta: float) -> void:
 		_update_charge_fx()
 
 
-## However short it is and whatever gets lost on the way: a dash is seen for at least one picture.
+## The message of a dash. It holds the trail until the first fast update comes, or for a moment if none ever does. When
+## it is the later of the two, the dash has been seen already.
 func hear_of_dash() -> void:
-	_dash_heard = true
+	var now: int = Time.get_ticks_msec()
+	if _dash_ribbon == null and now - _dash_seen_at > 600:
+		_dash_heard_until = now + 180
 
 
 ## A dash leaves afterimages and a streak of light, and lands with its own effect.
 func _update_dash_fx(delta: float) -> void:
-	var fast: bool = _dash_heard or Vector2(net_velocity.x, net_velocity.z).length() > DASH_FX_SPEED
-	_dash_heard = false
-	if not dead and fast:
+	var now: int = Time.get_ticks_msec()
+	var fast: bool = Vector2(net_velocity.x, net_velocity.z).length() > DASH_FX_SPEED
+	if fast:
+		_dash_seen_at = now
+		_dash_heard_until = 0
+	if not dead and (fast or now < _dash_heard_until):
 		if _dash_ribbon == null:
 			_dash_ribbon = Node3D.new()
 			visual.add_child(_dash_ribbon)

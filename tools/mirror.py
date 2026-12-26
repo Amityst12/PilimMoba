@@ -36,6 +36,7 @@ def words(texts):
 def main():
     found = collections.defaultdict(list)
     steps = 0
+    late = []
     for folder in sys.argv[1:]:
         name = re.split(r"[\\/]", folder.rstrip("\\/"))[-1]
         host, guest = (json.load(open(f"{folder}/{who}.json", encoding="utf-8")) for who in ("host", "guest"))
@@ -50,11 +51,19 @@ def main():
                 if not a or not b:
                     found["MISSING STEP"].append(where)
                     continue
+                left = list(b.get("changes", []))
+                for unit, flags, when in a.get("changes", []):
+                    there = next((one for one in left if one[:2] == [unit, flags]), None)
+                    if there:
+                        left.remove(there)
+                        late.append((there[2] - when, f"{where} {unit} {flags}"))
                 turn = "the host's turn" if mine == "own" else "the guest's turn"
                 for key in sorted(set(a["counts"]) | set(b["counts"])) if step != "curtain" else ():  # There the rehearsal is on.
                     left, right = a["counts"].get(key, 0), b["counts"].get(key, 0)
                     if (left == 0) != (right == 0) and not re.search("^(refused|recap)|aim_marker|over a head|sound (click|hover)$", key):  # For the player alone.
                         found[f"MOMENT only {'host' if right == 0 else 'guest'}: {key}"].append(f"{where} ({turn}) {left}/{right}")
+                    elif left != right and left and right and not re.search("CPUParticles3D|Sprite3D|over a head|sound (step|pilon)", key):
+                        found[f"NUMBER {key}"].append(f"{where} ({turn}) {left}/{right}")
                 for unit, one in list(a["units"].items()) + list(b["units"].items()):
                     if "IS GONE" in str(one.get("looks")) + str(one.get("auras")):
                         found["A LOOK IS GONE"].append(f"{where} ({turn}): {one['looks']} {one['auras']}")
@@ -82,6 +91,9 @@ def main():
                     for text in (right - left):
                         found[f"TEXT {part} {view}, only guest"].append(f"{where}: {text[:170]!r}")
     print(f"{steps} steps in {len(sys.argv) - 1} folders, {len(found)} kinds of differences")
+    if late:
+        late.sort()
+        print(f"{len(late)} changes of a status reached the guest after {late[len(late) // 2][0]} ms (middle), {late[len(late) * 9 // 10][0]} ms (slowest tenth), {late[-1][0]} ms (the slowest: {late[-1][1]})")
     for kind, places in sorted(found.items(), key=lambda item: (item[0].split()[0], -len(item[1]))):
         print(f"\n{kind}: {len(places)}")
         for place in places[:3]:
