@@ -69,6 +69,7 @@ var _quality_override: int = -1
 
 
 func _ready() -> void:
+	TranslationServer.set_locale("en")  # Like all texts here. In a Hebrew Windows "679 / 824" came out as "824 / 679".
 	DisplayServer.window_set_title.call_deferred(ProjectSettings.get_setting("application/config/name"))  # Without "(DEBUG)".
 	load_settings()
 	Keys.apply(keys)
