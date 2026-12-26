@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/duckduck_back.webp-1096186772d0c0a6202b9b2648
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.93
+compress/lossy_quality=0.98
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
