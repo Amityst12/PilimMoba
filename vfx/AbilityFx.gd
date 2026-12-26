@@ -568,6 +568,13 @@ static func shout(root: Node, from: Vector3, dir: Vector3, reach: float, degrees
 	shout_word(root, "REPORT!", mouth, from + dir * reach * 0.52 + Vector3(0.0, 3.3, 0.0), Color(0.95, 0.80, 1.0), 1.3)
 
 
+## The next shield of this hero looks like this ability, also for somebody who sees him only later.
+static func take_shield(champion: Champion, ability: AbilityData) -> void:
+	champion.shield_style = String(ability.id)
+	champion.shield_color = ability.color
+	champion.renew_bubble()
+
+
 # --- Casts ----------------------------------------------------------------------------------------
 
 ## Played on every client the moment a champion starts casting.
@@ -582,9 +589,7 @@ static func cast(champion: Champion, ability: AbilityData) -> void:
 		champion.dash_style = String(ability.id)
 		champion.dash_color = color
 	elif ability is SelfBuffAbility or ability.id == &"midnight_feathers":
-		champion.shield_style = String(ability.id)
-		champion.shield_color = color
-		champion.renew_bubble()
+		take_shield(champion, ability)
 	if ability.is_ultimate:
 		ground(root, pos, 3.4, Ground.RUNE, color, 0.25, 0.55, 0.5, 5.0)
 		wall(root, pos, 3.3, 3.6, color, 0.6)

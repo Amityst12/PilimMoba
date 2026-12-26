@@ -11,6 +11,7 @@ const FALL_HEIGHT: float = 7.0
 var hero: Champion
 var left: float = 6.0
 var color: Color = Color.WHITE
+var grace: float = 0.5  ## Until then a missing shield means nothing: on the screen of a guest it may come a moment after him.
 
 var _model: RiggedChampionModel
 var _age: float = 0.0
@@ -60,7 +61,7 @@ func _process(delta: float) -> void:
 		_land()
 	if _leaving:
 		return
-	if _glass and _age > 0.5 and hero.shield <= 0.0:
+	if _glass and _age > grace and hero.shield <= 0.0:
 		_break_glass()
 	if left <= 0.0 or hero.dead:
 		_leave()

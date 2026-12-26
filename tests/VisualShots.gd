@@ -82,13 +82,16 @@ func _run() -> void:
 		await _approvals()
 		get_tree().quit()
 		return
+	if NetworkManager.launch_options.has("join") and "partner" in shot_list:
+		await _partner_guest()
+		return
 	if NetworkManager.launch_options.has("join"):
 		await _observe()
 		return
 	var with_client: bool = NetworkManager.launch_options.has("wait-client")
 	var me: String = String(NetworkManager.launch_options.get("as", "Shots"))  # For example a name in Hebrew.
 	if with_client:
-		NetworkManager.host(GameConst.DEFAULT_PORT, me)
+		NetworkManager.host(int(NetworkManager.launch_options.get("port", GameConst.DEFAULT_PORT)), me)
 	elif NetworkManager.launch_options.has("hosted"):  # With --bind=127.0.0.1 --hidden: a lobby others could join.
 		NetworkManager.host(25390, me)
 	else:
@@ -138,6 +141,11 @@ func _run() -> void:
 	if NetworkManager.launch_options.has("look"):  # --look=2: everybody wears the third look.
 		for id: int in NetworkManager.players:
 			NetworkManager.players[id]["look"] = int(NetworkManager.launch_options["look"])
+	if "partner" in shot_list:  # The host is Edgy, the guest an enemy.
+		for bot: int in range(4):
+			NetworkManager.request_add_bot(GameConst.TEAM_BLUE if bot % 2 == 0 else GameConst.TEAM_RED)
+		NetworkManager.request_mix()
+		await _wait(1.0)
 	NetworkManager.start_match()
 	if "loading" in shot_list:
 		await _wait(0.72)
@@ -338,6 +346,8 @@ func _run() -> void:
 				await _all_looks()
 			"portraits":
 				await _portraits()
+			"partner":
+				await _partner_host(game)
 			"companion":
 				await _companion(game, rig)
 			"poses":
@@ -1362,6 +1372,75 @@ func _poses(id: StringName) -> void:
 	viewport.queue_free()
 
 
+## Two copies: --shot-list=partner --fog --wait-client --hero=edgy --port=N and --shot-list=partner --fog --join=127.0.0.1 --port=N.
+## Edgy calls Yogev in the dark, then the guest comes near, then he calls him again before the eyes of the guest.
+func _partner_spot(hero: Champion) -> Vector3:
+	return Vector3(12.0 * Arena.team_sign(hero.team), 0.0, 0.0)
+
+
+func _partner_host(game: Game) -> void:
+	var hero: Champion = game.local_champion
+	var guest: Champion = null
+	for champion: Champion in game.champions:
+		champion.brain = null
+		champion.order_stop()
+		if champion.owner_peer_id > 1:
+			guest = champion
+	print("PARTNER host: hero %s team %d, guest team %d" % [hero.data.id, hero.team, guest.team])
+	hero.level = 11
+	hero.ability_ranks = PackedInt32Array([1, 1, 1, 1])
+	await _wait(4.0)  # Everybody has landed.
+	hero.global_position = _partner_spot(hero)
+	await _wait(1.0)
+	hero.mana = hero.max_mana
+	print("PARTNER host: dark cast '%s' at %.1f" % [hero.try_cast(3, hero.global_position + Vector3.RIGHT, -1), game.game_time])
+	await _wait(2.5)
+	guest.blink_to(_partner_spot(hero) + Vector3(-7.0 * Arena.team_sign(hero.team), 0.0, 0.0))
+	print("PARTNER host: guest comes at %.1f" % game.game_time)
+	await _wait(6.0)
+	hero.cooldown_ends[3] = 0.0
+	hero.mana = hero.max_mana
+	print("PARTNER host: bright cast '%s' at %.1f" % [hero.try_cast(3, hero.global_position + Vector3.RIGHT, -1), game.game_time])
+	await _wait(1.0)
+	hero.order_move(_partner_spot(hero) + Vector3(0.0, 0.0, 3.0))
+	await _wait(1.5)
+	hero.statuses.shield = 0.0
+	hero.shield = 0.0
+	print("PARTNER host: shield gone at %.1f" % game.game_time)
+	await _wait(6.0)
+
+
+func _partner_guest() -> void:
+	while Game.current == null or Game.current.phase != Game.Phase.PLAYING or LoadingScreen.current != null or Game.current.local_champion == null:
+		await _wait(0.1)
+	var game: Game = Game.current
+	var hero: Champion = game.champions.filter(func(c: Champion) -> bool: return c.data.id == &"edgy" and c.team != game.local_team())[0]
+	var spot: Vector3 = _partner_spot(hero)
+	(game.get_node("HUD") as CanvasLayer).visible = false
+	await _look(game.camera_rig, spot + Vector3(0.0, 0.6, 0.0), 15.0)
+	var before: String = ""
+	var strange: Dictionary = {}
+	var shots: int = 0
+	var end: int = Time.get_ticks_msec() + 26000
+	while Time.get_ticks_msec() < end and is_instance_valid(game) and Game.current == game:
+		await get_tree().process_frame
+		var friend := hero.get_node_or_null("Companion") as Companion
+		var state: String = "hero %s, Yogev %s" % ["seen" if game.sight.shows(hero) and hero.visible else "dark",
+				"nowhere" if friend == null else "%s, glass %s" % ["seen" if friend.visible else "hidden", friend._glass]]
+		if not game.sight.shows(hero):
+			for effect: Node in game.local_fx_root().get_children():
+				if effect is Node3D and (effect as Node3D).global_position.distance_to(spot) < 6.0:
+					strange[effect.get_class() + " " + effect.name.left(12)] = true
+		if state != before:
+			before = state
+			print("PARTNER guest %.1f: %s, %.1f left" % [game.game_time, state, friend.left if friend else 0.0])
+			await _wait(0.35)
+			shots += 1
+			await _save("guest_%d" % shots)
+	print("PARTNER guest: effects seen in the dark: %s" % [strange.keys()])
+	get_tree().quit()
+
+
 ## Yogev: lands, runs along, his glass breaks, he leaves.
 func _companion(game: Game, rig: CameraRig) -> void:
 	var hero: Champion = null
@@ -1375,8 +1454,9 @@ func _companion(game: Game, rig: CameraRig) -> void:
 	hero.level = 11
 	hero.ability_ranks = PackedInt32Array([1, 1, 1, 1])
 	hero.mana = hero.max_mana
-	var start := Vector3(-2.0, 0.0, 0.0)
-	await _look(rig, Vector3(0.0, 0.6, 0.0), 15.0)
+	var middle := Vector3(float(NetworkManager.launch_options.get("at", "0")), 0.0, 0.0)  # Effects belong to him, not to the middle of the map.
+	var start: Vector3 = middle + Vector3(-2.0, 0.0, 0.0)
+	await _look(rig, Vector3(float(NetworkManager.launch_options.get("watch", str(middle.x))), 0.6, 0.0), 15.0)
 	for attempt: int in range(40):  # He may still be on his flight to the bridge, which would carry him away again.
 		hero.order_stop()
 		hero.global_position = start
@@ -1386,7 +1466,15 @@ func _companion(game: Game, rig: CameraRig) -> void:
 	hero.visual.rotation.y = -PI * 0.5
 	game.sight.set_physics_process(false)  # Nobody comes into sight or leaves it; with --dark he stays unseen all the time.
 	hero.visible = not NetworkManager.launch_options.has("dark")
+	if NetworkManager.launch_options.has("speed"):
+		await _measure("alone", 2.0)
 	_results.append("COMPANION cast '%s'" % hero.try_cast(3, Vector3(4.0, 0.0, 0.0), -1))
+	if NetworkManager.launch_options.has("speed"):
+		await _measure("with him, landing and broken glass", 1.6)
+		hero.statuses.shield = 0.0
+		hero.shield = 0.0
+		await _measure("after the glass", 1.0)
+		return
 	var steps: Array = [[0.12, "falls"], [0.16, "lands"], [0.5, "stands"], [0.9, "runs"], [0.5, "turns"], [0.5, "broken"], [1.5, "still"], [-0.05, "leaves"], [0.5, "gone"]]
 	for step: Array in steps:
 		if step[0] < 0.0:  # The clock of the match runs slower than ours while pictures are saved.
@@ -1399,9 +1487,9 @@ func _companion(game: Game, rig: CameraRig) -> void:
 		_results.append("COMPANION %s at %.1f, hero shown %s, friend shown %s, %.1f left" % [step[1], game.game_time, hero.visual.is_visible_in_tree(), friend != null and friend.visible, friend.left if friend else 0.0])
 		match step[1]:
 			"stands":
-				hero.order_move(Vector3(5.0, 0.0, 0.0))
+				hero.order_move(middle + Vector3(5.0, 0.0, 0.0))
 			"runs":
-				hero.order_move(Vector3(-1.0, 0.0, 1.0))
+				hero.order_move(middle + Vector3(-1.0, 0.0, 1.0))
 			"turns":
 				hero.statuses.shield = 0.0
 				hero.shield = 0.0

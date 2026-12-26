@@ -1438,6 +1438,8 @@ func _rpc_ability_cast(champion_id: int, slot: int, pos: Vector3) -> void:
 		Companion.call_for(champion, ability as SelfBuffAbility)  # Also in the dark: he may run into the light later.
 	if sight.shows(champion):
 		AbilityFx.cast(champion, ability)
+	elif ability is SelfBuffAbility:
+		AbilityFx.take_shield(champion, ability)
 	if ability.is_ultimate and not Voices.say(String(champion.data.id), "ult", champion.team):
 		# The hero's own battle cry, if he has one and no friend has recorded a better one.
 		Sfx.cry(String(champion.data.id) + "_shout", pos, 1.6, 2.5)

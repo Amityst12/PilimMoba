@@ -246,6 +246,9 @@ static func burst(parent: Node, pos: Vector3, color: Color, amount: int = 16, sp
 
 static func _particles(amount: int, speed: float, lifetime: float, gravity: float) -> CPUParticles3D:
 	var particles := CPUParticles3D.new()
+	# New particles start on their own as soon as they are in the tree, which is before they stand in their place: they
+	# would all burst in the middle of the map. Whoever makes them starts them.
+	particles.emitting = false
 	particles.one_shot = true
 	particles.explosiveness = 0.95
 	particles.amount = maxi(1, amount)

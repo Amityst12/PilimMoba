@@ -178,7 +178,10 @@ func _plan_rehearsal(game: Game) -> void:
 				if ability.id == &"jumbo_jet":
 					_rehearsal.append(func() -> void: AbilityFx.mount(_hero, 0.3))
 				elif ability is SelfBuffAbility and (ability as SelfBuffAbility).companion != null:
-					_rehearsal.append(func() -> void: Companion.call_for(_hero, ability as SelfBuffAbility, 0.3))
+					_rehearsal.append(func() -> void:
+						var guest := Companion.call_for(_hero, ability as SelfBuffAbility, 0.3)
+						if guest:
+							guest.grace = 0.1)  # The broken glass as well.
 				elif ability.id == &"eye_in_the_sky":
 					_rehearsal.append(func() -> void: AbilityFx.send_drone(stage, at, at, 0.3))
 			_rehearsal.append(func() -> void:
