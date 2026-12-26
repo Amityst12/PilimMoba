@@ -2011,6 +2011,9 @@ func _augment_everybody_is_invited() -> void:
 	hero.try_cast(3, Vector3.ZERO, -1)
 	await _seconds(0.2)
 	_is(shooter.statuses.shield, 375.0, "the shield of the friend", 0.05)
+	var guard := hero.get_ability(3) as SelfBuffAbility
+	_check(guard.id == &"yo_guard" and guard.companion != null and guard.companion.can_instantiate(), "nobody comes to help")
+	_check(guard.self_effects[0].duration == guard.shield_duration, "Yogev leaves before his speed ends")
 	_check(mage.statuses.shield == 0.0, "nobody far away")
 
 

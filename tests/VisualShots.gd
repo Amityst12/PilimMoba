@@ -117,7 +117,7 @@ func _run() -> void:
 	if NetworkManager.launch_options.has("hero"):
 		NetworkManager.request_champion(String(NetworkManager.launch_options["hero"]))
 	await _wait(float(NetworkManager.launch_options.get("lobby-time", 0.3)))
-	if "linepair" in shot_list or "kits" in shot_list or "own" in shot_list or "wheel" in shot_list or "feel" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list or "light" in shot_list or "angles" in shot_list or "sides" in shot_list:
+	if "linepair" in shot_list or "companion" in shot_list or "kits" in shot_list or "own" in shot_list or "wheel" in shot_list or "feel" in shot_list or "reach" in shot_list or "siege" in shot_list or "charge" in shot_list or "light" in shot_list or "angles" in shot_list or "sides" in shot_list:
 		await _fill_lobby()
 	if "film" in shot_list:
 		await _film_lobby()
@@ -338,6 +338,8 @@ func _run() -> void:
 				await _all_looks()
 			"portraits":
 				await _portraits()
+			"companion":
+				await _companion(game, rig)
 			"poses":
 				await _poses(StringName(NetworkManager.launch_options.get("hero", "erez")))
 			"moments":
@@ -1340,7 +1342,8 @@ func _poses(id: StringName) -> void:
 	viewport.size = Vector2i(460, 460)
 	var camera: Camera3D = viewport.find_children("*", "Camera3D", true, false)[0]
 	camera.fov = 30.0
-	var model := ChampionDB.get_champion(id).model_scene.instantiate() as RiggedChampionModel
+	var other: String = NetworkManager.launch_options.get("model", "")  # Somebody who is no hero, such as Yogev.
+	var model := (ChampionDB.get_champion(id).model_scene if other == "" else load("res://entities/champion/models/%sModel.tscn" % other) as PackedScene).instantiate() as RiggedChampionModel
 	viewport.add_child(model)
 	await get_tree().process_frame
 	model.set_process(false)
@@ -1357,6 +1360,53 @@ func _poses(id: StringName) -> void:
 				await RenderingServer.frame_post_draw
 				viewport.get_texture().get_image().save_png("%s/pose_%s_%d_%s.png" % [_dir, clip.validate_filename(), roundi(part * 100.0), view])
 	viewport.queue_free()
+
+
+## Yogev: lands, runs along, his glass breaks, he leaves.
+func _companion(game: Game, rig: CameraRig) -> void:
+	var hero: Champion = null
+	for champion: Champion in game.champions:
+		champion.brain = null
+		champion.order_stop()
+		champion.global_position = Vector3(-40.0 + 2.0 * champion.net_id, 0.0, 9.0)
+		if champion.data.id == &"edgy":
+			hero = champion
+	hero.look = int(NetworkManager.launch_options.get("look", "0"))
+	hero.level = 11
+	hero.ability_ranks = PackedInt32Array([1, 1, 1, 1])
+	hero.mana = hero.max_mana
+	var start := Vector3(-2.0, 0.0, 0.0)
+	await _look(rig, Vector3(0.0, 0.6, 0.0), 15.0)
+	for attempt: int in range(40):  # He may still be on his flight to the bridge, which would carry him away again.
+		hero.order_stop()
+		hero.global_position = start
+		await _wait(0.4)
+		if hero.global_position.distance_to(start) < 0.2:
+			break
+	hero.visual.rotation.y = -PI * 0.5
+	game.sight.set_physics_process(false)  # Nobody comes into sight or leaves it; with --dark he stays unseen all the time.
+	hero.visible = not NetworkManager.launch_options.has("dark")
+	_results.append("COMPANION cast '%s'" % hero.try_cast(3, Vector3(4.0, 0.0, 0.0), -1))
+	var steps: Array = [[0.12, "falls"], [0.16, "lands"], [0.5, "stands"], [0.9, "runs"], [0.5, "turns"], [0.5, "broken"], [1.5, "still"], [-0.05, "leaves"], [0.5, "gone"]]
+	for step: Array in steps:
+		if step[0] < 0.0:  # The clock of the match runs slower than ours while pictures are saved.
+			while hero.get_node_or_null("Companion") != null and (hero.get_node("Companion") as Companion).left > step[0]:
+				await get_tree().process_frame
+		else:
+			await _wait(step[0])
+		await _save("companion_" + step[1])
+		var friend := hero.get_node_or_null("Companion") as Companion
+		_results.append("COMPANION %s at %.1f, hero shown %s, friend shown %s, %.1f left" % [step[1], game.game_time, hero.visual.is_visible_in_tree(), friend != null and friend.visible, friend.left if friend else 0.0])
+		match step[1]:
+			"stands":
+				hero.order_move(Vector3(5.0, 0.0, 0.0))
+			"runs":
+				hero.order_move(Vector3(-1.0, 0.0, 1.0))
+			"turns":
+				hero.statuses.shield = 0.0
+				hero.shield = 0.0
+	await _wait(1.0)
+	_results.append("COMPANION left behind: %s" % [hero.get_node_or_null("Companion") != null])
 
 
 ## Every hero in every colour, on one sheet.

@@ -9,6 +9,7 @@ const RUN_REFERENCE_SPEED: float = 4.8
 
 ## File name (without extension) in assets/models.
 @export var model_file: String = ""
+@export var wears_looks_of: String = ""  ## The hero whose looks (SkinDB) it wears, if it is not one itself.
 
 var look: int = 0  ## Which colours it wears (SkinDB). Set it before the model enters the tree.
 
@@ -38,7 +39,7 @@ func _ready() -> void:
 	var scene: Node3D = (load("res://assets/models/%s.glb" % model_file) as PackedScene).instantiate() as Node3D
 	add_child(scene)
 	ModelLib.apply_character_materials(scene)
-	SkinDB.dress(scene, model_file.trim_prefix("champ_"), look)
+	SkinDB.dress(scene, wears_looks_of if wears_looks_of != "" else model_file.trim_prefix("champ_"), look)
 	anim = scene.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	anim.playback_default_blend_time = 0.14
 	var node: Node = get_parent()

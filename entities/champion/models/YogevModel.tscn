@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://entities/champion/RiggedChampionModel.gd" id="1_model"]
+
+[node name="YogevModel" type="Node3D"]
+script = ExtResource("1_model")
+model_file = "champ_yogev"
+wears_looks_of = "edgy"

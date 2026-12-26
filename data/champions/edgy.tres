@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://core/abilities/AttackCounterPassive.gd" id="12_bxyx3"]
 [ext_resource type="Texture2D" path="res://assets/icons/champions/edgy.png" id="13_hsois"]
 [ext_resource type="Script" path="res://core/champions/ChampionData.gd" id="14_0f47e"]
+[ext_resource type="PackedScene" path="res://entities/champion/models/YogevModel.tscn" id="15_yogev"]
 
 [sub_resource type="Resource" id="Resource_v0w5s"]
 script = ExtResource("4_bq4ht")
@@ -98,9 +99,10 @@ script = ExtResource("6_3xj6c")
 shield_amount = PackedFloat32Array(350, 550, 750)
 shield_duration = 6.0
 heal_amount = PackedFloat32Array()
-id = &"dazzling_pavilion"
-display_name = "Dazzling Pavilion"
-description = "Erects a prismatic mirror pavilion, gaining enormous shielding and speed."
+companion = ExtResource("15_yogev")
+id = &"yo_guard"
+display_name = "Yo-Guard"
+description = "Calls Yogev, his partner. He lands beside him with a giant mirror, takes the blows for him and gives him speed."
 icon = ExtResource("9_o5cxs")
 color = Color(1, 0.7, 0.85, 1)
 targeting = 0
@@ -128,7 +130,7 @@ id = &"edgy"
 display_name = "Edgy"
 title = "The Graceful Vanguard"
 role = "Tank"
-lore = "An exceptionally elegant, effeminate warrior whose poise is rivaled only by his impenetrable mirror barrier."
+lore = "An exceptionally elegant, effeminate warrior whose poise is rivaled only by his impenetrable mirror barrier. And when it gets tight, he calls Yogev, his partner and the biggest shield on the bridge."
 color = Color(0.95, 0.45, 0.65, 1)
 model_scene = ExtResource("10_2631r")
 portrait = ExtResource("13_hsois")

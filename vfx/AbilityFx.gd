@@ -615,8 +615,8 @@ static func cast(champion: Champion, ability: AbilityData) -> void:
 		"mirror_sheen":
 			orbit(champion, "mirror", 5, 1.35, 0.35, 0.62, 3.0, 2.4, null, -PI * 0.5)
 			Fx.star(root, pos + Vector3(0.0, 2.2, 0.0), Color(1.0, 0.9, 1.0), 5.2, 0.35)
-		"dazzling_pavilion":
-			orbit(champion, "mirror", 8, 2.0, 0.0, 0.95, 5.0, 0.5, null, -PI * 0.5)
+		"yo_guard":
+			shout_word(root, "YO-GUARD!", pos + Vector3(0.0, 2.6, 0.0), pos + Vector3(0.0, 5.2, 0.0), Color(1.0, 0.80, 0.92), 0.75)
 			erupt(root, pos, "crystal", 10, 3.6, 1.2, 0.6, tinted_material(PRISM), 0.85)
 			ground(root, pos, 3.6, Ground.RUNE, PRISM, 0.3, 2.2, 0.6, 8.0)
 		"radiant_blessing":

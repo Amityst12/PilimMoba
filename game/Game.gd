@@ -1434,6 +1434,8 @@ func _rpc_ability_cast(champion_id: int, slot: int, pos: Vector3) -> void:
 	Sfx.play_own(String(champion.data.id), ["q", "w", "e", "r"][clampi(slot, 0, 3)],
 			"spell" if ability.is_ultimate else String(ability.cast_sound), pos)
 	champion.play_ability_animation(ability)
+	if ability is SelfBuffAbility:
+		Companion.call_for(champion, ability as SelfBuffAbility)  # Also in the dark: he may run into the light later.
 	if sight.shows(champion):
 		AbilityFx.cast(champion, ability)
 	if ability.is_ultimate and not Voices.say(String(champion.data.id), "ult", champion.team):

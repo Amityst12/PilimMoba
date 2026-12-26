@@ -1137,7 +1137,72 @@ def oran():
     h.finish()
 
 
-ALL = dict(erez=erez, stephen=stephen, amit=amit, nissim=nissim, rogo=rogo, yakir=yakir, edgy=edgy, duckduck=duckduck, oran=oran)
+# --- Not a hero of his own: whoever Edgy calls with his ultimate ---
+ULTS["yogev"] = ({"arm_l": (128, 10, 0), "fore_l": (40, 0, 0), "hand_l": (-96, 0, 0), "arm_r": (120, -30, 0), "fore_r": (50, 0, 0), "spine": (12, 0, 0), "chest": (8, 0, 0), "head": (6, 0, 0), "hips": (0, 0, 0, 0, 0, .34), "cape1": (-50, 0, 0), **_LEAP},
+                 {"arm_l": (34, 4, 0), "fore_l": (44, 0, 0), "hand_l": (-52, 0, 0), "arm_r": (40, -52, 0), "fore_r": (60, 0, 0), "spine": (-26, 0, 0), "chest": (-6, 0, 0), "head": (28, 0, 0), "hips": (0, 0, 0, 0, .06, -.30), "thigh_l": (70, 16, 0), "shin_l": (-80, 0, 0), "thigh_r": (-8, -18, 0), "shin_r": (-60, 0, 0), "cape1": (-40, 0, 0)},
+                 {"arm_l": (34, 6, 0), "fore_l": (48, 0, 0), "hand_l": (-60, 0, 0), "arm_r": (30, -40, 0), "fore_r": (60, 0, 0), "spine": (-16, 0, 0), "head": (18, 0, 0), "hips": (0, 0, 0, 0, .04, -.18), "thigh_l": (48, 14, 0), "shin_l": (-56, 0, 0), "thigh_r": (-6, -16, 0), "shin_r": (-36, 0, 0), "cape1": (-20, 0, 0)})
+DANCES["yogev"] = (2.4, {"arm_r": (150, -30, 0), "fore_r": (20, 0, 0)}, [("arm_r", 1, 20, 2, 0), ("hips", 5, .06, 2, 0, "hop"), ("chest", 1, 6, 1, 0), ("head", 1, 8, 1, .2)] + _STEP)
+
+
+class Guard(Hero):
+    HOLD = {"arm_l": (34, 6, 0), "fore_l": (50, 0, 0), "hand_l": (-72, 0, 0)}
+
+    def gait(self, p, t):
+        """The great shield stays in front of him while he runs."""
+        q = math.sin(t * math.tau * 2)
+        return {**p, "arm_l": (36 + 3 * q, 6, 0), "fore_l": (54, 0, 0), "hand_l": (-66 - 3 * q, 0, 0)}
+
+
+def yogev():
+    navy, rose, white, pink = hexc("#4b5fb4"), hexc("#f9c6b2"), hexc("#fff4f8"), hexc("#ff8fb8")
+    h = Guard("yogev", 1.24, sw=.43, chest=.42, belly=.36, hip=.30, arm=.14, leg=.165, head=.285, hand=.15, skin=hexc("#d9a27c"), hair=hexc("#2b1a14"), top=navy, pants=hexc("#3d4a8c"), boots=hexc("#5a5480"), sleeve=navy, gloves=hexc("#6a6296"), eyes=hexc("#5a3a1e"), cuff=rose, collar=pink,
+              face=dict(brow=1.15, jaw=1.2, chin=1.1, nose=1.1, nose_w=1.1, lid=26, low=38, brow_w=1.25, smile=1.0, anger=0, teeth=.5), beard=dict(col=hexc("#2b1a14"), length=.30, width=.13, moustache=.8))
+    b, r, z = h.b, h.hr, h.hz
+    # Short hair, combed up at the front.
+    h.hair([(x, .62 - abs(x) * .25, .80, x * .25, .16, .34 - abs(x) * .12, .20) for x in (-.55, -.28, 0, .28, .55)] + [(x, .15, .98, x * .3, .05, .22, .22) for x in (-.4, 0, .4)]
+           + [(math.sin(a) * w, -math.cos(a) * w, q, math.sin(a) * .16, -math.cos(a) * .16, -.20, .20) for q, w, n in ((.72, .70, 6), (.40, .93, 8), (.06, 1.02, 9), (-.24, .98, 8)) for a in (math.radians((-104 + 208 * i / (n - 1)) * (1 if q > 0 else .8)) for i in range(n))], cap=1.10, front=.40, split=2)
+    P = near(h.B, ["hips", "spine", "chest"], 5)
+    h.cuirass([(.36, 1.0), (.385, 1.12), (.455, 1.32), (.43, 1.45), (.27, 1.53)], grad(hexc("#dfe3f2"), white, 1.0, 1.4), rose)
+    # A heart that glows, in a frame of rose gold.
+    heart = [(math.sin(a) ** 3 * .105, (13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)) / 16 * .105) for a in (math.tau * i / 26 for i in range(26))]
+    b.add(plate([(x * 1.35, y * 1.35) for x, y in heart], .05, .012), T(0, .405, 1.345) @ R('X', -6), rose, "armor", "chest", angle=60)
+    b.add(plate(heart, .08, .02), T(0, .415, 1.345) @ R('X', -6), hexc("#ff6fb4"), "glow", "chest", angle=60)
+    h.pauldron(.29, white, rose, .02, spike=1)
+    h.bracer(white, rose, 1.4)
+    h.belt(rose, hexc("#ff9ee0"), .375)
+    for i in range(7):
+        a = -120 + 40 * i
+        front = abs(a) < 30
+        b.add(plate([(-.15, 0), (.15, 0), (.19, -.40), (0, -.50), (-.19, -.40)], .03, .01), R('Z', a + 180) @ T(0, .31, .97) @ R('X', 14), grad(hexc("#1c2348"), pink if front else navy, .45, .95), "cloth",
+              (lambda p: {"hips": 1.0}) if not front else (lambda p: {"hips": .6, "cape2": .4}))
+    h.cape(pink, rose, .74, 1.15, hexc("#c04a8c"))
+    for k, s in ((1, "r"), (-1, "l")):
+        b.add(lathe([(.18, .10), (.225, .12), (.235, .34), (.19, .38)], 16, cap=False), T(.30 * .755 * k, .0, .06), white, "armor", "shin_" + s, angle=60)
+        b.add(crystal(.05, .15, 6, 3), T(.30 * .74 * k, .20, .44) @ R('X', -70), hexc("#ffb0ea"), "glow", "shin_" + s)
+    # The great mirror: as high as Edgy, a frame of rose gold and panes of glass.
+    M = h.in_hand("l") @ T(.14, .22, .06)
+    out = [(0, -.90), (.38, -.66), (.60, -.12), (.58, .40), (.36, .60), (0, .68), (-.36, .60), (-.58, .40), (-.60, -.12), (-.38, -.66)]
+    frame = bmesh.new()
+    rings = [[frame.verts.new((x * q, y, zz * q)) for x, zz in out] for q, y in ((1.0, -.03), (1.05, .02), (1.0, .075), (.86, .075), (.84, .02), (.86, -.03))]
+    for A, B in zip(rings, rings[1:] + rings[:1]):
+        for i in range(len(out)):
+            j = (i + 1) % len(out)
+            frame.faces.new((A[i], A[j], B[j], B[i]))
+    bmesh.ops.recalc_face_normals(frame, faces=frame.faces[:])
+    b.add(frame, M, rose, "armor", "hand_l", angle=40)
+    b.add(plate([(x * .87, zz * .87) for x, zz in out], .05, .01), M @ T(0, .02, 0), hexc("#9fc0ea"), "mirror", "hand_l")
+    for x, zz in out:  # The bars between the panes run to the heart in the middle.
+        b.add(limb([(x * .20, .062, zz * .20), (x * .55, .070, zz * .55), (x * .88, .062, zz * .88)], [.024, .018, .020], 6, 5), M, rose, "armor", "hand_l", angle=80)
+        b.add(ball(.040, .034, .040, 8, 6), M @ T(x * .95, .075, zz * .95), hexc("#ff8fd8"), "glow", "hand_l")
+    b.add(plate([(x * 2.2, y * 2.2) for x, y in heart], .07, .015), M @ T(0, .085, 0), rose, "armor", "hand_l", angle=60)
+    b.add(plate([(x * 1.7, y * 1.7) for x, y in heart], .12, .03), M @ T(0, .10, 0), hexc("#ff6fb4"), "glow", "hand_l", angle=60)
+    for k in (-1, 1):  # Straps on the inside.
+        b.add(tube([(-.20 - .30 * k * .5, -.03, .10), (-.20 - .30 * k * .5, -.10, 0), (-.20 - .30 * k * .5, -.03, -.10)], [.022] * 3, 7), M, hexc("#3a3550"), "leather", "hand_l")
+    h.animate(punch("r"), punch("r"), {**Guard.HOLD, "arm_r": (10, -24, 0), "fore_r": (44, 0, 0), "thigh_l": (14, 10, 0), "thigh_r": (-8, -12, 0)}, .5)
+    h.finish()
+
+
+ALL = dict(yogev=yogev, erez=erez, stephen=stephen, amit=amit, nissim=nissim, rogo=rogo, yakir=yakir, edgy=edgy, duckduck=duckduck, oran=oran)
 names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(ALL)
 for n in names:
     reset()

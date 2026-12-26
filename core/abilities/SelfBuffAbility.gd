@@ -9,6 +9,8 @@ extends AbilityData
 @export var shield_duration: float = 3.0
 @export var heal_amount: PackedFloat32Array = PackedFloat32Array()
 @export var heal_ap_ratio: float = 0.0
+## Somebody who comes and stays beside the hero for as long as the shield is meant to last (see Companion).
+@export var companion: PackedScene
 
 
 func _init() -> void:

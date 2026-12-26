@@ -1495,8 +1495,8 @@ func renew_bubble() -> void:
 func _update_shield_fx(delta: float) -> void:
 	if shield > 0.0 and not dead:
 		if _bubble == null:
-			var pavilion: bool = shield_style == "dazzling_pavilion"
-			_bubble = AbilityFx.bubble(visual, 2.2 if pavilion else 1.3, shield_color,
+			var pavilion: bool = shield_style == "yo_guard"
+			_bubble = AbilityFx.bubble(visual, 2.6 if pavilion else 1.3, shield_color,
 					AbilityFx.Shell.FACETS if pavilion else AbilityFx.Shell.BUBBLE)
 			var full: Vector3 = _bubble.scale
 			_bubble.scale = full * 0.3
@@ -1513,7 +1513,8 @@ func _update_shield_fx(delta: float) -> void:
 		tween.tween_property(popped, "scale", popped.scale * 1.35, 0.2).set_ease(Tween.EASE_OUT)
 		tween.parallel().tween_property(popped.material_override, "shader_parameter/fade", 0.0, 0.2).from(1.4)
 		tween.tween_callback(popped.queue_free)
-		Fx.shards(Game.current.local_fx_root(), display_position() + Vector3(0.0, bar_height * 0.42, 0.0), shield_color.lightened(0.4), 9, 5.5, 0.17)
+		if visual.is_visible_in_tree():  # A shield that ends in the dark gives nobody away.
+			Fx.shards(Game.current.local_fx_root(), display_position() + Vector3(0.0, bar_height * 0.42, 0.0), shield_color.lightened(0.4), 9, 5.5, 0.17)
 	_seen_shield = shield
 
 

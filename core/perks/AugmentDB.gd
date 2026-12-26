@@ -166,7 +166,7 @@ const AUGMENTS: Dictionary = {
 	"mirror_mirror": {"name": "Mirror, Mirror", "tier": Tier.GOLD, "hero": "edgy", "slot": 1, "back": 0.3, "time": 3.5,
 		"text": "For {time} seconds after Mirror Sheen ({key}), {back%} of the damage heroes do to you goes back to them."},
 	"everybody_is_invited": {"name": "Everybody Is Invited", "tier": Tier.PRISMATIC, "hero": "edgy", "slot": 3, "part": 0.5, "reach": 7.0,
-		"text": "Dazzling Pavilion ({key}) shelters your friends as well: everybody within {reach} m gets {part%} of the shield."},
+		"text": "Yogev ({key}) shelters your friends as well: everybody within {reach} m gets {part%} of the shield."},
 	"rolls_back": {"name": "It Rolls Back", "tier": Tier.GOLD, "hero": "duckduck", "slot": 0, "part": 0.7,
 		"text": "Jachnun Roll ({key}) turns around at its end, rolls back to you and hits a second time for {part%} of the damage."},
 	"reply_all": {"name": "Reply All", "tier": Tier.PRISMATIC, "hero": "duckduck", "slot": 3,
