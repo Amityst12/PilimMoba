@@ -61,7 +61,7 @@ Every key can be changed: **CONTROLS** in the main menu, or the settings during 
 | **Learn an ability** | `Ctrl + Q/W/E/R` | Or the `+` above it |
 | **Hero spells** | `D` `F` | Flash, Snowball, Stampede, Warm Tea, Barrier, Ignite, Exhaust or Shake It Off: two of them are chosen in the lobby |
 | **Items** | `1` to `6` | Uses an item that has something to use |
-| **Shop** | `P` | Open to everybody before they leave the fountain and after a fall. Ready-made builds for every hero |
+| **Shop** | `P` | Open in your own base and while you are down. Ready-made builds for every hero |
 | **Augments** | `1` `2` `3`, `C` | Chooses a card, `C` hides and shows them |
 | **Signals** | `G` | A tap calls the team, held it opens a wheel with six signals. `V` warns of danger |
 | **Dance and stickers** | `T` | A tap lets the hero dance, held it opens a wheel with eight stickers |
@@ -110,7 +110,7 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 
 ## 🎲 Modes
 
-- **Mayhem**: the bridge with **augments**. At levels 3, 7, 11 and 15 everybody gets three cards of the same tier and picks one, before leaving the base or while down. There are 71 of them: plain ones, wild ones, eighteen that belong to one hero alone and change one of his abilities, and quests that pay off when their goal is reached. Every card can be swapped for another one once.
+- **Mayhem**: the bridge with **augments**. At levels 3, 7, 11 and 15 everybody gets three cards of the same tier and picks one, in the own base or while down. There are 71 of them: plain ones, wild ones, eighteen that belong to one hero alone and change one of his abilities, and quests that pay off when their goal is reached. Every card can be swapped for another one once.
 - **Stampede**: everything faster, elephants everywhere, over in less than ten minutes.
 - **ARAM**: the bridge without cards.
 
@@ -163,7 +163,7 @@ All of them run without a window and end by themselves. `Godot` stands for the e
 | Command | What it does |
 | :--- | :--- |
 | `Godot --headless --path . -- --autotest` | A quick walk through every part of the game |
-| `Godot --headless --fixed-fps 60 --path . -- --autotest --perk-test` | More than 2,000 checks of abilities, items and augments. `--only=towers,sight` runs some of them; `--only=duels` prints how long heroes need to bring each other down |
+| `Godot --headless --fixed-fps 60 --path . -- --autotest --perk-test` | More than 2,000 checks of abilities, items and augments. `--only=towers,sight` runs some of them, `--part=2/6` the second of six shares that can run at the same time; `--only=duels` prints how long heroes need to bring each other down |
 | `Godot --headless --fixed-fps 60 --path . -- --bot-match --seed=1 --minutes=16` | Bots play a whole match and print a report; `--mode=stampede` or `--mode=aram` for the other modes |
 | `tests/VoiceProbe.gd` (its head says how) | Four copies pass voice lines on, one of them with forged ones |
 | `Godot --headless --path . -- --host --guest-probe` and `-- --join=127.0.0.1 --guest-probe` | A host and a guest who check each other |
