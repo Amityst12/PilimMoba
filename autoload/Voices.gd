@@ -170,6 +170,8 @@ func state_of(key: String) -> String:
 	if _global.has(key) and _global[key][1] == _shelf[key][1]:
 		return "all"
 	var id: String = VoiceSeal.fingerprint(_packed(key))
+	if _global.has(key) and VoiceSeal.fingerprint(FileAccess.get_file_as_bytes(_global[key][1])) == id:
+		return "all"
 	return "sent" if _waiting.has(id) else "no" if _settled.has(id) else "own"
 
 
@@ -467,6 +469,7 @@ static func _is_waiting_line(key: Variant, time: Variant, by: Variant, data: Var
 ## These were decided: they need not be carried around any more.
 func _settle(ids: Array) -> void:
 	var fresh: bool = false
+	_settled.merge(_read_settled())  # A server on the same computer may have added some.
 	for id: Variant in ids:
 		if not id is String or id.length() != 64 or not id.is_valid_hex_number():
 			continue
@@ -504,6 +507,17 @@ func _on_lobby_changed() -> void:
 		_share()
 
 
+## The game on the same computer writes into the same folder: what was decided there goes to everybody who is here already.
+func _catch_up() -> void:
+	var before: Array = _waiting.keys()
+	_look_around()
+	var done := PackedStringArray(before.filter(func(id: String) -> bool: return _settled.has(id)))
+	_share()
+	for peer: int in multiplayer.get_peers():
+		if not done.is_empty() and _is_trusted(peer):
+			_rpc_settled.rpc_id(peer, done)
+
+
 ## Tells the others in the lobby what is here: a guest tells the host, the host tells all guests.
 func _share() -> void:
 	if NetworkManager.mode == NetworkManager.Mode.CLIENT and _offered:
@@ -537,7 +551,7 @@ func _rpc_offer(theirs: Dictionary, lines: PackedStringArray) -> void:
 		return
 	if multiplayer.is_server() and not _questions.has(peer):
 		if NetworkManager.dedicated:
-			_look_around()  # The game on the same computer writes into the same folder.
+			_catch_up()
 		_questions[peer] = Crypto.new().generate_random_bytes(32)
 		_rpc_question.rpc_id(peer, _questions[peer])
 		_rpc_offer.rpc_id(peer, _catalogue(), PackedStringArray())

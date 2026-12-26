@@ -111,6 +111,40 @@ func _late() -> void:
 	_check(Voices._waiting.is_empty(), "the late one gets lines that wait")
 
 
+# --- A server and the game of the approver on one computer, with one folder and one key ------------------------------
+
+func _server() -> void:
+	_check(await _until(func() -> bool: return Voices.waiting_lines().size() == 2, 20.0), "the server has %d lines, not 2" % Voices.waiting_lines().size())
+	_check(VoiceSeal.can_seal() and NetworkManager.dedicated, "not a server with the key")
+	_check(await _until(func() -> bool: return Voices.state_of("amit/kill") == "all" and Voices.waiting_lines().is_empty(), 30.0), "the server does not notice what was decided beside it")
+	await get_tree().create_timer(6.0).timeout
+
+
+func _stays() -> void:
+	for moment: Array in [["kill", 300.0], ["death", 500.0]]:
+		_check(Voices.record("amit/" + moment[0], _tone(moment[1])) and Voices.send("amit/" + moment[0]), "not sent")
+	_check(await _joined(), "not in the lobby")
+	_check(await _until(func() -> bool: return Voices.state_of("amit/kill") == "all", 40.0), "the line approved offline is '%s'" % Voices.state_of("amit/kill"))
+	_check(await _until(func() -> bool: return Voices.state_of("amit/death") == "no", 5.0), "the line declined offline is '%s'" % Voices.state_of("amit/death"))
+	_check(NetworkManager.players.has(NetworkManager.local_id()), "he was not here all the time")
+
+
+## Comes in, leaves, decides in the menu and comes back.
+func _boss() -> void:
+	var port: int = int(NetworkManager.launch_options["port"])
+	_check(await _joined() and await _until(func() -> bool: return Voices.waiting_lines().size() == 2, 10.0), "%d lines wait, not 2" % Voices.waiting_lines().size())
+	NetworkManager.leave()
+	_check(await _until(func() -> bool: return NetworkManager.mode == NetworkManager.Mode.NONE, 5.0), "still connected")
+	await get_tree().create_timer(1.0).timeout
+	for line: Dictionary in Voices.waiting_lines():
+		_check(Voices.decide(line["id"], line["key"] == "amit/kill"), "no decision")
+	await get_tree().create_timer(1.0).timeout
+	NetworkManager.join("127.0.0.1", port, "Boss")
+	_check(await _joined(), "did not come back")
+	await get_tree().create_timer(3.0).timeout
+	_check(Voices.waiting_lines().is_empty() and Voices.state_of("amit/kill") == "all", "decided lines come back")
+
+
 ## Whether the key of this computer fits the public half in the game: --voice-probe=key, without the other options.
 func _key() -> void:
 	var data := PackedByteArray([1, 2, 3])
