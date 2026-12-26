@@ -149,6 +149,36 @@ class Puppet:
                 seam = np.where(cv2.dilate(mine, disc(round(8 * self.unit))) > .5, np.clip(rest - thick, 0, 1), 0)
                 self.masks[part["name"]] = np.maximum(mine, seam)
                 self.masks[part["from"]] = rest - seam
+        self.outlines()
+
+    def outlines(self):
+        """The dark line around a figure goes with it, not with whatever lies behind it."""
+        grey = cv2.GaussianBlur(self.guide @ np.array([.114, .587, .299], np.float32), (0, 0), .5 * self.unit)
+        line = cv2.morphologyEx(grey, cv2.MORPH_CLOSE, disc(round(3 * self.unit))) - grey > .07
+        # Thin gaps between two parts, which no map gives to anybody, go to the nearest one.
+        owner = np.zeros((self.h, self.w), np.int32)
+        for i, name in enumerate(self.order):
+            owner[self.masks[name] > .5] = i + 1
+        body = (owner > 0).astype(np.uint8)
+        gaps = (cv2.morphologyEx(body, cv2.MORPH_CLOSE, disc(round(1.6 * self.unit))) > 0) & (body == 0)
+        _, nearest = cv2.distanceTransformWithLabels(1 - body, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+        table = np.zeros(nearest.max() + 1, np.int32)
+        table[nearest[body > 0]] = owner[body > 0]
+        for i, name in enumerate(self.order):
+            self.masks[name] = np.where(gaps & (table[nearest] == i + 1), 1, self.masks[name])
+        taken = np.zeros((self.h, self.w), bool)
+        for name in reversed(self.order):
+            solid = self.masks[name] > .5
+            free = line & ~solid & ~taken
+            grown = solid
+            for _ in range(round(2.6 * self.unit)):
+                grown = grown | ((cv2.dilate(grown.astype(np.uint8), disc(1)) > 0) & free)
+            grown = cv2.morphologyEx(grown.astype(np.uint8), cv2.MORPH_CLOSE, disc(1)) > 0
+            mine = np.maximum(self.masks[name], (grown & ~taken).astype(np.float32))
+            taken |= mine > .5
+            for other in self.order[:self.order.index(name)]:
+                self.masks[other] = np.where(mine > .5, 0, self.masks[other])
+            self.masks[name] = mine
 
     def layer(self, name):
         """Premultiplied picture of one part, with its hidden rim. Works only around the part."""
@@ -172,22 +202,35 @@ class Puppet:
         away = cv2.distanceTransform((~solid).astype(np.uint8), cv2.DIST_L2, 5)
         # Not close to the outline of what covers it, or it would peep out there as soon as that moves.
         inside = cv2.distanceTransform((solid | (front > .5)).astype(np.uint8), cv2.DIST_L2, 5)
-        rim = covered & (away < reach) & (inside > np.minimum(away * .7, 9 * self.unit) - 1)
+        rim = covered & (away < reach) & (inside > np.minimum(away * .9, 12 * self.unit) - 1)
         whole = (solid | rim).astype(np.float32)
         alpha = guided(guide, whole, max(2, round(part.get("soft", 4) * self.unit)))
         alpha = np.clip((alpha - .12) / .76, 0, 1)
-        limit = cv2.dilate(whole, disc(max(1, round(3 * self.unit))))
+        limit = cv2.dilate(whole, disc(max(1, round(1.4 * self.unit))))
         core = cv2.erode(whole, disc(max(1, round(3 * self.unit))))
         alpha = np.maximum(np.minimum(alpha, limit), core)
         alpha = cv2.GaussianBlur(alpha, (0, 0), .55 * self.unit)  # No stairs.
         alpha = np.where(cv2.dilate(covered.astype(np.uint8), disc(1)) > 0, np.where(rim | solid, np.clip((reach - away) / (reach * .3), 0, 1), 0), alpha)
-        # Colours come from inside the part only: neither the background nor a neighbour may shine through its edge.
-        inner = cv2.erode(solid.astype(np.uint8), disc(max(1, round(1.6 * self.unit)))) > 0
-        sure = (inner & (alpha > .9)).astype(np.float32)
-        colour = spread(guide, sure)
-        thin = (alpha > .9) & solid & ~inner & (cv2.dilate(front, disc(3)) < .5)
-        lone = cv2.distanceTransform((sure < .5).astype(np.uint8), cv2.DIST_L2, 5) > 3 * self.unit
-        colour = np.where((sure > .5)[..., None] | (thin & lone)[..., None], guide, colour)
+        # The painting's own colours up to the edge, except where the place behind it shines through there already: that
+        # is what looks more like the outside than like the inside, and is not a dark line.
+        shape = solid.astype(np.uint8)
+        inner = (cv2.erode(shape, disc(max(1, round(2.2 * self.unit)))) > 0).astype(np.float32)
+        outer = (cv2.dilate(shape, disc(max(1, round(2.2 * self.unit)))) == 0).astype(np.float32)
+        inner = np.where((inner < .5) & solid & (cv2.distanceTransform((inner < .5).astype(np.uint8), cv2.DIST_L2, 5) > 3.2 * self.unit), 1, inner)  # Thin things.
+        within, beyond = spread(guide, inner), spread(guide, outer)
+        grey = np.array([.114, .587, .299], np.float32)
+        dark = np.minimum(within @ grey, beyond @ grey) - guide @ grey
+        near, far = np.linalg.norm(guide - beyond, axis=-1), np.linalg.norm(guide - within, axis=-1)
+        foreign = np.clip((far - near - .06) / .16, 0, 1) * np.clip(1 - dark / .05, 0, 1) * (cv2.dilate(front, disc(3)) < .5)
+        foreign *= cv2.distanceTransform(shape, cv2.DIST_L2, 5) < 1.5 * self.unit
+        foreign = cv2.GaussianBlur(foreign.astype(np.float32), (0, 0), .8 * self.unit)[..., None]
+        colour = guide * (1 - foreign) + within * foreign
+        # Just outside, where it fades, the edge goes on; further away and under other parts everything flows on softly.
+        gone, nearest = cv2.distanceTransformWithLabels(1 - shape, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+        edge = np.zeros((nearest.max() + 1, 3), np.float32)
+        edge[nearest[solid]] = colour[solid]
+        flow = np.clip((gone - 2 * self.unit) / (3 * self.unit), 0, 1)[..., None]
+        colour = np.where(solid[..., None], colour, cv2.GaussianBlur(edge[nearest], (0, 0), .6 * self.unit) * (1 - flow) + within * flow)
         out = np.dstack([colour * alpha[..., None], alpha])
         if "aura" in part:  # Light around it: only added, never covering.
             *tint, size, strength = part["aura"]
@@ -339,7 +382,7 @@ def make(name, source, only_moves):
     save(os.path.join(ART, name + "_parts.webp"), sheet, 95)
     plate = read(os.path.join(source, name + "_plate.jpg"))
     back = puppet.backdrop(plate)
-    save(os.path.join(ART, name + "_back.webp"), back, 93)
+    save(os.path.join(ART, name + "_back.webp"), back, 97)
     make_glow(name, art, (back * 255).astype(np.uint8))
     make_lids(name, art, source)
     puppet.write_rig(boxes, spots)

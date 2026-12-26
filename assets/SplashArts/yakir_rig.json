@@ -7,10 +7,10 @@
  "back": -0.4,
  "parts": [
   { "name": "body", "who": "yakir", "on": "", "behind": false, "pivot": [  720,  700 ], "from": [  0,  0,  583,  655 ], "at": [  459.0,  141.0 ], "near": 1.0 },
-  { "name": "bottles", "who": "yakir", "on": "body", "behind": false, "pivot": [  608,  530 ], "from": [  466,  658,  104,  134 ], "at": [  542.0,  523.0 ], "sway": 3.0, "seconds": 3.8, "phase": 0.3, "cheer": 7, "waves": 2.5 },
-  { "name": "can", "who": "yakir", "on": "body", "behind": false, "pivot": [  552,  422 ], "from": [  184,  658,  279,  204 ], "at": [  289.0,  330.0 ], "sway": 1.7, "seconds": 5.0, "phase": 0.2, "cheer": 8, "waves": 2 },
-  { "name": "plate", "who": "yakir", "on": "body", "behind": false, "pivot": [  948,  372 ], "from": [  586,  0,  293,  310 ], "at": [  876.0,  84.0 ], "sway": 1.5, "seconds": 5.0, "phase": 0.35, "cheer": -5, "waves": 2 },
-  { "name": "head", "who": "yakir", "on": "body", "behind": false, "pivot": [  708,  242 ], "from": [  0,  658,  181,  237 ], "at": [  615.0,  53.0 ], "sway": 1.6, "shift": [  0,  -1.4 ], "seconds": 5.0, "cheer": -4, "waves": 2, "blinks": true }
+  { "name": "bottles", "who": "yakir", "on": "body", "behind": false, "pivot": [  608,  530 ], "from": [  468,  658,  105,  135 ], "at": [  543.0,  524.0 ], "sway": 3.0, "seconds": 3.8, "phase": 0.3, "cheer": 4, "waves": 2 },
+  { "name": "can", "who": "yakir", "on": "body", "behind": false, "pivot": [  552,  422 ], "from": [  183,  658,  282,  203 ], "at": [  289.0,  330.0 ], "sway": 1.7, "seconds": 5.0, "phase": 0.2, "cheer": 5, "waves": 2 },
+  { "name": "plate", "who": "yakir", "on": "body", "behind": false, "pivot": [  948,  372 ], "from": [  586,  0,  292,  310 ], "at": [  876.0,  84.0 ], "sway": 1.5, "seconds": 5.0, "phase": 0.35, "cheer": -3, "waves": 2 },
+  { "name": "head", "who": "yakir", "on": "body", "behind": false, "pivot": [  708,  242 ], "from": [  0,  658,  180,  238 ], "at": [  615.0,  53.0 ], "sway": 1.6, "shift": [  0,  -1.4 ], "seconds": 5.0, "cheer": -2.5, "waves": 2, "blinks": true }
  ],
  "people": [],
  "sparks": []

@@ -6,14 +6,14 @@
  "unit": 1.0,
  "back": -0.4,
  "parts": [
-  { "name": "speaker_far_left", "who": "amit", "on": "", "behind": false, "pivot": [  345,  485 ], "from": [  938,  661,  147,  152 ], "at": [  284.0,  338.0 ], "sway": 1.2, "shift": [  0,  2 ], "seconds": 2.6, "near": 0.4, "cheer": 4, "waves": 4 },
-  { "name": "speaker_far_right", "who": "amit", "on": "", "behind": false, "pivot": [  1010,  485 ], "from": [  778,  661,  157,  156 ], "at": [  918.0,  333.0 ], "sway": -1.2, "shift": [  0,  2 ], "seconds": 2.6, "near": 0.4, "cheer": -4, "waves": 4 },
-  { "name": "notes", "who": "amit", "on": "", "behind": false, "pivot": [  860,  150 ], "from": [  602,  661,  173,  163 ], "at": [  780.0,  37.0 ], "sway": 3.0, "shift": [  3,  6 ], "seconds": 4.6, "near": 0.5 },
-  { "name": "speaker_left", "who": "amit", "on": "", "behind": false, "pivot": [  195,  640 ], "from": [  223,  661,  196,  233 ], "at": [  92.0,  420.0 ], "sway": 1.0, "shift": [  0,  3 ], "seconds": 2.6, "phase": 0.5, "near": 0.9, "cheer": 4, "waves": 4 },
-  { "name": "speaker_right", "who": "amit", "on": "", "behind": false, "pivot": [  1160,  660 ], "from": [  0,  661,  220,  266 ], "at": [  1047.0,  410.0 ], "sway": -1.0, "shift": [  0,  3 ], "seconds": 2.6, "phase": 0.5, "near": 0.9, "cheer": -4, "waves": 4 },
-  { "name": "body", "who": "amit", "on": "", "behind": false, "pivot": [  660,  700 ], "from": [  0,  0,  514,  658 ], "at": [  415.0,  138.0 ], "near": 1.0 },
-  { "name": "head", "who": "amit", "on": "body", "behind": false, "pivot": [  662,  232 ], "from": [  422,  661,  177,  223 ], "at": [  569.0,  25.0 ], "sway": 1.9, "shift": [  0,  -1.6 ], "seconds": 3.6, "cheer": 5, "waves": 3, "blinks": true },
-  { "name": "guitar", "who": "amit", "on": "body", "behind": false, "pivot": [  640,  480 ], "from": [  517,  0,  642,  498 ], "at": [  421.0,  160.0 ], "sway": 1.1, "seconds": 3.6, "phase": 0.2, "cheer": -3.5, "waves": 3 }
+  { "name": "speaker_far_left", "who": "amit", "on": "", "behind": false, "pivot": [  345,  485 ], "from": [  937,  659,  145,  151 ], "at": [  286.0,  337.0 ], "sway": 1.2, "shift": [  0,  2 ], "seconds": 2.6, "near": 0.4, "cheer": 2.5, "waves": 2 },
+  { "name": "speaker_far_right", "who": "amit", "on": "", "behind": false, "pivot": [  1010,  485 ], "from": [  778,  659,  156,  155 ], "at": [  919.0,  333.0 ], "sway": -1.2, "shift": [  0,  2 ], "seconds": 2.6, "near": 0.4, "cheer": -2.5, "waves": 2 },
+  { "name": "notes", "who": "amit", "on": "", "behind": false, "pivot": [  860,  150 ], "from": [  602,  659,  173,  163 ], "at": [  780.0,  37.0 ], "sway": 3.0, "shift": [  3,  6 ], "seconds": 4.6, "near": 0.5 },
+  { "name": "speaker_left", "who": "amit", "on": "", "behind": false, "pivot": [  195,  640 ], "from": [  223,  659,  196,  232 ], "at": [  92.0,  419.0 ], "sway": 1.0, "shift": [  0,  3 ], "seconds": 2.6, "phase": 0.5, "near": 0.9, "cheer": 2.5, "waves": 2 },
+  { "name": "speaker_right", "who": "amit", "on": "", "behind": false, "pivot": [  1160,  660 ], "from": [  0,  659,  220,  265 ], "at": [  1047.0,  409.0 ], "sway": -1.0, "shift": [  0,  3 ], "seconds": 2.6, "phase": 0.5, "near": 0.9, "cheer": -2.5, "waves": 2 },
+  { "name": "body", "who": "amit", "on": "", "behind": false, "pivot": [  660,  700 ], "from": [  0,  0,  515,  656 ], "at": [  414.0,  140.0 ], "near": 1.0 },
+  { "name": "head", "who": "amit", "on": "body", "behind": false, "pivot": [  662,  232 ], "from": [  422,  659,  177,  222 ], "at": [  568.0,  26.0 ], "sway": 1.9, "shift": [  0,  -1.6 ], "seconds": 3.6, "cheer": 3, "waves": 2, "blinks": true },
+  { "name": "guitar", "who": "amit", "on": "body", "behind": false, "pivot": [  640,  480 ], "from": [  518,  0,  642,  496 ], "at": [  421.0,  161.0 ], "sway": 1.1, "seconds": 3.6, "phase": 0.2, "cheer": -2, "waves": 2 }
  ],
  "people": [],
  "sparks": []

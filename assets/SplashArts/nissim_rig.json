@@ -6,17 +6,17 @@
  "unit": 1.0238095238095237,
  "back": -0.4,
  "parts": [
-  { "name": "rook_far", "who": "nissim", "on": "", "behind": false, "pivot": [  868,  168 ], "from": [  0,  870,  91,  130 ], "at": [  825.35,  104.51 ], "sway": 2.0, "shift": [  1.5,  6 ], "seconds": 4.6, "phase": 0.1, "near": 0.3, "cheer": 8.0, "waves": 1.5 },
-  { "name": "queen_far", "who": "nissim", "on": "", "behind": false, "pivot": [  962,  180 ], "from": [  584,  653,  130,  188 ], "at": [  903.49,  84.98 ], "sway": -2.2, "shift": [  1.5,  6 ], "seconds": 5.2, "phase": 0.5, "near": 0.4, "cheer": -8.8, "waves": 1.5 },
-  { "name": "bishop", "who": "nissim", "on": "", "behind": false, "pivot": [  488,  246 ], "from": [  860,  653,  128,  156 ], "at": [  413.16,  115.26 ], "sway": 2.2, "seconds": 4.8, "phase": 0.8, "near": 0.35, "cheer": 4, "waves": 1.5 },
-  { "name": "rook", "who": "nissim", "on": "", "behind": false, "pivot": [  1108,  228 ], "from": [  717,  653,  140,  187 ], "at": [  1040.23,  134.79 ], "sway": -2.0, "shift": [  1.5,  6 ], "seconds": 5.6, "phase": 0.3, "near": 0.6, "cheer": -8.0, "waves": 1.5 },
-  { "name": "queen", "who": "nissim", "on": "", "behind": false, "pivot": [  330,  272 ], "from": [  0,  653,  159,  214 ], "at": [  256.88,  167.02 ], "sway": 2.0, "shift": [  1.5,  6 ], "seconds": 5.4, "phase": 0.65, "near": 0.65, "cheer": 8.0, "waves": 1.5 },
-  { "name": "knight", "who": "nissim", "on": "", "behind": false, "pivot": [  1090,  510 ], "from": [  741,  0,  242,  295 ], "at": [  973.81,  352.6 ], "sway": -1.5, "shift": [  1.5,  6 ], "seconds": 6.0, "phase": 0.0, "near": 1.2, "cheer": -6.0, "waves": 1.5 },
-  { "name": "king", "who": "nissim", "on": "", "behind": false, "pivot": [  270,  470 ], "from": [  425,  0,  313,  470 ], "at": [  131.86,  210.98 ], "sway": 1.4, "shift": [  1.5,  6 ], "seconds": 6.4, "phase": 0.45, "near": 1.25, "cheer": 5.6, "waves": 1.5 },
-  { "name": "body", "who": "nissim", "on": "", "behind": false, "pivot": [  690,  700 ], "from": [  0,  0,  422,  650 ], "at": [  487.4,  155.3 ], "near": 1.0 },
-  { "name": "head", "who": "nissim", "on": "body", "behind": false, "pivot": [  690,  236 ], "from": [  162,  653,  155,  214 ], "at": [  615.35,  55.67 ], "sway": 1.4, "shift": [  0,  -1.2 ], "seconds": 5.4, "cheer": 4, "waves": 1.5, "blinks": true },
-  { "name": "board", "who": "nissim", "on": "body", "behind": false, "pivot": [  545,  395 ], "from": [  320,  653,  261,  202 ], "at": [  404.37,  222.7 ], "sway": 1.1, "seconds": 5.4, "phase": 0.2, "cheer": -4 },
-  { "name": "mug", "who": "nissim", "on": "body", "behind": false, "pivot": [  850,  378 ], "from": [  94,  870,  135,  105 ], "at": [  716.93,  319.4 ], "sway": 1.6, "seconds": 5.4, "phase": 0.4, "cheer": 7 }
+  { "name": "rook_far", "who": "nissim", "on": "", "behind": false, "pivot": [  868,  168 ], "from": [  828,  653,  92,  130 ], "at": [  824.37,  104.51 ], "sway": 2.0, "shift": [  1.5,  6 ], "seconds": 4.6, "phase": 0.1, "near": 0.3, "cheer": 5, "waves": 1.5 },
+  { "name": "queen_far", "who": "nissim", "on": "", "behind": false, "pivot": [  962,  180 ], "from": [  425,  653,  130,  187 ], "at": [  903.49,  85.95 ], "sway": -2.2, "shift": [  1.5,  6 ], "seconds": 5.2, "phase": 0.5, "near": 0.4, "cheer": -5.5, "waves": 1.5 },
+  { "name": "bishop", "who": "nissim", "on": "", "behind": false, "pivot": [  488,  246 ], "from": [  701,  653,  124,  156 ], "at": [  413.16,  115.26 ], "sway": 2.2, "seconds": 4.8, "phase": 0.8, "near": 0.35, "cheer": 2.5, "waves": 1.5 },
+  { "name": "rook", "who": "nissim", "on": "", "behind": false, "pivot": [  1108,  228 ], "from": [  558,  653,  140,  187 ], "at": [  1040.23,  134.79 ], "sway": -2.0, "shift": [  1.5,  6 ], "seconds": 5.6, "phase": 0.3, "near": 0.6, "cheer": -5, "waves": 1.5 },
+  { "name": "queen", "who": "nissim", "on": "", "behind": false, "pivot": [  330,  272 ], "from": [  0,  870,  102,  113 ], "at": [  255.91,  167.02 ], "sway": 2.0, "shift": [  1.5,  6 ], "seconds": 5.4, "phase": 0.65, "near": 0.65, "cheer": 5, "waves": 1.5 },
+  { "name": "knight", "who": "nissim", "on": "", "behind": false, "pivot": [  1090,  510 ], "from": [  737,  0,  242,  296 ], "at": [  973.81,  351.63 ], "sway": -1.5, "shift": [  1.5,  6 ], "seconds": 6.0, "phase": 0.0, "near": 1.2, "cheer": -3.5, "waves": 1.5 },
+  { "name": "king", "who": "nissim", "on": "", "behind": false, "pivot": [  270,  470 ], "from": [  421,  0,  313,  472 ], "at": [  131.86,  209.02 ], "sway": 1.4, "shift": [  1.5,  6 ], "seconds": 6.4, "phase": 0.45, "near": 1.25, "cheer": 3.5, "waves": 1.5 },
+  { "name": "body", "who": "nissim", "on": "", "behind": false, "pivot": [  690,  700 ], "from": [  0,  0,  418,  650 ], "at": [  491.3,  155.3 ], "near": 1.0 },
+  { "name": "head", "who": "nissim", "on": "body", "behind": false, "pivot": [  690,  236 ], "from": [  0,  653,  155,  214 ], "at": [  615.35,  57.63 ], "sway": 1.4, "shift": [  0,  -1.2 ], "seconds": 5.4, "cheer": 2.5, "waves": 1.5, "blinks": true },
+  { "name": "board", "who": "nissim", "on": "body", "behind": false, "pivot": [  545,  395 ], "from": [  158,  653,  264,  202 ], "at": [  403.4,  222.7 ], "sway": 1.1, "seconds": 5.4, "phase": 0.2, "cheer": -2.5 },
+  { "name": "mug", "who": "nissim", "on": "body", "behind": false, "pivot": [  850,  378 ], "from": [  105,  870,  136,  105 ], "at": [  716.93,  319.4 ], "sway": 1.6, "seconds": 5.4, "phase": 0.4, "cheer": 4 }
  ],
  "people": [],
  "sparks": []

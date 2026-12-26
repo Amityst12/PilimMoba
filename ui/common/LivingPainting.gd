@@ -10,7 +10,7 @@ const FOLDER: String = "res://assets/SplashArts/%s_%s"
 const WIDTH: float = 1344.0   ## All numbers of a puppet are pixels of a painting that wide.
 const MARGIN: float = 1.065   ## The painting is a little larger than the screen, so that its edge never shows.
 const SLIDE := Vector2(9.0, 5.0)  ## How far the hero slides against the mouse. The place behind him slides the other way.
-const CHEER: float = 2.0      ## Seconds.
+const CHEER: float = 2.8      ## Seconds.
 
 var _layer: Layer
 var _look: Vector2 = Vector2.ZERO

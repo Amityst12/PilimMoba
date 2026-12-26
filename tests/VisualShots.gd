@@ -115,6 +115,23 @@ func _run() -> void:
 		await _wait(0.3)
 		await _save("lobby_spells")
 		lobby._spell_book.visible = false
+		if "switch" in shot_list:  # Somebody runs through all heroes: what it costs, what lies on the screen, what is left.
+			for turn: int in range(2):
+				var costs: Array[String] = []
+				for id: StringName in ChampionDB.IDS:
+					var began: int = Time.get_ticks_usec()
+					lobby._select_preview(id)
+					var asked: float = (Time.get_ticks_usec() - began) / 1000.0
+					await get_tree().process_frame
+					await get_tree().process_frame
+					costs.append("%s %.0f+%.0f" % [id, asked, (Time.get_ticks_usec() - began) / 1000.0 - asked])
+					await _wait(0.14 if turn == 0 else 0.05)
+					if turn == 0 and id in [&"amit", &"rogo", &"oran"]:
+						await _save("switch_%s" % id)
+				_results.append("SWITCH turn %d, ms: %s" % [turn, ", ".join(costs)])
+			await _wait(0.8)
+			_results.append("SWITCH layers left: %d" % lobby._painting.get_children().filter(func(c: Node) -> bool: return c is LivingPainting.Layer).size())
+			await _save("switch_end")
 		if "living" in shot_list:
 			for id: StringName in ChampionDB.IDS:
 				if not LivingPainting.has(String(id)) or (NetworkManager.launch_options.has("only") and String(NetworkManager.launch_options["only"]) != String(id)):
