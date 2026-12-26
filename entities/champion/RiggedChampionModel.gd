@@ -9,6 +9,7 @@ const RUN_REFERENCE_SPEED: float = 4.8
 
 ## File name (without extension) in assets/models.
 @export var model_file: String = ""
+@export var has_aria: bool = false  ## A black rabbit lives at its side.
 @export var wears_looks_of: String = ""  ## The hero whose looks (SkinDB) it wears, if it is not one itself.
 
 var pet_away: float = 0.0  ## For so long the animal that belongs to the hero is somewhere else (Aria).
@@ -49,6 +50,8 @@ func _ready() -> void:
 	_entity = node as Entity
 	_yaw = (get_parent() as Node3D).global_rotation.y if get_parent() is Node3D else 0.0
 	_add_cloth(scene)
+	if has_aria and not Fx.is_headless():
+		Aria.live_with(self)
 	anim.play("idle")
 	anim.seek(randf() * 2.0)
 
@@ -138,7 +141,7 @@ func trigger_ability(ability: AbilityData) -> void:
 		_ease_left = windup
 		_ease_scale = 1.1 * windup / (CONTACT * anim.get_animation("ult").length)
 	elif ability is DashAbility:
-		_strike("attack2", clampf(ability.cast_time, 0.2, 0.6), 0.5)
+		_strike(own if has_own else "attack2", clampf(ability.cast_time, 0.2, 0.6), 0.5)
 	elif ability is ProjectileAbility or beam != null:
 		var windup: float = ability.cast_time + (beam.charge_time if beam != null else 0.0)
 		_strike(own if has_own else "attack", clampf(windup, 0.12, 0.9), clampf(windup, 0.12, 0.9))

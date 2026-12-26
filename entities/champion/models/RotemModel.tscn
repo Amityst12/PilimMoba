@@ -4,4 +4,5 @@
 
 [node name="RotemModel" type="Node3D"]
 script = ExtResource("1_model")
-model_file = "champ_duckduck"
+model_file = "champ_rotem"
+has_aria = true

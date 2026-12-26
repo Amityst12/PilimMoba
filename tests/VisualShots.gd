@@ -964,12 +964,14 @@ func _kits(game: Game, rig: CameraRig) -> void:
 			var moments: Array = [160, 480, 900] if slot < 3 else [220, 680, 1150]
 			if id == "oran" and slot >= 2:  # Both arrive late.
 				moments = [420, 760, 1180] if slot == 2 else [620, 1080, 1720]
+			if id == "rotem" and slot in [1, 3]:  # Aria takes her time.
+				moments = [430, 1450, 2350] if slot == 1 else [600, 1000, 1500]
 			for k: int in range(3):
 				while Time.get_ticks_msec() - clock < moments[k]:
 					await get_tree().process_frame
 				await RenderingServer.frame_post_draw
 				var image: Image = get_viewport().get_texture().get_image()
-				image.resize(640, 360, Image.INTERPOLATE_BILINEAR)
+				image.resize(960, 540, Image.INTERPOLATE_BILINEAR)
 				image.save_jpg("%s/kit_%s_%d_%d.jpg" % [_dir, id, slot, k], 0.88)
 			await _wait(0.55)
 			hero.order_stop()

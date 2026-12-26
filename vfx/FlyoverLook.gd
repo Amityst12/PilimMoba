@@ -8,6 +8,7 @@ var _flight: FlyoverEffect
 var _warning: MeshInstance3D
 var _aria: Aria
 var _balls: Dictionary = {}  # Index -> node
+var _marks: Dictionary = {}  # Index -> the circle under it
 
 
 func _init(flight: FlyoverEffect = null) -> void:
@@ -52,6 +53,13 @@ func _process(delta: float) -> void:
 			ball.top_level = true
 			ball.rotation.y = randf() * TAU
 			_balls[i] = ball
+			var enemy_view: bool = Game.current.local_team() != _flight.team
+			var mark: MeshInstance3D = Fx.ground_decal(self, _flight.ball + 0.35, Fx.SHAPE_DISC, Color(GameConst.COLOR_RED if enemy_view else Fx.friendly(_flight.tint), 0.75))
+			(mark.material_override as ShaderMaterial).set_shader_parameter("fill_alpha", 0.16)
+			(mark.material_override as ShaderMaterial).set_shader_parameter("progress_alpha", 0.0)
+			mark.top_level = true
+			mark.global_position = Vector3(_flight.balls[i].x, 0.05, _flight.balls[i].z)
+			_marks[i] = mark
 			_show_ball(i, age)
 
 
@@ -67,20 +75,25 @@ func _show_ball(i: int, age: float) -> void:
 	var size: float = _flight.ball * 1.25 * clampf(left / 0.25, 0.0, 1.0)
 	ball.scale = Vector3.ONE * maxf(size, 0.001) * (1.0 + 0.05 * sin(age * 6.0 + float(i)))
 	ball.visible = left > 0.0 and _seen(at)
+	(_marks[i] as Node3D).visible = ball.visible and fall >= 1.0
 	if left < -0.1:
-		ball.queue_free()
-		_balls[i] = null
+		_take_away(i)
+
+
+func _take_away(i: int) -> void:
+	if _balls.get(i) != null:
+		(_balls[i] as Node).queue_free()
+		(_marks[i] as Node).queue_free()
+	_balls[i] = null
 
 
 func burst(i: int) -> void:
-	if _balls.get(i) != null:
-		(_balls[i] as Node).queue_free()
-	_balls[i] = null
+	_take_away(i)
 	var at: Vector3 = _flight.balls[i]
 	if not _seen(at):
 		return
 	var root: Node3D = Game.current.local_fx_root()
 	AbilityFx.wall(root, at, 1.5, 1.0, _flight.tint, 0.3)
 	Fx.star(root, at + Vector3(0.0, 0.6, 0.0), _flight.tint.lightened(0.4), 2.8, 0.25)
-	AbilityFx.fling(root, at + Vector3(0.0, 0.4, 0.0), Aria.TUFT, 9, 5.0, 0.5)
+	AbilityFx.fling(root, at + Vector3(0.0, 0.4, 0.0), Aria.TUFT, 12, 5.5, 1.3)
 	Sfx.play_at("rotem_puff", at, -4.0)

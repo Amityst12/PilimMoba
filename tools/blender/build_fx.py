@@ -323,4 +323,177 @@ b.add(hoop(.41, .035, 0, 26), T(0, -.02, 1.07) @ S(1, 1.05, 1), GOLD, "armor")
 for y, rx, rz in ((.36, .475, .43), (-.44, .50, .455)):
     b.add(tube([(math.cos(math.tau * i / 26) * rx, y, .60 + math.sin(math.tau * i / 26) * rz) for i in range(27)], [.045] * 27, 7, caps=False), None, hexc("#5a3a24"), "cloth")
 b.object()
+
+# --- Aria, the black rabbit: sitting, jumping and as the Great Aria, whose ears are her wings ---
+FUR, FUR_L, SNOW, INNER = hexc("#0d0d1a"), hexc("#20203a"), hexc("#e9e6ea"), hexc("#b9b1bd")
+LEMON, LEMON_D, PITH = hexc("#ffd92a"), hexc("#eda21a"), hexc("#fff6cf")
+
+
+def coat(p, n):
+    """Black, a little lighter where the light falls, with a pale stripe along the underside."""
+    return mix(mix(FUR, FUR_L, .55 * smooth(.2, 1, n.z)), hexc("#9c97a2"), .75 * smooth(-.45, -.85, n.z))
+
+
+def lock(b, way, w, col=FUR, tip=FUR_L, ref=(0, 0, 1)):
+    a, d = Vector(way[0]), Vector(way[-1]) - Vector(way[0])
+    b.add(limb(way, [w * .8, w, w * .05], 4, 4, flat=.5, ref=ref), None, lambda p, n: mix(col, tip, smooth(.2, 1, (p - a).dot(d) / d.length_squared)), "cloth", angle=80)
+
+
+def rabbit_head(b, M, wide=1.0):
+    """The head around the origin of M: white around the eye, at the nostrils, the lips, the chin and along the jaw."""
+    up = lambda x, y, z: M @ Vector((x, y, z))
+    b.add(ball(.185 * wide, .215, .180, 24, 16), M, coat, "cloth", angle=80)
+    b.add(ball(.128 * wide, .140, .105, 18, 12), M @ T(0, .150, -.045), coat, "cloth", angle=80)
+    b.add(ball(.020, .014, .013, 8, 6), M @ T(0, .288, -.012), hexc("#4a2f35"), "armor")
+    for k in (-1, 1):
+        b.add(ball(.072 * wide, .078, .062, 14, 10), M @ T(.052 * k, .205, -.072), coat, "cloth", angle=80)
+        b.add(limb([up(.004 * k, .294, -.026), up(.024 * k, .288, -.052), up(.052 * k, .270, -.078), up(.074 * k, .240, -.090)], [.006, .011, .010, .003], 6, 8), None, SNOW, "cloth", angle=80)
+        b.add(limb([up(.012 * k, .296, .002), up(.028 * k, .286, .008), up(.040 * k, .272, .002)], [.004, .007, .002], 5, 5), None, SNOW, "cloth", angle=80)
+        b.add(limb([up(.030 * k, .238, -.128), up(.090 * k * wide, .170, -.136), up(.140 * k * wide, .070, -.118), up(.176 * k * wide, -.030, -.060)], [.010, .016, .014, .003], 6, 9), None, SNOW, "cloth", angle=80)
+        at = M @ T(.142 * k * wide, .110, .042) @ R('Z', -58 * k)
+        b.add(ball(.052, .022, .045, 14, 8), at, SNOW, "cloth", angle=80)
+        b.add(ball(.042, .026, .036, 14, 8), at @ T(0, .004, 0), hexc("#24120c"), "armor", angle=180)
+        b.add(ball(.011, .008, .011, 7, 5), at @ T(.012, .028, .013), WHITE, "glow")
+        for i in range(4):
+            b.add(limb([up(.070 * k, .235, -.050 - .013 * i), up(.190 * k, .230, -.030 - .035 * i), up(.330 * k, .170, -.030 - .065 * i)], [.0035, .0030, .0012], 4, 5), None, SNOW, "cloth")
+        for i in range(3):
+            lock(b, [up(.150 * k * wide, .02 - .03 * i, -.05 - .02 * i), up(.200 * k * wide, -.02 - .03 * i, -.10 - .02 * i), up(.205 * k * wide, -.06 - .03 * i, -.17 - .02 * i)], .034, ref=(k, 0, 0))
+    b.add(ball(.040, .026, .016, 10, 6), M @ T(0, .238, -.128), SNOW, "cloth", angle=80)
+
+
+def rabbit_ear(b, root, tip, w, front):
+    """A short ear, dark outside and pale inside."""
+    root, tip, front = Vector(root), Vector(tip), Vector(front).normalized()
+    way = [root, root.lerp(tip, .35) - front * .012, root.lerp(tip, .72) - front * .010, tip]
+    b.add(limb(way, [w * .62, w, w * .80, w * .10], 12, 10, flat=.36, ref=front), None, lambda p, n: mix(FUR, FUR_L, .5 * smooth(0, 1, n.z)), "cloth", angle=80)
+    way = [p + front * w * .22 for p in (root.lerp(tip, .10), root.lerp(tip, .38), root.lerp(tip, .70), root.lerp(tip, .92))]
+    b.add(limb(way, [w * .34, w * .66, w * .50, w * .06], 10, 8, flat=.28, ref=front), None, lambda p, n: mix(INNER, SNOW, .5), "cloth", angle=80)
+
+
+def collar(b, M, r):
+    b.add(tube([(math.cos(math.tau * i / 22) * r, math.sin(math.tau * i / 22) * r, 0) for i in range(23)], [.017] * 23, 7, 1.5, caps=False), M, LEMON, "cloth", angle=80)
+    N = M @ T(0, r + .012, -.045)
+    b.add(ball(.032, .026, .040, 12, 8), N, LEMON, "armor", angle=80)
+    b.add(ball(.010, .010, .014, 7, 5), N @ T(0, 0, -.042), LEMON_D, "armor")
+    b.add(plate([(0, 0), (.022, .018), (.060, .006), (.030, -.012)], .008, .002), N @ T(.004, .004, .036), hexc("#58b83a"), "cloth")
+
+
+def white_hairs(b, places):
+    for x, y, z in places:
+        p = Vector((x, y, z))
+        b.add(limb([p, p + Vector((x * .06, -.035, .012)), p + Vector((x * .08, -.075, .004))], [.003, .003, .001], 4, 3), None, SNOW, "cloth")
+
+
+b = Builder("aria")
+b.add(ball(.292, .375, .300, 28, 18), T(0, -.10, .300), coat, "cloth", angle=80)
+b.add(ball(.225, .235, .245, 22, 14), T(0, .150, .272), coat, "cloth", angle=80)
+rabbit_head(b, T(0, .335, .490) @ R('X', -6), 1.06)
+for k in (-1, 1):
+    b.add(ball(.150, .225, .200, 18, 12), T(.185 * k, -.185, .200), coat, "cloth", angle=80)
+    b.add(ball(.062, .165, .046, 14, 8), T(.215 * k, .020, .046), lambda p, n: mix(FUR, SNOW, smooth(.09, .15, p.y)), "cloth", angle=80)
+    b.add(limb([(.090 * k, .255, .260), (.092 * k, .310, .130), (.090 * k, .345, .034)], [.066, .046, .044], 10, 7), None, lambda p, n: mix(SNOW, FUR, smooth(.030, .085, p.z)), "cloth", angle=80)
+    b.add(ball(.044, .062, .030, 10, 6), T(.090 * k, .370, .030), lambda p, n: mix(FUR, SNOW, smooth(.36, .41, p.y)), "cloth", angle=80)
+    b.add(limb([(.235 * k, -.30, .10), (.262 * k, -.12, .085), (.225 * k, .08, .105)], [.010, .024, .008], 6, 8), None, hexc("#a7a2ad"), "cloth", angle=80)
+    rabbit_ear(b, (.074 * k, .270, .625), (.150 * k, .195, .855), .066, (.42 * k, 1, .10))
+    for i in range(3):
+        lock(b, [(.05 * k + .04 * (i - 1), .365, .33), (.055 * k + .045 * (i - 1), .405, .26), (.045 * k + .04 * (i - 1), .385, .17)], .040, ref=(0, 1, 0))
+b.add(ball(.075, .070, .080, 12, 8), T(0, -.455, .215), lambda p, n: mix(FUR_L, SNOW, smooth(.1, -.8, n.z)), "cloth", angle=80)
+collar(b, T(0, .205, .425) @ R('X', -36), .238)
+white_hairs(b, [(rng.uniform(-.17, .17), y, .305 + .295 * math.sqrt(max(0, 1 - ((y + .10) / .36) ** 2 - .35))) for y in (rng.uniform(-.36, .12) for _ in range(16))])
+b.object()
+
+
+def stretched(b, head):
+    """She flies: paws in front, paws behind."""
+    b.add(ball(.250, .440, .245, 26, 18), T(0, -.04, .40), coat, "cloth", angle=80)
+    b.add(ball(.225, .240, .225, 20, 14), T(0, -.270, .405), coat, "cloth", angle=80)
+    b.add(ball(.205, .210, .205, 20, 14), T(0, .250, .420), coat, "cloth", angle=80)
+    rabbit_head(b, head)
+    for k in (-1, 1):
+        b.add(limb([(.095 * k, .27, .34), (.110 * k, .47, .27), (.100 * k, .68, .26)], [.070, .048, .040], 10, 8), None, lambda p, n: mix(FUR, SNOW, smooth(.62, .68, p.y)), "cloth", angle=80)
+        b.add(ball(.044, .062, .034, 10, 6), T(.100 * k, .705, .258), SNOW, "cloth", angle=80)
+        b.add(limb([(.130 * k, -.30, .36), (.160 * k, -.52, .30), (.140 * k, -.70, .33), (.125 * k, -.96, .27)], [.118, .086, .050, .040], 12, 10), None, lambda p, n: mix(FUR, SNOW, smooth(-.90, -.97, p.y)), "cloth", angle=80)
+        b.add(ball(.044, .095, .030, 10, 6), T(.125 * k, -1.02, .255), SNOW, "cloth", angle=80)
+        for i in range(3):
+            lock(b, [(.14 * k, -.06 - .15 * i, .27), (.17 * k, -.12 - .15 * i, .21), (.16 * k, -.20 - .15 * i, .17)], .044, tip=hexc("#8d8894"), ref=(k, 0, 0))
+    b.add(ball(.078, .080, .080, 12, 8), T(0, -.540, .485), lambda p, n: mix(FUR_L, SNOW, smooth(.1, -.8, n.z)), "cloth", angle=80)
+    collar(b, T(0, .345, .455) @ R('X', 66), .192)
+    white_hairs(b, [(rng.uniform(-.12, .12), rng.uniform(-.36, .22), .628) for _ in range(14)])
+
+
+b = Builder("aria_leap")
+stretched(b, T(0, .520, .535) @ R('X', 2))
+for k in (-1, 1):
+    rabbit_ear(b, (.070 * k, .440, .680), (.135 * k, .235, .850), .060, (.55 * k, .5, 1))
+b.object()
+
+b = Builder("aria_great")
+stretched(b, T(0, .520, .540) @ S(1.12))
+b.object()
+
+for side, k in (("aria_wing_l", 1), ("aria_wing_r", -1)):
+    b, M = Builder(side), S(k, 1, 1)  # An ear like a wing: it hangs on the origin and reaches to the side.
+    def wing(u, v):
+        """u from the root to the tip, v from the front edge to the back."""
+        w = .235 * (.34 + .66 * smooth(0, .34, u)) * math.sqrt(max(0, 1 - max(0, (u - .52) / .48) ** 2.4))
+        return Vector((-.84 * u, (.5 - v) * 2 * w - .16 * u * u, .10 * math.sin(u * 2.2) - .055 * (1 - (2 * v - 1) ** 2) * (1 - u * .5)))
+    b.add(sheet(wing, 16, 12, .040), M, lambda p, n: mix(INNER, hexc("#c89aa8"), .45) if n.z > .25 else mix(FUR, FUR_L, .5), "cloth", angle=80)
+    for v in (0, 1):
+        b.add(limb([wing(u / 12, v) for u in range(12)] + [wing(.985, v)], [.046] * 11 + [.022, .008], 7, 22), M, FUR, "cloth", angle=80)
+    for i in range(13):  # Long hairs along the back edge, like feathers.
+        p = wing(.20 + .06 * i, 1)
+        lock(b, [M @ (p + Vector((0, .04, 0))), M @ (p + Vector((-.03, -.10, -.005))), M @ (p + Vector((-.08, -.23 + .009 * i, -.03)))], .036, tip=hexc("#4a4860"))
+    b.object()
+
+# --- A ball of fur ---
+b = Builder("furball")
+b.add(ball(.36, .36, .33, 18, 12), T(0, 0, .37), FUR, "cloth", angle=80)
+for i in range(120):
+    q, a = 1 - 2 * (i + .5) / 120, i * 2.39996
+    f = math.sqrt(1 - q * q)
+    c = Vector((math.cos(a) * f, math.sin(a) * f, q * .92))
+    side = c.cross(Vector((math.sin(i * 1.3), math.cos(i * 1.3), .6))).normalized()
+    p, l = Vector((0, 0, .37)) + c * .32, rng.uniform(.16, .24)
+    if p.z < .10:
+        continue
+    lock(b, [p, p + c * .11 + side * l * .5, p + c * .12 + side * l], .048, FUR_L, SNOW if i % 7 == 0 else hexc("#8a83a2"), c)
+b.object()
+
+b = Builder("tuft")
+for i in range(5):
+    a = (i - 2) * .32
+    lock(b, [(0, 0, 0), (math.sin(a) * .16, .03 * (i % 2), .15), (math.sin(a) * .40, .02, .27 - .02 * abs(i - 2))], .055, FUR_L, SNOW if i == 1 else hexc("#8a83a2"), (0, 1, 0))
+b.object()
+
+# --- What Rotem throws: his quills, with and without a lemon ---
+def lemon(b, M, s):
+    b.add(lathe([(0, -.02), (.10, 0), (.13, .06), (.27, .17), (.345, .34), (.355, .50), (.31, .68), (.19, .83), (.11, .90), (.075, .98), (0, 1.0)], 20), M @ S(s), lambda p, n: mix(LEMON, LEMON_D, .45 * smooth(.2, -1, n.z)), "armor", angle=80)
+
+
+def quill(b, y0, y1, w):
+    span = y1 - y0
+    def bands(p, n):
+        t = (p.y - y0) / span
+        return mix(mix(mix(mix(hexc("#3a281f"), hexc("#f8e8c0"), smooth(.16, .20, t)), hexc("#3a281f"), smooth(.40, .44, t)), hexc("#f8e8c0"), smooth(.62, .66, t)), hexc("#fff3a0"), smooth(.86, .94, t))
+    b.add(limb([(0, y0, 0), (0, y0 + span * .3, 0), (0, y0 + span * .7, 0), (0, y1, 0)], [w * .55, w, w * .85, w * .05], 9, 24), None, bands, "armor", angle=80)
+
+
+b = Builder("quill")
+quill(b, -.62, .62, .040)
+b.object()
+
+b = Builder("lemon_quill")
+quill(b, -.80, .95, .050)
+lemon(b, T(0, -.10, 0) @ R('X', -90), .56)
+for a in (0, 125, 245):
+    b.add(plate([(0, 0), (-.07, .10), (-.075, .19), (0, .32), (.075, .19), (.07, .10)], .018, .005), T(0, -.10, 0) @ R('Y', a) @ R('X', 62), hexc("#58b83a"), "cloth", angle=50)
+b.object()
+
+b = Builder("lemon_slice")  # Stands like a coin on its edge, its middle on the origin.
+b.add(lathe([(0, -.03), (.27, -.03), (.30, -.015), (.30, .015), (.27, .03), (0, .03)], 26), R('X', -90), lambda p, n: LEMON if math.hypot(p.x, p.z) > .275 else PITH, "armor", angle=50)
+for i in range(8):
+    a = math.tau * i / 8
+    wedge = [(math.cos(a + o) * .30 * q, math.sin(a + o) * .30 * q) for q, o in ((.14, .36), (.76, .06), (.80, .20), (.81, .39), (.80, .58), (.76, .72))]
+    b.add(plate(wedge, .078, .008), None, hexc("#ffe34a"), "glow")
+b.object()
 export("fx.glb")

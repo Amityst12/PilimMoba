@@ -22,7 +22,7 @@ func _ready() -> void:
 	_edge_material = _edge.material_override as ShaderMaterial
 	_edge_material.set_shader_parameter("fill_alpha", 0.07)
 	_edge_material.set_shader_parameter("progress_alpha", 0.0)
-	_aria = Aria.new(1.35)
+	_aria = Aria.new(1.75)
 	add_child(_aria)
 	var hero: Champion = _hunt.caster()
 	_aria.global_position = hero.display_position() if hero else _hunt.global_position

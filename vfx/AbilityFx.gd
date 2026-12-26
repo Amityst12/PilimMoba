@@ -404,6 +404,22 @@ static func quills_ready(champion: Champion, color: Color) -> Node3D:
 	return node
 
 
+## Quills fly out of the middle to all sides and stick in the ground.
+static func quills_out(root: Node, p: Vector3, r: float, wanted: int) -> void:
+	var count: int = amount(wanted)
+	for i: int in range(count):
+		var angle: float = TAU * (float(i) + randf() * 0.6) / float(count)
+		var out := Vector3(cos(angle), 0.0, sin(angle))
+		var quill := prop(root, "quill", p + out * 0.4 + Vector3(0.0, 0.9, 0.0), randf_range(1.0, 1.35))
+		quill.rotation = Vector3(0.1, atan2(-out.x, -out.z), 0.0)
+		var fly: Tween = quill.create_tween()
+		fly.tween_property(quill, "position", p + out * r * randf_range(0.72, 0.98) + Vector3(0.0, 0.32, 0.0), 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		fly.parallel().tween_property(quill, "rotation:x", -0.85, 0.15).set_ease(Tween.EASE_IN)
+		fly.tween_interval(0.5 + randf() * 0.3)
+		fly.tween_property(quill, "scale", Vector3.ONE * 0.02, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+		fly.tween_callback(quill.queue_free)
+
+
 # --- DuckDuck -------------------------------------------------------------------------------------
 
 ## Horns of light on his head and embers at his feet: the next blow is a charge.
@@ -688,7 +704,7 @@ static func cast(champion: Champion, ability: AbilityData) -> void:
 				for side: float in [-1.0, 1.0]:
 					var lamp: Vector3 = pos + ahead * (1.6 + 1.5 * float(i)) + ahead.cross(Vector3.UP) * side + Vector3(0.0, 0.25, 0.0)
 					_later(root, 0.05 * float(i), func() -> void: Fx.star(root, lamp, Color(1.0, 0.62, 0.2), 2.0, 0.35))
-		"solar_orb", "rock_powerchord", "tactical_decree", "energy_drink_toss", "jachnun_roll", "flying_wrench":
+		"solar_orb", "rock_powerchord", "tactical_decree", "energy_drink_toss", "jachnun_roll", "flying_wrench", "lemon_quill":
 			var forward: Vector3 = -champion.visual.global_basis.z
 			Fx.star(root, pos + forward * 0.9 + Vector3(0.0, 1.1 * champion.build, 0.0), color.lightened(0.2), 3.4, 0.25)
 
@@ -907,6 +923,12 @@ static func area_hit(style: String, root: Node, pos: Vector3, r: float, color: C
 			Fx.shards(root, p + Vector3(0.0, 0.6, 0.0), Color(1.0, 0.72, 0.92), amount(20), 8.0, 0.18)
 			Fx.star(root, p + Vector3(0.0, 1.1, 0.0), Color(1.0, 0.8, 1.0), 6.0, 0.35)
 			Fx.flash_light(root, p, PRISM, 6.0, r * 2.5, 0.5)
+		"roll_up":
+			quills_out(root, p, r, 20)
+			wall(root, p, r, 1.4, color, 0.35)
+			ground(root, p, r * 1.03, Ground.CRACKS, Color(1.0, 0.86, 0.30), 0.12, 0.45, 0.5)
+			Fx.star(root, p + Vector3(0.0, 0.9, 0.0), color.lightened(0.3), 4.2, 0.28)
+			Fx.snow_puff(root, p + Vector3(0.0, 0.2, 0.0), amount(12), 3.2, 0.9)
 		"midnight_feathers":
 			var count: int = amount(22)
 			for i: int in range(count):
@@ -1115,6 +1137,25 @@ static func build_projectile(parent: Node3D, style: String, color: Color) -> boo
 			nut.create_tween().set_loops().tween_property(nut, "rotation", Vector3(TAU, 0.0, TAU), 0.32).as_relative()
 			FxStyles._orb(parent, 0.13, Color(1.0, 0.62, 0.22), false, true)
 			FxStyles._trail(parent, Color(1.0, 0.70, 0.32), 0.09)
+		"rotem_attack":
+			prop(parent, "quill", Vector3.ZERO, 1.35)
+			FxStyles._trail(parent, Color(1.0, 0.90, 0.45), 0.09)
+		"lemon_quill":
+			var shot := prop(parent, "lemon_quill", Vector3.ZERO, 1.45)
+			shot.create_tween().set_loops().tween_property(shot, "rotation:z", TAU, 0.35).as_relative()
+			FxStyles._comet(parent, 0.95, 3.0, Color(1.0, 0.86, 0.20))
+			FxStyles._trail(parent, Color(1.0, 0.93, 0.45), 0.14)
+			var juice := CPUParticles3D.new()  # It drips.
+			juice.amount = amount(24)
+			juice.lifetime = 0.5
+			juice.local_coords = false
+			juice.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+			juice.emission_sphere_radius = 0.3
+			juice.gravity = Vector3(0.0, -9.0, 0.0)
+			juice.initial_velocity_max = 1.6
+			juice.mesh = Fx._spark_mesh(Color(1.0, 0.92, 0.35), 0.10, true)
+			juice.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(juice)
 		"jachnun_roll":
 			# It rolls on the ground, although the shot itself flies at chest height.
 			var roll := prop(parent, "jachnun", Vector3(0.0, -0.45, 0.0), 1.0)
@@ -1162,6 +1203,11 @@ static func projectile_end(style: String, pos: Vector3, color: Color) -> void:
 			Fx.star(root, pos, Color(1.0, 0.75, 0.4), 3.4, 0.28)
 			Fx.burst(root, pos, Color(1.0, 0.72, 0.3), amount(22), 9.0, 0.45, 0.13, -12.0)
 			fling(root, p + Vector3(0.0, 0.5, 0.0), "nut", 4, 6.0, 0.9)
+		"lemon_quill":
+			ground(root, p, 1.7, Ground.LIQUID, Color(1.0, 0.90, 0.25), 0.16, 0.8, 0.5, 6.0, Color(0.75, 0.52, 0.02))
+			Fx.star(root, pos, Color(1.0, 0.92, 0.45), 4.0, 0.3)
+			Fx.burst(root, pos, Color(1.0, 0.90, 0.30), amount(30), 8.5, 0.6, 0.15, -12.0)
+			fling(root, p + Vector3(0.0, 0.5, 0.0), "lemon_slice", 6, 6.5, 0.85)
 		"jachnun_roll":
 			# Grated tomato, and flakes everywhere.
 			ground(root, p, 1.8, Ground.LIQUID, Color(1.0, 0.24, 0.10), 0.18, 0.9, 0.5, 6.0, Color(0.45, 0.03, 0.01))
