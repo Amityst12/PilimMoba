@@ -67,7 +67,7 @@ Every key can be changed: **CONTROLS** in the main menu, or the settings during 
 | **Dance and stickers** | `T` | A tap lets the hero dance, held it opens a wheel with eight stickers |
 | **Feed a pilon** | `H` | Throws a peanut to the nearest of the little mammoths |
 | **Chat** | `Enter` | |
-| **Score** | `Tab` | |
+| **Score** | `Tab` | As long as it is held |
 | **Camera** | `Y`, `Space` | Locks it to the hero, or jumps back to him |
 | **Menu** | `Escape` | |
 
@@ -79,7 +79,10 @@ Every hero can speak with the voice of the friend he is: when he is picked, on a
 
 1. In the main menu choose **VOICES**, then your hero.
 2. Press **RECORD** beside a moment, say your line, press **STOP**. The game cuts the silence, evens out the loudness and plays it back.
-3. That is all: whoever meets in a lobby gets the newest recordings of everybody by himself.
+3. So far only your own game speaks it. **SEND** asks for the approval: the line travels with the next lobby, also through a server or another friend, until it meets the one who approves (he finds it under **VOICES > TO APPROVE**).
+4. After a yes everybody gets the line by himself, lobby by lobby. After a no you see it in the booth and can record another one.
+
+An approved line carries a digital seal, and no game takes over a line without one. The key for it lies only on the computer of the one who approves (`voice_approver.key` in the user folder of the game): keep a copy of it, and never share it. `tools/make_voice_key.gd` makes a new pair for a game of your own.
 
 Voice messages from a phone work too: `python tools/convert_voices.py amit kill message.ogg` (needs ffmpeg). Recordings are never part of this repository.
 
@@ -98,7 +101,7 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 | **Amit** | The Maestro of Stances | Fighter |
 | **Nissim** | Everyone's Dad | Mage |
 | **Rogo** | The Heavy Smasher | Tank |
-| **Yakir** | The Refreshment Specialist | Support |
+| **Yakir** | The Refreshment Specialist | Mage |
 | **Edgy** | The Graceful Vanguard | Tank |
 | **DuckDuck** | The Darkest Duck | Tank |
 | **Oran** | The Elephant in Charge | Support |
@@ -162,6 +165,7 @@ All of them run without a window and end by themselves. `Godot` stands for the e
 | `Godot --headless --path . -- --autotest` | A quick walk through every part of the game |
 | `Godot --headless --fixed-fps 60 --path . -- --autotest --perk-test` | More than 2,000 checks of abilities, items and augments. `--only=towers,sight` runs some of them; `--only=duels` prints how long heroes need to bring each other down |
 | `Godot --headless --fixed-fps 60 --path . -- --bot-match --seed=1 --minutes=16` | Bots play a whole match and print a report; `--mode=stampede` or `--mode=aram` for the other modes |
+| `tests/VoiceProbe.gd` (its head says how) | Four copies pass voice lines on, one of them with forged ones |
 | `Godot --headless --path . -- --host --guest-probe` and `-- --join=127.0.0.1 --guest-probe` | A host and a guest who check each other |
 | `python tools/slow_line.py 7788 7777 40 10 1` | A bad connection (40 ms, 10 ms jitter, 1 % loss) between a host and guests who join port 7788 |
 | `Godot --path . -- --visual-shots=<folder> --shot-list=mid,combat,line` | Takes pictures and measures the frame rate |

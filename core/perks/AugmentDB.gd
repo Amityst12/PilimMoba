@@ -263,13 +263,17 @@ static func suits(id: String, champion: Champion) -> bool:
 	return true
 
 
-## New cards for a hero, none of which it has or sees already.
-static func draw(champion: Champion, wanted_tier: int, count: int, not_these: PackedStringArray = []) -> PackedStringArray:
+## New cards for a hero that it does not have. Cards it has `seen` come only when there are not enough others, `never` not at all.
+static func draw(champion: Champion, wanted_tier: int, count: int, seen: PackedStringArray = [], never: PackedStringArray = []) -> PackedStringArray:
 	var pool: Array[String] = []
+	var old: Array[String] = []
 	for id: String in AUGMENTS:
-		if tier(id) == wanted_tier and not champion.augments.has(id) and not not_these.has(id) and suits(id, champion):
-			pool.append(id)
+		if tier(id) == wanted_tier and not champion.augments.has(id) and not never.has(id) and suits(id, champion):
+			(old if seen.has(id) else pool).append(id)
 	pool.shuffle()
+	old.shuffle()
+	if pool.size() < count:
+		pool.append_array(old.slice(0, count - pool.size()))
 	var cards := PackedStringArray(pool.slice(0, count))
 	# The card that only this hero can get is the one everybody hopes for.
 	if randf() < OWN_CARD_ODDS and not cards.is_empty():

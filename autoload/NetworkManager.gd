@@ -862,6 +862,8 @@ func _parse_launch_options() -> void:
 		add_child.call_deferred((load("res://tests/LineProbe.gd") as GDScript).new())
 	if launch_options.has("guest-probe"):
 		add_child.call_deferred((load("res://tests/GuestProbe.gd") as GDScript).new())
+	if launch_options.has("voice-probe"):
+		add_child.call_deferred((load("res://tests/VoiceProbe.gd") as GDScript).new())
 	if launch_options.has("monkey"):
 		add_child.call_deferred((load("res://tests/MonkeyProbe.gd") as GDScript).new())
 	if launch_options.has("return-probe"):

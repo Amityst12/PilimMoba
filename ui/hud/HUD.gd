@@ -83,6 +83,8 @@ var _circle: PackedVector2Array = []
 # Windows and messages
 var _shop_modal: ShopPanel
 var _scoreboard_modal: ForgedPanel
+var _score_held: bool = false  # The table stays as long as its key is held.
+var _attack_cells: Array[Control] = []
 var _score_table: ScoreTable
 var _score_wait: float = 0.0
 var _announcement_box: Control
@@ -216,8 +218,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_shop()
 			get_viewport().set_input_as_handled()
 		elif event.is_action_pressed("scoreboard"):
-			_scoreboard_modal.visible = not _scoreboard_modal.visible
-			if _scoreboard_modal.visible:
+			if _game != null and _game.phase == Game.Phase.PLAYING:
+				_score_held = true
+				_scoreboard_modal.visible = true
 				_refresh_scoreboard()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_ESCAPE:
@@ -239,9 +242,13 @@ func _process(delta: float) -> void:
 	if _champion != null and is_instance_valid(_champion):
 		_update_hero(delta)
 		_update_abilities(delta)
+		_update_preview()
 		_update_inventory(delta)
 		_update_recall(delta)
 		_update_death(delta)
+	if _score_held and not Input.is_action_pressed("scoreboard"):
+		_score_held = false
+		_scoreboard_modal.visible = false
 	if _scoreboard_modal.visible:
 		_score_wait -= delta
 		if _score_wait <= 0.0:
@@ -450,6 +457,8 @@ func _build_hotbar(parent: Control) -> void:
 		var value := UI.label("0", 12, entry[2], true)
 		cell.add_child(value)
 		_stat_labels.append(value)
+		if entry[0] in ["ad", "as"]:
+			_attack_cells.append(cell)
 		grid.add_child(cell)
 
 	for i: int in range(AugmentDB.LEVELS.size()):
@@ -895,6 +904,26 @@ func _update_abilities(delta: float) -> void:
 			if gained:
 				gem.show_icon(AugmentDB.icon(_champion.augments[i]), AugmentDB.color(_champion.augments[i]), AugmentDB.describe(_champion.augments[i]))
 			_show_badge(gem, _champion.badges[i] if i < _champion.badges.size() else 0, delta)
+
+
+## Tells the controller what the mouse rests on, so that the ground shows how far it reaches.
+func _update_preview() -> void:
+	if _controller == null:
+		return
+	_controller.preview = PlayerController.NOTHING
+	for i: int in range(_slots.size()):
+		if _slots[i].is_pointed_at():
+			_controller.preview = i
+	for i: int in range(_spell_slots.size()):
+		if _spell_slots[i].is_pointed_at():
+			_controller.preview = Champion.SPELL_SLOT + i
+	for i: int in range(_item_slots.size()):
+		if _item_slots[i].is_pointed_at():
+			_controller.preview = Champion.ITEM_SLOT + i
+	var under: Control = get_viewport().gui_get_hovered_control()
+	for cell: Control in _attack_cells:
+		if under and (under == cell or cell.is_ancestor_of(under)):
+			_controller.preview = PlayerController.BASIC_ATTACK
 
 
 ## A number of stacks on the picture, or the seconds until it works again.

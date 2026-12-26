@@ -7,6 +7,7 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabl
 uniform vec4 color : source_color = vec4(0.55, 0.85, 1.0, 1.0);
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 // 0 = range, 1 = target circle, 2 = line, 3 = own ring, 4 = marked unit, 5 = tower, 6 = click.
+uniform float bold = 0.0;  // 1: a range to be noticed at a glance.
 uniform int shape = 0;
 // Circles: (radius, radius). Lines: (width, length).
 uniform vec2 size = vec2(1.0);
@@ -58,11 +59,11 @@ void fragment() {
 		float halo = exp(-abs(x) / 0.15);
 		float inward = inside * exp(min(x, 0.0));    // 1 at the rim, softer towards the middle.
 		if (shape == 0) {
-			float rim = line(x + 0.03, 0.035, px);
+			float rim = line(x + 0.03, 0.035 + 0.035 * bold, px);
 			float wave = 0.5 + 0.5 * sin(turn * TAU * 3.0 + TIME * 1.3);
 			float ticks = dashes(turn + TIME * 0.004, d, max(floor(size.x * 5.0), 8.0), 0.16, px)
 					* smoothstep(0.10, 0.14, -x) * (1.0 - smoothstep(0.26, 0.31, -x));
-			alpha = rim * (0.6 + 0.4 * wave) + halo * 0.30 + inward * 0.20 + ticks * 0.55;
+			alpha = rim * (0.6 + 0.4 * max(wave, bold)) + halo * (0.30 + 0.25 * bold) + inward * (0.20 + 0.22 * bold) + ticks * 0.55;
 			bright = rim * wave * 0.6;
 		} else if (shape == 1) {
 			float k = clamp(size.x / 2.6, 0.45, 1.0);

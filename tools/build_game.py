@@ -1,10 +1,10 @@
 """Builds the game for the friends: a zip with PilimMoba.exe, which simply opens. They install nothing.
 
-    python tools/build_game.py
+    python tools/build_game.py [--with-voices]
 
 Godot plays a .pck file that lies beside it under the same name, so the engine itself can serve as the program. Once the
 export templates are installed (Godot > Editor > Manage Export Templates) the smaller and faster player is used instead.
-Recordings of the friends' voices are packed too: keep such a zip among friends.
+With --with-voices the recordings on this computer are packed too: keep such a zip among friends.
 """
 import os
 import re
@@ -29,7 +29,7 @@ README = f"""\ufeffפילים MOBA, גרסה {VERSION}
    החברים לוחצים JOIN עם אחת הכתובות שכתובות שם. מי שנכנס ראשון בוחר מצב, מוסיף בוטים ומתחיל את המשחק.
    לכיבוי: SERVER ואז STOP THE SERVER. משחקים באותה רשת מופיעים לבד בתפריט הראשי.
 5. הקול שלכם במשחק: VOICES בתפריט, בוחרים דמות, RECORD, אומרים משפט, STOP.
-   בפעם הבאה שנפגשים בלובי, כולם מקבלים את ההקלטות לבד.
+   SEND שולח את המשפט לאישור. אחרי שהוא מאושר, כולם מקבלים אותו לבד בפעם הבאה שנפגשים בלובי.
 """
 
 
@@ -74,9 +74,11 @@ def drop_signature(path):
 def add_voices():
     places = [ROOT / "voices", Path(os.environ["APPDATA"]) / "Godot/app_userdata/Pilim MOBA/voices"]
     count = 0
+    if "--with-voices" not in sys.argv:
+        return count
     for place in places:
-        for path in sorted(place.glob("*/*.*")):
-            if path.stat().st_size:
+        for path in sorted(place.glob("*/*.*")) + sorted(place.glob("approved/*/*.*")):
+            if path.stat().st_size and path.parent.name != "waiting":
                 target = OUT / "voices" / path.relative_to(place)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, target)

@@ -32,6 +32,16 @@ func strikes() -> bool:
 	return mode == Mode.DASH and not (base_damage.is_empty() and target_effects.is_empty())
 
 
+func aim_size() -> float:
+	if targeting == Targeting.POINT:
+		return maxf(impact_radius, maxf(friend_reach, indicator_size))
+	return strike_radius * 2.0 if strikes() else indicator_size
+
+
+func aim_reach() -> float:
+	return dash_distance if mode == Mode.DASH else cast_range
+
+
 func execute(caster: Champion, rank: int, target_pos: Vector3, target: Entity) -> void:
 	var game := Game.current
 	if game == null:

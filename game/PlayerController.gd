@@ -14,6 +14,9 @@ const CAST_ACTIONS: Dictionary = {
 	&"item_4": Champion.ITEM_SLOT + 3, &"item_5": Champion.ITEM_SLOT + 4, &"item_6": Champion.ITEM_SLOT + 5,
 }
 const MOVE_REPEAT_INTERVAL: float = 0.14
+const NOTHING: int = -2
+const BASIC_ATTACK: int = -1
+const ATTACK_RING_STAYS: float = 0.7
 
 var mode: Mode = Mode.NORMAL
 var aiming_slot: int = -1
@@ -36,7 +39,10 @@ var _attack_cursor: bool = false
 var _marked: Entity
 var _marked_time: float = 0.0
 var _aim_time: float = 0.0
-var _shown_slot: int = -1
+var _shown_slot: int = NOTHING
+var _attack_ring: float = 0.0  # Seconds the attack range is still shown after the order was given.
+## What the mouse rests on in the hotbar: a slot as in Champion.get_castable, or BASIC_ATTACK. NOTHING = nothing.
+var preview: int = NOTHING
 
 
 func _ready() -> void:
@@ -147,18 +153,41 @@ func _update_indicators(champion: Champion) -> void:
 	_aim_rect.visible = false
 	_aim_fan.visible = false
 	_aim_circle.visible = false
-	if mode == Mode.NORMAL or aiming_slot != _shown_slot:
-		_shown_slot = aiming_slot
+	_attack_ring = ATTACK_RING_STAYS if mode == Mode.ATTACK_MOVE else maxf(0.0, _attack_ring - delta)
+	var shown: int = aiming_slot if mode == Mode.AIMING else BASIC_ATTACK if mode == Mode.ATTACK_MOVE else preview
+	if shown == NOTHING and _attack_ring > 0.0:
+		shown = BASIC_ATTACK
+	if shown != _shown_slot:
+		_shown_slot = shown
 		_aim_time = 0.0
-	if not has_champion or mode == Mode.NORMAL:
+	if not has_champion or shown == NOTHING:
 		return
 	_aim_time += delta
-	if mode == Mode.ATTACK_MOVE:
-		_show_range_ring(champion.display_position(), champion.attack_range + champion.radius, Color(1.0, 0.45, 0.35, 0.8))
+	if shown == BASIC_ATTACK:
+		_aim_time = 1.0  # At once: many players click right after the key.
+		_show_range_ring(champion.display_position(), champion.attack_range + champion.radius,
+				Color(1.0, 0.38, 0.26, clampf(_attack_ring / 0.25, 0.0, 1.0) if mode == Mode.NORMAL and preview == NOTHING else 1.0), true)
+		return
+	if mode == Mode.NORMAL:
+		_show_reach(champion, champion.get_castable(shown))
 		return
 	var ability: AbilityData = champion.get_castable(aiming_slot)
 	if ability:
 		_show_aim(champion, ability, _rig.mouse_ground_position())
+
+
+## The mouse rests on an ability: how far it goes, and how it lies on the ground in front of the hero.
+func _show_reach(champion: Champion, ability: AbilityData) -> void:
+	if ability == null:
+		return
+	var here: Vector3 = champion.display_position()
+	var reach: float = ability.around_caster()
+	if ability.targeting != AbilityData.Targeting.NONE:
+		reach = ability.aim_reach() + (champion.radius if ability.targeting == AbilityData.Targeting.UNIT else 0.0)
+		var ahead: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, champion.visual.rotation.y if champion.visual else 0.0)
+		_show_aim(champion, ability, here + ahead * minf(reach, maxf(reach * 0.6, 3.0)))
+	if reach > 0.0:
+		_show_range_ring(here, reach, Color(ability.color.lightened(0.25), 1.0), true)
 
 
 ## Draws the area that the ability would cover if it were cast at `target` now.
@@ -169,10 +198,8 @@ func _show_aim(champion: Champion, ability: AbilityData, target: Vector3) -> voi
 	var offset := Vector3(target.x - origin.x, 0.0, target.z - origin.z)
 	match ability.targeting:
 		AbilityData.Targeting.DIRECTION:
-			_show_range_ring(origin, ability.cast_range, Color(tint, 0.45))
-			var length: float = ability.cast_range
-			if ability is BeamAbility:
-				length = (ability as BeamAbility).beam_length
+			var length: float = ability.aim_reach()
+			_show_range_ring(origin, length, Color(tint, 0.45))
 			_aim_pivot.global_position = origin
 			if offset.length_squared() > 0.01:
 				_aim_pivot.rotation.y = atan2(-offset.x, -offset.z)
@@ -186,13 +213,13 @@ func _show_aim(champion: Champion, ability: AbilityData, target: Vector3) -> voi
 				_tint(_aim_fan, Color(tint, open))
 				return
 			_aim_rect.visible = true
-			Fx.size_marker(_aim_rect, Vector2(ability.indicator_size, length * lerpf(0.55, 1.0, open)))
+			Fx.size_marker(_aim_rect, Vector2(ability.aim_size(), length * lerpf(0.55, 1.0, open)))
 			_tint(_aim_rect, Color(tint, open))
 		AbilityData.Targeting.POINT:
 			_show_range_ring(origin, ability.cast_range, Color(tint, 0.55))
 			_aim_circle.visible = true
 			_aim_circle.global_position = _on_ground(origin + offset.limit_length(ability.cast_range))
-			Fx.size_marker(_aim_circle, Vector2.ONE * maxf(ability.indicator_size, 0.6) * lerpf(1.35, 1.0, open))
+			Fx.size_marker(_aim_circle, Vector2.ONE * maxf(ability.aim_size(), 0.6) * lerpf(1.35, 1.0, open))
 			_tint(_aim_circle, Color(tint, open))
 		AbilityData.Targeting.UNIT:
 			_show_range_ring(origin, ability.cast_range + champion.radius, Color(tint, 0.85))
@@ -203,7 +230,8 @@ func _opening() -> float:
 	return 1.0 - pow(1.0 - clampf(_aim_time / 0.16, 0.0, 1.0), 3.0)
 
 
-func _show_range_ring(origin: Vector3, ring_radius: float, color: Color) -> void:
+func _show_range_ring(origin: Vector3, ring_radius: float, color: Color, bold: bool = false) -> void:
+	(_range_ring.material_override as ShaderMaterial).set_shader_parameter("bold", 1.0 if bold else 0.0)
 	var open: float = _opening()
 	_range_ring.visible = true
 	_range_ring.global_position = _on_ground(origin)

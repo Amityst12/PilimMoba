@@ -78,6 +78,10 @@ func _run() -> void:
 		await _history()
 	if "booth" in shot_list:
 		await _booth(String(NetworkManager.launch_options.get("say", "")))
+	if "approvals" in shot_list:
+		await _approvals()
+		get_tree().quit()
+		return
 	if NetworkManager.launch_options.has("join"):
 		await _observe()
 		return
@@ -201,6 +205,8 @@ func _run() -> void:
 					m.queue_free()
 			"aim":
 				await _aim(game, rig)
+			"ranges":
+				await _ranges(game, hud, rig)
 			"smooth":
 				await _smoothness(game, "host")
 			"again":
@@ -1088,6 +1094,65 @@ func _aim(game: Game, rig: CameraRig) -> void:
 	input.set_process(true)
 
 
+## The real keys and a real pointer: A shows the range, a slot under the pointer shows its own, and the table stays while Tab is held.
+func _ranges(game: Game, hud: CanvasLayer, rig: CameraRig) -> void:
+	var input: PlayerController = game.get_node("PlayerController") as PlayerController
+	var hero: Champion = game.local_champion
+	for other: Champion in game.champions:
+		other.brain = null
+		other.order_stop()
+	hero.global_position = Vector3(-4.0, 0.0, 0.0)
+	hero.order_stop()
+	for slot: int in range(4):
+		hero.ability_ranks[slot] = 1
+	await _look(rig, Vector3(-4.0, 0.0, 0.0), 21.0)
+	hud.visible = true
+	get_viewport().notification(Node.NOTIFICATION_VP_MOUSE_ENTER)  # The real mouse is elsewhere.
+	await _press("attack_move", true)
+	await _press("attack_move", false)
+	await _wait(0.4)
+	print("REACH after A: mode %d, ring %s, radius %.2f" % [input.mode, input._range_ring.visible, input._range_ring.scale.x * 0.5])
+	await _save("reach_attack")
+	input.mode = PlayerController.Mode.NORMAL
+	var slots: Array[AbilitySlot] = hud._slots
+	for i: int in range(slots.size()):
+		await _point(slots[i].get_global_rect().get_center())
+		slots[i]._inside = true  # The tooltip asks where the real mouse is, and that one is elsewhere.
+		await _wait(0.3)
+		print("REACH slot %d: preview %d, ring %s, radius %.1f" % [i, input.preview, input._range_ring.visible, input._range_ring.scale.x * 0.5 - Fx.MARK_MARGIN])
+		await _save("reach_slot_%d" % i)
+		slots[i]._inside = false
+	await _point((hud._attack_cells[0] as Control).get_global_rect().get_center())
+	await _wait(0.4)
+	print("REACH attack number: preview %d, ring %s" % [input.preview, input._range_ring.visible])
+	await _point(Vector2(300, 200))
+	await _wait(0.3)
+	print("REACH nothing: preview %d, ring %s" % [input.preview, input._range_ring.visible])
+	await _press("scoreboard", true)
+	await _wait(0.5)
+	var held: bool = hud._scoreboard_modal.visible
+	await _press("scoreboard", false)
+	await _wait(0.2)
+	print("REACH table: held %s, after %s" % [held, hud._scoreboard_modal.visible])
+
+
+func _press(action: String, down: bool) -> void:
+	var key: InputEventKey = InputMap.action_get_events(action)[0].duplicate() as InputEventKey
+	key.pressed = down
+	Input.parse_input_event(key)
+	await _wait(0.05)
+
+
+func _point(at: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = get_viewport().get_screen_transform() * at
+	motion.global_position = motion.position
+	for turn: int in range(3):  # The first one only closes the last tooltip.
+		get_viewport().push_input(motion, false)
+		await _wait(0.03)
+	await _wait(0.1)
+
+
 ## Walks the hero along the lane and checks how evenly he moves from one drawn frame to the next.
 func _smoothness(game: Game, label: String) -> void:
 	var hero: Champion = game.local_champion
@@ -1624,6 +1689,35 @@ func _print_shelf() -> void:
 			lines.append("%s@%d%s" % [key, Voices.time_of(key), "" if Voices.has(key) else "(deleted)"])
 		lines.sort()
 		print("SHELF %d: %s" % [lines.size(), " ".join(lines)])
+
+
+## The booth with a line in every state, and the list of whoever approves.
+func _approvals() -> void:
+	var probe: Node = (load("res://tests/VoiceProbe.gd") as GDScript).new()
+	for moment: String in ["pick", "kill", "multi", "ult"]:
+		Voices.record("yakir/" + moment, probe._tone(300.0 + moment.length() * 50.0))
+	for key: String in ["yakir/kill", "yakir/multi", "yakir/ult"]:
+		Voices.send(key)
+	if VoiceSeal.can_seal():
+		for line: Array in [["yakir/ult", "Dana", 520.0], ["oran/death", "עמית", 610.0], ["duckduck/victory", "Sixteen letters!", 700.0], ["nissim/taunt", "Noa", 730.0]]:
+			Voices._put_waiting({"key": line[0], "time": 1000 + int(line[2]), "by": line[1], "data": Voices._squeeze(probe._tone(line[2]))})
+	else:
+		Voices._settle([VoiceSeal.fingerprint(Voices._packed("yakir/multi"))])
+	probe.free()
+	get_tree().current_scene.call("_on_voices")
+	await _wait(0.4)
+	var booth := get_tree().root.find_children("*", "VoiceBooth", true, false)[0] as VoiceBooth
+	booth._choose("yakir")
+	await _wait(0.5)
+	await _save("approvals_booth")
+	if VoiceSeal.can_seal():
+		booth._open_inbox()
+		await _wait(0.4)
+		await _save("approvals_list")
+		booth._decide(Voices.waiting_lines()[0], true)
+		await _wait(0.4)
+		await _save("approvals_after")
+	booth.close()
 
 
 ## Records every line of a hero in the booth. The files 0.wav, 1.wav ... of `folder` stand in for the microphone.

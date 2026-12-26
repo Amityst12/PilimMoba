@@ -55,6 +55,8 @@ var augments: PackedStringArray = PackedStringArray():
 var _kit: Array[AbilityData] = []
 var augment_offer: PackedStringArray = PackedStringArray()
 var augment_rerolls: PackedInt32Array = PackedInt32Array()
+var _cards_seen: PackedStringArray = []     # Every card shown in this match; a card that was sent away does not return.
+var _cards_of_round: PackedStringArray = []
 ## The numbers on the icons of the augments and then the items (see Perk.badge).
 var badges: PackedInt32Array = PackedInt32Array()
 var effects: PackedFloat32Array = PackedFloat32Array()  ## See StatusController.summary().
@@ -713,7 +715,9 @@ func displace(to: Vector3, seconds: float, by: Champion, arc: float = 0.0) -> vo
 func _offer_augments() -> void:
 	if not Game.current.has_augments() or augment_round >= AugmentDB.LEVELS.size() or level < AugmentDB.LEVELS[augment_round]:
 		return
-	augment_offer = AugmentDB.draw(self, Game.current.augment_tier(augment_round), AugmentDB.CARDS)
+	augment_offer = AugmentDB.draw(self, Game.current.augment_tier(augment_round), AugmentDB.CARDS, _cards_seen)
+	_cards_of_round = augment_offer.duplicate()
+	_cards_seen.append_array(augment_offer)
 	var rerolls := PackedInt32Array()
 	rerolls.resize(augment_offer.size())
 	rerolls.fill(AugmentDB.REROLLS)
@@ -743,9 +747,11 @@ func gain_augment(id: String) -> void:
 func reroll_augment(index: int) -> bool:
 	if index < 0 or index >= augment_offer.size() or augment_rerolls[index] <= 0:
 		return false
-	var other: PackedStringArray = AugmentDB.draw(self, AugmentDB.tier(augment_offer[index]), 1, augment_offer)
+	var other: PackedStringArray = AugmentDB.draw(self, AugmentDB.tier(augment_offer[index]), 1, _cards_seen, _cards_of_round)
 	if other.is_empty():
 		return false
+	_cards_of_round.append(other[0])
+	_cards_seen.append(other[0])
 	var offer: PackedStringArray = augment_offer.duplicate()
 	offer[index] = other[0]
 	var rerolls: PackedInt32Array = augment_rerolls.duplicate()

@@ -84,6 +84,11 @@ func show_icon(texture: Texture2D, accent: Color, tip: String) -> void:
 	_material.set_shader_parameter("accent", accent.lightened(0.15))
 
 
+## The mouse rests on it, also while its tooltip is open.
+func is_pointed_at() -> bool:
+	return is_visible_in_tree() and (_inside or get_global_rect().has_point(get_global_mouse_position()))
+
+
 ## Called every frame with the state of the ability.
 func show_state(waiting: float, learned: bool, mana_ok: bool, aiming: bool, can_learn: bool, delta: float) -> void:
 	if waiting > 0.04:

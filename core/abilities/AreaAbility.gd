@@ -25,6 +25,14 @@ func _init() -> void:
 	targeting = Targeting.POINT
 
 
+func aim_size() -> float:
+	return radius
+
+
+func around_caster() -> float:
+	return radius if center == Center.SELF else 0.0
+
+
 func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) -> void:
 	var game := Game.current
 	if game == null:

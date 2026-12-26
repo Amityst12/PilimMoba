@@ -65,6 +65,20 @@ static func rank_value(values: PackedFloat32Array, rank: int) -> float:
 	return values[clampi(rank - 1, 0, values.size() - 1)]
 
 
+## What the aim marks show, taken from the rule itself: width of a line or radius of a circle, and how far it goes.
+func aim_size() -> float:
+	return indicator_size
+
+
+func aim_reach() -> float:
+	return cast_range
+
+
+## Radius of what happens around the caster without aiming. 0 = nothing does.
+func around_caster() -> float:
+	return friend_reach
+
+
 func get_cooldown(rank: int) -> float:
 	return rank_value(cooldown, rank)
 
@@ -168,7 +182,7 @@ func build_tooltip(caster: Champion, rank: int) -> String:
 	var cost: float = get_mana_cost(shown_rank)
 	var meta: String = "[color=#8fb8ff]%d mana[/color]   [color=#c8c8c8]%.1fs cooldown[/color]" % [roundi(cost), get_cooldown(shown_rank)]
 	if targeting != Targeting.NONE:
-		meta += "   [color=#c8c8c8]range %.0f[/color]" % cast_range
+		meta += "   [color=#c8c8c8]range %.0f[/color]" % aim_reach()
 	lines.append(meta)
 	lines.append(description)
 	if not base_damage.is_empty():

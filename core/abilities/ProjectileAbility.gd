@@ -21,6 +21,10 @@ func _init() -> void:
 	targeting = Targeting.DIRECTION
 
 
+func aim_size() -> float:
+	return projectile_width
+
+
 func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) -> void:
 	var game := Game.current
 	if game == null:

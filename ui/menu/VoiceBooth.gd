@@ -1,7 +1,8 @@
 class_name VoiceBooth
 extends ForgedPanel
-## Recording booth: choose a hero, press RECORD beside a moment and say the line. It is played back at once and reaches the
-## others the next time you are in a lobby together.
+## Recording booth: choose a hero, press RECORD beside a moment and say the line. It is played back at once, and
+## only your own game speaks it until you press SEND. One person hears what was sent and says yes or no; a yes makes it the line
+## of everybody.
 
 signal closed
 
@@ -26,6 +27,13 @@ class Wave:
 			draw_rect(Rect2(6.0 + i * step, (size.y - tall) * 0.5, step - 1.6, tall), Color.WHITE if float(i) / BARS < played else tint)
 
 
+const STATES: Dictionary = {
+	"own": ["Only you hear it", Color(0.72, 0.78, 0.9)],
+	"sent": ["Sent, waits for approval", Color(1.0, 0.82, 0.4)],
+	"no": ["Was not approved. Record another one!", Color(1.0, 0.5, 0.42)],
+	"all": ["Everybody hears it", Color(0.5, 0.95, 0.6)],
+}
+
 var microphone := Microphone.new()
 
 var _hero: String = ""
@@ -36,6 +44,10 @@ var _playing_for: float = 0.0
 var _playing_time: float = 0.0
 var _slots: Dictionary = {}
 var _counts: Dictionary = {}
+var _lines: Control
+var _inbox: ScrollContainer
+var _inbox_list: VBoxContainer
+var _inbox_button: ForgedButton
 var _rows: Dictionary = {}
 var _stage := HeroStage.new()
 var _model: RiggedChampionModel
@@ -52,10 +64,13 @@ func _ready() -> void:
 	var top := UI.hbox(18)
 	box.add_child(top)
 	top.add_child(UI.gild(UI.title("VOICES", 26), 34.0))
-	var hint := UI.label("Choose your hero and record his lines. Everybody you meet in a lobby gets them.", 14, Color(UITheme.TEXT, 0.8))
+	var hint := UI.label("Record a line and press SEND. Once it is approved, everybody hears it.", 14, Color(UITheme.TEXT, 0.8))
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top.add_child(hint)
+	if VoiceSeal.can_seal():
+		_inbox_button = ForgedButton.make("", _open_inbox, Vector2(170.0, 36.0), 15, true)
+		top.add_child(_inbox_button)
 	top.add_child(ForgedButton.make("CLOSE", close, Vector2(110.0, 36.0), 15))
 	box.add_child(HSeparator.new())
 
@@ -81,6 +96,16 @@ func _ready() -> void:
 	body.add_child(lines)
 	for moment: String in Voices.MOMENTS:
 		lines.add_child(_build_row(moment))
+	_lines = lines
+	_inbox = ScrollContainer.new()
+	_inbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inbox.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_inbox.visible = false
+	_inbox_list = UI.vbox(6)
+	_inbox_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inbox.add_child(_inbox_list)
+	body.add_child(_inbox)
+	Voices.changed.connect(_on_changed)
 
 	_status = UI.label("Press RECORD, say your line, press STOP.", 14, UITheme.ICE, true)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -138,6 +163,8 @@ func _build_row(moment: String) -> Control:
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
 	text.add_child(UI.label(Voices.MOMENTS[moment][0], 16, UITheme.GOLD, true))
 	text.add_child(UI.label(Voices.MOMENTS[moment][1], 12, Color(UITheme.TEXT, 0.72)))
+	var state := UI.label("", 11, UITheme.ICE, true)
+	text.add_child(state)
 	row.add_child(text)
 	var wave := Wave.new()
 	wave.custom_minimum_size = Vector2(150.0, 46.0)
@@ -146,12 +173,13 @@ func _build_row(moment: String) -> Control:
 	row.add_child(wave)
 	var play := ForgedButton.make("PLAY", _play.bind(moment), Vector2(76.0, 40.0), 13)
 	var record := ForgedButton.make("RECORD", _on_record.bind(moment), Vector2(104.0, 40.0), 13, true)
+	var send := ForgedButton.make("SEND", _on_send.bind(moment), Vector2(76.0, 40.0), 13)
+	send.tooltip_text = "Make it the line of everybody" if VoiceSeal.can_seal() else "Ask for it to become the line of everybody"
 	var erase := ForgedButton.make("X", _on_erase.bind(moment), Vector2(40.0, 40.0), 13)
-	erase.tooltip_text = "Delete this line, for everybody"
-	for button: ForgedButton in [play, record, erase]:
+	for button: ForgedButton in [play, record, send, erase]:
 		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(button)
-	_rows[moment] = {"wave": wave, "play": play, "record": record, "erase": erase}
+	_rows[moment] = {"wave": wave, "play": play, "record": record, "send": send, "erase": erase, "state": state}
 	return row
 
 
@@ -159,6 +187,7 @@ func _choose(hero: String) -> void:
 	if not _moment.is_empty():
 		return
 	Voices.hush()
+	_show_inbox(false)
 	_playing = ""
 	_hero = hero
 	var data: ChampionData = ChampionDB.get_champion(StringName(hero))
@@ -169,7 +198,93 @@ func _choose(hero: String) -> void:
 	_refresh()
 
 
+## A line came from somebody else, or was decided, while the booth is open.
+func _on_changed() -> void:
+	if not _moment.is_empty() or not is_inside_tree():
+		return
+	if _inbox.visible:
+		_fill_inbox.call_deferred()
+	else:
+		for moment: String in _rows:
+			if moment != _playing:
+				_show_shape(moment)
+	_refresh.call_deferred()
+
+
+func _on_send(moment: String) -> void:
+	if not Voices.send("%s/%s" % [_hero, moment]):
+		_tell("The line could not be sent.", Color(1.0, 0.45, 0.4))
+	elif VoiceSeal.can_seal():
+		_tell("Everybody you meet in a lobby gets it now.", UITheme.ICE)
+	else:
+		_tell("Sent. It travels with the next lobby and waits there for its approval.", UITheme.ICE)
+	_refresh()
+
+
+# --- For the one who approves ---------------------------------------------------------------------------------------
+
+func _open_inbox() -> void:
+	if _moment.is_empty():
+		Voices.hush()
+		_show_inbox(not _inbox.visible)
+		_refresh()
+
+
+func _show_inbox(on: bool) -> void:
+	_inbox.visible = on
+	_lines.visible = not on
+	if on:
+		_fill_inbox()
+
+
+func _fill_inbox() -> void:
+	for child: Node in _inbox_list.get_children():
+		child.queue_free()
+	var lines: Array[Dictionary] = Voices.waiting_lines()
+	if lines.is_empty():
+		_inbox_list.add_child(UI.label("Nothing waits. When a friend sends a line, it comes to you with the next lobby.", 15, Color(UITheme.TEXT, 0.8)))
+	for line: Dictionary in lines:
+		_inbox_list.add_child(_build_request(line))
+
+
+func _build_request(line: Dictionary) -> Control:
+	var hero: String = String(line["key"]).get_slice("/", 0)
+	var data: ChampionData = ChampionDB.get_champion(StringName(hero))
+	var row := UI.hbox(10)
+	var slot := AbilitySlot.make(48.0)
+	slot.show_icon(data.portrait, data.color, "")
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(slot)
+	var text := UI.vbox(0)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	text.add_child(UI.label("%s: %s" % [data.display_name, Voices.MOMENTS[String(line["key"]).get_slice("/", 1)][0]], 16, UITheme.GOLD, true))
+	var note := UI.label("from %s%s" % [line["by"], ", instead of the line everybody has now" if Voices.state_of(line["key"]) == "all" else ""], 12, Color(UITheme.TEXT, 0.8))
+	note.clip_text = true
+	text.add_child(note)
+	row.add_child(text)
+	var play := ForgedButton.make("PLAY", func() -> void: Voices.listen(line["data"]), Vector2(76.0, 40.0), 13)
+	var yes := ForgedButton.make("YES", _decide.bind(line, true), Vector2(76.0, 40.0), 13, true)
+	yes.tooltip_text = "Everybody hears it from now on"
+	var no := ForgedButton.make("NO", _decide.bind(line, false), Vector2(60.0, 40.0), 13)
+	for button: ForgedButton in [play, yes, no]:
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(button)
+	return row
+
+
+func _decide(line: Dictionary, yes: bool) -> void:
+	Voices.hush()
+	if Voices.decide(line["id"], yes):
+		_tell("Approved: everybody gets it, lobby by lobby." if yes else "Declined.", UITheme.ICE)
+	else:
+		_tell("That did not work.", Color(1.0, 0.45, 0.4))
+
+
 func _refresh() -> void:
+	if _inbox_button:
+		var waiting: int = Voices.waiting_lines().size()
+		_inbox_button.text = "BACK" if _inbox.visible else "TO APPROVE: %d" % waiting
 	for hero: String in _counts:
 		var ready: int = 0
 		for moment: String in Voices.MOMENTS:
@@ -181,7 +296,13 @@ func _refresh() -> void:
 		var recorded: bool = Voices.has("%s/%s" % [_hero, moment])
 		var busy: bool = not _moment.is_empty()
 		(row["play"] as Button).disabled = not recorded or busy
-		(row["erase"] as Button).disabled = not recorded or busy
+		var state: String = Voices.state_of("%s/%s" % [_hero, moment])
+		(row["erase"] as Button).disabled = not recorded or busy or (state == "all" and not VoiceSeal.can_seal())
+		(row["erase"] as Button).tooltip_text = "Delete this line, for everybody" if state == "all" else "Delete this line"
+		(row["send"] as Button).disabled = state != "own" or busy
+		(row["send"] as Button).text = "SENT" if state == "sent" else "SEND"
+		(row["state"] as Label).text = STATES.get(state, [""])[0]
+		(row["state"] as Label).add_theme_color_override("font_color", STATES[state][1] if STATES.has(state) else UITheme.TEXT)
 		(row["record"] as Button).disabled = busy and moment != _moment
 		(row["record"] as Button).text = "STOP" if moment == _moment else "RECORD"
 
@@ -281,7 +402,7 @@ func _finish() -> void:
 	if sound == null:
 		_tell("Nothing was heard. Check that Windows lets apps use the microphone (Settings > Privacy > Microphone).", Color(1.0, 0.45, 0.4))
 	elif Voices.record("%s/%s" % [_hero, moment], sound):
-		_tell("Saved. Record it again if you can do better!", UITheme.ICE)
+		_tell("Saved. Do it again, or press SEND to share it with everybody.", UITheme.ICE)
 		_play(moment)
 	else:
 		_tell("The line could not be saved.", Color(1.0, 0.45, 0.4))

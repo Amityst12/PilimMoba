@@ -4,7 +4,7 @@ class_name Keys
 const GROUPS: Array = [
 	["ABILITIES", [["ability_q", "First ability"], ["ability_w", "Second ability"], ["ability_e", "Third ability"], ["ability_r", "Ultimate"], ["spell_1", "First hero spell"], ["spell_2", "Second hero spell"]]],
 	["ITEMS", [["item_1", "Item 1"], ["item_2", "Item 2"], ["item_3", "Item 3"], ["item_4", "Item 4"], ["item_5", "Item 5"], ["item_6", "Item 6"]]],
-	["FIGHTING", [["attack_move", "Attack on the way"], ["stop", "Stop"], ["shop", "Shop"], ["scoreboard", "Score"], ["camera_lock", "Lock the camera"], ["camera_center", "Centre the camera"]]],
+	["FIGHTING", [["attack_move", "Attack on the way"], ["stop", "Stop"], ["shop", "Shop"], ["scoreboard", "Score, while held"], ["camera_lock", "Lock the camera"], ["camera_center", "Centre the camera"]]],
 	["TEAM", [["ping", "Signal, hold for more"], ["ping_danger", "Danger signal"], ["taunt", "Dance, hold for stickers"], ["feed", "Feed a pilon"], ["chat", "Write to the others"]]],
 ]
 

@@ -25,6 +25,8 @@ Thumbs.db
 # The friends' recordings stay private
 voices/*
 !voices/.gdignore
+# Whoever has this may approve voice lines
+*.key
 
 # The finished game, made by tools/build_game.py
 build/

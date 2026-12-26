@@ -40,7 +40,6 @@ static func _change(id: String, ability: AbilityData, v: Dictionary) -> void:
 		"long_day":
 			var beam := ability as BeamAbility
 			beam.beam_width *= 1.0 + float(v["wider"])
-			beam.indicator_size *= 1.0 + float(v["wider"])
 			beam.friend_reach *= 1.0 + float(v["wider"])
 			beam.beam_length *= 1.0 + float(v["further"])
 			beam.cast_range *= 1.0 + float(v["further"])
@@ -59,11 +58,9 @@ static func _change(id: String, ability: AbilityData, v: Dictionary) -> void:
 			area.effects_once = id != "double_espresso"
 			area.friend_heal = _times(area.friend_heal, float(v.get("heal", 1.0)))
 			area.radius *= 1.0 + float(v.get("wider", 0.0))
-			area.indicator_size *= 1.0 + float(v.get("wider", 0.0))
 		"meteor":
 			var area := ability as AreaAbility
 			area.radius *= 1.0 + float(v["wider"])
-			area.indicator_size *= 1.0 + float(v["wider"])
 			area.cast_range *= 1.0 + float(v["further"])
 			area.pull = v["pull"]
 		"everybody_is_invited":

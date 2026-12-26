@@ -807,6 +807,18 @@ func _cards() -> void:
 	game.cmd_reroll(1)
 	_check(hero.augment_offer[0] == before[0] and hero.augment_offer[1] != before[1] and hero.augment_offer[2] == before[2], "a new card replaces one card")
 	_check(AugmentDB.tier(hero.augment_offer[1]) == tier and not before.has(hero.augment_offer[1]), "the new card is new and of the same tier")
+	game.cmd_reroll(0)
+	game.cmd_reroll(2)
+	for id: String in hero.augment_offer:
+		_check(not before.has(id), "a card that was sent away comes back: %s" % id)
+	for wanted: int in range(3):
+		for turn: int in range(60):
+			var shown: PackedStringArray = AugmentDB.draw(hero, wanted, AugmentDB.CARDS)
+			var sent: PackedStringArray = shown.duplicate()
+			for place: int in range(AugmentDB.CARDS):
+				var other: PackedStringArray = AugmentDB.draw(hero, wanted, 1, sent, sent)
+				_check(other.size() == 1 and not sent.has(other[0]), "a new card is new in tier %d" % wanted)
+				sent.append_array(other)
 	var after: String = hero.augment_offer[1]
 	game.cmd_reroll(1)
 	_check(hero.augment_offer[1] == after, "one new card per place, not more")
