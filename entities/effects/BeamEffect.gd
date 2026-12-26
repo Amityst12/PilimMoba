@@ -47,7 +47,7 @@ func setup(data: Dictionary) -> void:
 
 func _ready() -> void:
 	rotation.y = atan2(-direction.x, -direction.z)
-	if DisplayServer.get_name() == "headless":
+	if Fx.is_headless():
 		return
 	var enemy_view: bool = Game.current != null and Game.current.local_team() != team
 	var telegraph_color: Color = GameConst.COLOR_RED.lerp(tint, 0.3) if enemy_view else Fx.friendly(tint)
@@ -121,7 +121,7 @@ func _process(_delta: float) -> void:
 
 
 func _play_fire_visual() -> void:
-	if DisplayServer.get_name() == "headless":
+	if Fx.is_headless():
 		return
 	if Game.current == null or not Game.current.sight.shows_spell(self):
 		return

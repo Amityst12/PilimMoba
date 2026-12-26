@@ -26,10 +26,18 @@ var _hush_left: float = 0.0
 
 
 func _ready() -> void:
-	_enabled = DisplayServer.get_name() != "headless"
-	set_process(_enabled)
-	if not _enabled:
+	_enabled = false
+	set_process(false)
+	if DisplayServer.get_name() != "headless":
+		listen()
+
+
+## Opens the ears. Without a window nobody listens, except a test that counts the sounds.
+func listen() -> void:
+	if _enabled:
 		return
+	_enabled = true
+	set_process(true)
 	for i: int in range(SIDES.size() + 1):
 		AudioServer.add_bus()
 		AudioServer.set_bus_name(AudioServer.bus_count - 1, "Sfx%d" % i)

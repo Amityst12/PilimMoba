@@ -208,13 +208,14 @@ func _rehearse(game: Game, count: int) -> void:
 	game.local_fx = real
 
 
-## The match opens on a clean battlefield.
+## The match opens on a clean battlefield. A hero who is already in the middle of it (somebody with a slow computer, or who
+## comes back) keeps what he wears.
 func _clear_stage() -> void:
 	if is_instance_valid(_stage):
 		_stage.queue_free()
 	if is_instance_valid(_hero) and not _style.is_empty():
 		for child: Node in _hero.visual.get_children():
-			if not _props.has(child):
+			if not _props.has(child) and not _hero.wears(child):
 				child.queue_free()
 		_hero.renew_bubble()
 		_hero.dash_style = _style[0]

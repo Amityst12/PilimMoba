@@ -154,6 +154,7 @@ var dash_color: Color = Color(0.7, 0.85, 1.0)
 var shield_style: String = ""
 var shield_color: Color = Color(0.55, 0.8, 1.0)
 var _dash_ribbon: Node3D
+var _dash_heard: bool = false  # A guest may get the whole of a short dash between two pictures.
 var _charge_fx: Node3D
 var _dash_linger: float = 0.0
 var _ghost_left: float = 0.0
@@ -1452,9 +1453,16 @@ func _process(delta: float) -> void:
 		_update_charge_fx()
 
 
+## However short it is and whatever gets lost on the way: a dash is seen for at least one picture.
+func hear_of_dash() -> void:
+	_dash_heard = true
+
+
 ## A dash leaves afterimages and a streak of light, and lands with its own effect.
 func _update_dash_fx(delta: float) -> void:
-	if not dead and Vector2(net_velocity.x, net_velocity.z).length() > DASH_FX_SPEED:
+	var fast: bool = _dash_heard or Vector2(net_velocity.x, net_velocity.z).length() > DASH_FX_SPEED
+	_dash_heard = false
+	if not dead and fast:
 		if _dash_ribbon == null:
 			_dash_ribbon = Node3D.new()
 			visual.add_child(_dash_ribbon)
@@ -1528,12 +1536,18 @@ func _update_shield_fx(delta: float) -> void:
 	_seen_shield = shield
 
 
+## What hangs on the body because of something in the match, not because of the rehearsal behind the loading screen.
+func wears(node: Node) -> bool:
+	return node == _dash_ribbon or node == _charge_fx or node in _status_fx.values() or node in _auras.values()
+
+
 func _update_status_fx() -> void:
 	if items != _seen_items:
 		_seen_items = items.duplicate()
 		for id: String in _auras.keys():
 			if ItemDB.exists(id) and not items.has(id):
-				(_auras[id] as Node3D).queue_free()
+				if is_instance_valid(_auras[id]):
+					(_auras[id] as Node3D).queue_free()
 				_auras.erase(id)
 		for id: String in items:
 			if PerkFx.AURAS.has(id) and not _auras.has(id):
@@ -1550,7 +1564,8 @@ func _update_status_fx() -> void:
 		if flags & flag and not _status_fx.has(flag):
 			_status_fx[flag] = AbilityFx.status(self, flag)
 		elif not (flags & flag) and _status_fx.has(flag):
-			AbilityFx.end_status(_status_fx[flag])
+			if is_instance_valid(_status_fx[flag]):  # The stars of a stun end by themselves when he falls, also in the dark.
+				AbilityFx.end_status(_status_fx[flag])
 			_status_fx.erase(flag)
 	_seen_flags = flags
 

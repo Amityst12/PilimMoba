@@ -167,6 +167,7 @@ All of them run without a window and end by themselves. `Godot` stands for the e
 | `Godot --headless --fixed-fps 60 --path . -- --bot-match --seed=1 --minutes=16` | Bots play a whole match and print a report; `--mode=stampede` or `--mode=aram` for the other modes |
 | `tests/VoiceProbe.gd` (its head says how) | Four copies pass voice lines on, one of them with forged ones |
 | `Godot --headless --path . -- --host --guest-probe` and `-- --join=127.0.0.1 --guest-probe` | A host and a guest who check each other |
+| `tests/MirrorProbe.gd` (its head says how), then `python tools/mirror.py <folder>` | Host and guest do the same things; whatever one of them does not see, hear or work out like the other is listed |
 | `python tools/slow_line.py 7788 7777 40 10 1` | A bad connection (40 ms, 10 ms jitter, 1 % loss) between a host and guests who join port 7788 |
 | `Godot --path . -- --visual-shots=<folder> --shot-list=mid,combat,line` | Takes pictures and measures the frame rate |
 | `Godot --path . -- --ui-audit=<folder>` | Takes a picture of every screen and looks for anything outside of it |

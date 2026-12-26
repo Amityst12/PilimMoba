@@ -72,7 +72,7 @@ func _setup_monster_stats() -> void:
 
 
 func _build_visuals() -> void:
-	if visual == null or DisplayServer.get_name() == "headless":
+	if visual == null or Fx.is_headless():
 		return
 
 	# Color and scale based on monster type

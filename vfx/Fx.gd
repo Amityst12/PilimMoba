@@ -40,8 +40,12 @@ static var _prints: MultiMeshInstance3D
 static var _next_print: int = 0
 
 
+## A test without a window wants the effects all the same, to count them.
+static var pretend: bool = false
+
+
 static func is_headless() -> bool:
-	return DisplayServer.get_name() == "headless"
+	return DisplayServer.get_name() == "headless" and not pretend
 
 
 static func decal_shader() -> Shader:

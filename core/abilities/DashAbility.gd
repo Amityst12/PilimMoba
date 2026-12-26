@@ -86,7 +86,7 @@ func _dash(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> void
 					return true
 			return false
 	caster.start_dash(way)
-	game.play_fx("dash", caster.global_position, {"color": light()})
+	game.play_fx("dash", caster.global_position, {"color": light(), "who_id": caster.net_id})
 
 
 func _leap(game: Game, caster: Champion, rank: int, target_pos: Vector3) -> void:

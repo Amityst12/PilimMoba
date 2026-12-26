@@ -1256,9 +1256,17 @@ func _notify_command_failed(peer_id: int, slot: int, reason: String) -> void:
 
 # --- Events (server -> clients) -------------------------------------------------------------------------
 
+## What every blow makes, many times a second. A guest with a bad connection may miss one; anything else has to arrive.
+const SMALL_FX: Array[String] = ["hit", "slash", "sparkle", "zap", "tusk", "cleave", "tea"]
+
+
 func play_fx(kind: String, pos: Vector3, params: Dictionary = {}) -> void:
-	if multiplayer.is_server():
+	if not multiplayer.is_server():
+		return
+	if kind in SMALL_FX or kind == "death" and not bool(params.get("champion", false)):
 		_rpc_fx.rpc(kind, pos, params)
+	else:
+		_rpc_big_fx.rpc(kind, pos, params)
 
 
 ## Something everybody hears who looks at this place.
@@ -1292,6 +1300,8 @@ func shake_camera_at(pos: Vector3, strength: float) -> void:
 func _send_float_text(peer_id: int, pos: Vector3, text: String, color: Color, size: int) -> void:
 	if peer_id == multiplayer.get_unique_id():
 		_rpc_float_text(pos, text, color, size)
+	elif peer_id > 0 and (text.ends_with("!") or text.ends_with("g")):  # A critical strike or gold.
+		_rpc_big_text.rpc_id(peer_id, pos, text, color, size)
 	elif peer_id > 0:
 		_rpc_float_text.rpc_id(peer_id, pos, text, color, size)
 
@@ -1316,6 +1326,17 @@ func _rpc_clock(time: float) -> void:
 		game_time = time
 	else:
 		game_time = lerpf(game_time, time, 0.2)
+
+
+## On a channel of its own: a lost one that is sent again does not hold up the orders and the abilities.
+@rpc("authority", "call_local", "reliable", 2)
+func _rpc_big_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
+	_rpc_fx(kind, pos, params)
+
+
+@rpc("authority", "call_remote", "reliable", 2)
+func _rpc_big_text(pos: Vector3, text: String, color: Color, size: int) -> void:
+	_rpc_float_text(pos, text, color, size)
 
 
 @rpc("authority", "call_local", "unreliable")
@@ -1353,6 +1374,9 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 			Sfx.play_own(who, "ram", "impact", pos)
 		"dash":
 			Sfx.play_at("dash", pos, -4.0)
+			var runner := get_entity(int(params.get("who_id", 0))) as Champion
+			if runner:
+				runner.hear_of_dash()
 		"zap", "bell", "phoenix", "quack", "black_hole", "snow_hit", "raise", "tusk", "cleave", "heart", "frost_wave":
 			Sfx.play_own("perk", kind, "impact", pos, -9.0 if kind in ["zap", "quack", "tusk", "cleave"] else -3.0)
 		"used", "drum", "lantern", "tea", "mirror":
@@ -1445,7 +1469,7 @@ func _rpc_ability_cast(champion_id: int, slot: int, pos: Vector3) -> void:
 		Sfx.cry(String(champion.data.id) + "_shout", pos, 1.6, 2.5)
 
 
-@rpc("authority", "call_local", "unreliable")
+@rpc("authority", "call_local", "reliable", 2)
 func _rpc_sound(sound: String, pos: Vector3) -> void:
 	replay.note(&"_rpc_sound", [sound, pos])
 	if pos == Vector3.INF:

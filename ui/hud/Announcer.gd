@@ -35,7 +35,7 @@ static func make(game: Game) -> Announcer:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_player)
-	if _game == null or DisplayServer.get_name() == "headless":
+	if _game == null or Fx.is_headless():
 		set_process(false)
 		return
 	_game.spoken.connect(say)

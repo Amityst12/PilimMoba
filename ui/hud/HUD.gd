@@ -241,7 +241,7 @@ func _process(delta: float) -> void:
 	_update_damage_vignette(delta)
 	_news.modulate.a = move_toward(_news.modulate.a, 0.0 if _augments.is_open() else 1.0, delta * 8.0)
 	_update_scores()
-	if _champion != null and is_instance_valid(_champion):
+	if _champion != null and is_instance_valid(_champion) and _champion.is_inside_tree():  # He goes first when the host leaves.
 		_update_hero(delta)
 		_update_abilities(delta)
 		_update_preview()

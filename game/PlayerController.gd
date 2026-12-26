@@ -48,7 +48,7 @@ var preview: int = NOTHING
 func _ready() -> void:
 	_game = get_parent() as Game
 	_rig = _game.get_node("CameraRig") as CameraRig
-	if DisplayServer.get_name() == "headless":
+	if Fx.is_headless():
 		set_process(false)
 		set_process_unhandled_input(false)
 		return

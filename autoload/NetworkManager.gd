@@ -31,7 +31,7 @@ var in_match: bool = false
 ## Peers whose match scene is ready. It lives here because a fast client can finish before the host does.
 var loaded_peers: Dictionary = {}
 ## Words on the command line that start a test instead of a game.
-const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "guest-probe", "server-probe", "line-probe", "twin-probe", "ui-audit", "perk-test", "monkey"]
+const TOOLS: Array[String] = ["visual-shots", "autotest", "bot-match", "pair-probe", "return-probe", "guest-probe", "server-probe", "line-probe", "twin-probe", "ui-audit", "perk-test", "monkey", "mirror-probe"]
 
 ## A server of its own: nobody plays on this copy, it only keeps the lobby and the matches going.
 var dedicated: bool = false
@@ -858,6 +858,8 @@ func _parse_launch_options() -> void:
 		add_child.call_deferred((load("res://tests/ServerProbe.gd") as GDScript).new())
 	if launch_options.has("twin-probe"):
 		add_child.call_deferred((load("res://tests/TwinProbe.gd") as GDScript).new())
+	if launch_options.has("mirror-probe"):
+		add_child.call_deferred((load("res://tests/MirrorProbe.gd") as GDScript).new())
 	if launch_options.has("line-probe"):
 		add_child.call_deferred((load("res://tests/LineProbe.gd") as GDScript).new())
 	if launch_options.has("guest-probe"):

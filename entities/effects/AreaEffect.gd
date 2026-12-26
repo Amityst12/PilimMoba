@@ -52,7 +52,7 @@ func setup(data: Dictionary) -> void:
 func _ready() -> void:
 	if sees > 0.0 and not ghost and Game.current:
 		Game.current.sight.scout(team, from, position, delay, sees)
-	if DisplayServer.get_name() == "headless":
+	if Fx.is_headless():
 		return
 	var enemy_view: bool = Game.current != null and Game.current.local_team() != team
 	var telegraph_color: Color = GameConst.COLOR_RED.lerp(tint, 0.35) if enemy_view else Fx.friendly(tint)
@@ -102,7 +102,7 @@ func _process(_delta: float) -> void:
 
 
 func _play_tick_visual(index: int) -> void:
-	if DisplayServer.get_name() == "headless" or (Game.current != null and not Game.current.sight.shows_spell(self)):
+	if Fx.is_headless() or (Game.current != null and not Game.current.sight.shows_spell(self)):
 		return
 	var parent: Node = Game.current.local_fx_root() if Game.current else get_parent()
 	var world_pos: Vector3 = global_position
