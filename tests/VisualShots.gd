@@ -2083,7 +2083,7 @@ func _reel_lobby(friends: Array[String] = []) -> void:
 	await _wait(0.2)
 
 
-## All nine heroes, five in blue (--hero and --friends=a,b,c,d) and the others in red.
+## All heroes, five in blue (--hero and --friends=a,b,c,d) and the others in red.
 func _trailer_lobby() -> void:
 	var blue: Array = Array(String(NetworkManager.launch_options.get("friends", "erez,yakir,edgy,oran")).split(","))
 	var red: Array = ChampionDB.IDS.map(func(id: StringName) -> String: return String(id)).filter(func(id: String) -> bool:

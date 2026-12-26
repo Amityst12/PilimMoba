@@ -1,6 +1,6 @@
 extends "res://tests/Teaser.gd"
 ## Films the trailer of the whole game: the bridge, the armies, every hero with his greatest ability, the cards, the golden
-## peanuts, a fight as the player sees it, and all nine heroes together. Works like the teaser of Oran:
+## peanuts, a fight as the player sees it, and all heroes together. Works like the teaser of Oran:
 ##   --write-movie <file.avi> --fixed-fps 60 -- --visual-shots=<dir> --shot-list=trailer --hero=erez --friends=stephen,amit --film
 ## --take=bridge,erez films only these takes.
 
@@ -204,7 +204,7 @@ func _fight() -> void:
 	await _film("fight", 7.4)
 
 
-## All nine, and three planes over them.
+## Everybody, and three planes over them.
 func _all() -> void:
 	_game.game_time = 515.0
 	_rows(-16.0, -6.0, 6.4, -PI * 0.5)
