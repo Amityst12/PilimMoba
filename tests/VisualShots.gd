@@ -427,6 +427,10 @@ func _run() -> void:
 				var film: Node = load("res://tests/TeaserRotem.gd" if String(NetworkManager.launch_options.get("hero", "")) == "rotem" else "res://tests/Teaser.gd").new()
 				add_child(film)
 				await film.run(game, hud, rig)
+			"motion":
+				var steps: Node = load("res://tests/Motion.gd").new()
+				add_child(steps)
+				await steps.run(game, hud, rig)
 			"charge":
 				await _charge(game, rig)
 			"angles":

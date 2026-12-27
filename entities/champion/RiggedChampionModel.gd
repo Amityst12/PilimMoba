@@ -7,6 +7,8 @@ extends ChampionModel
 const CONTACT: float = 0.4
 const RUN_REFERENCE_SPEED: float = 4.8
 
+static var _paces: Dictionary[String, float] = {}  ## How fast the planted foot of a run moves back, by model (metres per second).
+
 ## File name (without extension) in assets/models.
 @export var model_file: String = ""
 @export var has_aria: bool = false  ## A black rabbit lives at its side.
@@ -26,6 +28,10 @@ var _ease_left: float = -1.0   # Until an ultimate connects; its follow-through 
 var _ease_scale: float = 1.0
 var _step_left: float = 0.0
 var _left_foot: bool = false
+var _pace: float = 0.0        # Zero: a model whose feet have no joint of their own.
+var _feet: Array[int] = []
+var _skeleton: Skeleton3D
+var _run_phase: float = 0.0
 var _yaw: float = 0.0
 var _speed: float = 0.0
 var _lean: Vector2 = Vector2.ZERO
@@ -50,6 +56,7 @@ func _ready() -> void:
 	_entity = node as Entity
 	_yaw = (get_parent() as Node3D).global_rotation.y if get_parent() is Node3D else 0.0
 	_add_cloth(scene)
+	_measure_pace(scene)
 	if has_aria and not Fx.is_headless():
 		Aria.live_with(self)
 	anim.play("idle")
@@ -68,13 +75,42 @@ func _add_cloth(scene: Node3D) -> void:
 		skeleton.add_child(cloth)
 		cloth.setting_count = 1
 		cloth.set_root_bone_name(0, "cape1")
-		cloth.set_end_bone_name(0, "cape2")
+		cloth.set_end_bone_name(0, "cape4" if skeleton.find_bone("cape4") >= 0 else "cape2")
 		cloth.set_extend_end_bone(0, true)
 		cloth.set_end_bone_length(0, 0.5)
-		cloth.set_stiffness(0, 2.2)
-		cloth.set_drag(0, 0.35)
-		cloth.set_gravity(0, 0.6)
+		cloth.set_stiffness(0, 2.6)
+		cloth.set_drag(0, 0.5)
+		cloth.set_gravity(0, 1.6)
 		_cloths.append(cloth)
+
+
+## The run is played just as fast as the ground passes under the planted foot, so that nobody skates.
+func _measure_pace(scene: Node3D) -> void:
+	_skeleton = scene.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	_feet = [_skeleton.find_bone("foot_r"), _skeleton.find_bone("foot_l")]
+	if _feet[0] < 0 or Fx.is_headless():
+		return
+	if not _paces.has(model_file):
+		var run: Animation = anim.get_animation("run")
+		var speeds: Array[float] = []
+		var last: float = 0.0
+		anim.play("run", 0.0)
+		for i: int in range(9):  # The right foot carries the body from the start of the clip on.
+			anim.seek(run.length * (0.05 + 0.025 * i), true)
+			var ball: Vector3 = _skeleton.global_transform * (_skeleton.get_bone_global_pose(_feet[0]) * Vector3(0.0, _toe(), 0.0))
+			var place: float = (global_transform.affine_inverse() * ball).z
+			if i > 0:
+				speeds.append(absf(place - last) / (run.length * 0.025))
+			last = place
+		speeds.sort()
+		_paces[model_file] = speeds[speeds.size() / 2]
+		anim.stop()
+	_pace = _paces[model_file]
+
+
+## From the ankle to the ball of the foot, along the bone.
+func _toe() -> float:
+	return 0.17
 
 
 ## Cloth forgets a fall or a teleport instead of wrapping itself around the front of the body.
@@ -227,22 +263,41 @@ func _process(delta: float) -> void:
 		_move_body(delta, speed)
 	var running: bool = speed > 0.6
 	_step_left -= delta * speed
-	if running and _step_left <= 0.0 and Game.current:
-		_step_left = 1.7 * _entity.build
-		_left_foot = not _left_foot
+	if running and _touches_ground() and Game.current:
 		if is_visible_in_tree():  # An enemy who hides in the grass is not given away by footprints or by the sound of steps.
-			var side: Vector3 = global_basis.x * (0.2 if _left_foot else -0.2)
-			Fx.snow_puff(Game.current.local_fx_root(), global_position + side + Vector3(0.0, 0.12, 0.0), 3, 0.7, 0.38)
-			Fx.footprint(Game.current.local_fx_root(), global_position + side, _yaw)
+			var place: Vector3 = global_position + global_basis.x * (0.2 if _left_foot else -0.2)
+			if _pace > 0.0:
+				var foot: Vector3 = _skeleton.global_transform * _skeleton.get_bone_global_pose(_feet[1 if _left_foot else 0]).origin
+				place = Vector3(foot.x, global_position.y, foot.z)
+			Fx.snow_puff(Game.current.local_fx_root(), place + Vector3(0.0, 0.12, 0.0), 3, 0.7, 0.38)
+			Fx.footprint(Game.current.local_fx_root(), place, _yaw)
 			Sfx.play_at("step", global_position, -16.0 if _entity == Game.current.local_champion else -22.0)
 	if _busy_left > 0.0 and not (running and _busy_locks_run <= 0.0):
 		return
 	_busy_left = 0.0
 	if running:
 		# Longer legs take longer steps.
-		_loop(_own_run if _own_run_left > 0.0 else "run", clampf(speed / (RUN_REFERENCE_SPEED * lerpf(1.0, _entity.build, 0.75)), 0.7, 1.9))
+		var pace: float = _pace * global_basis.get_scale().y if _pace > 0.0 else RUN_REFERENCE_SPEED * lerpf(1.0, _entity.build, 0.75)
+		_loop(_own_run if _own_run_left > 0.0 else "run", clampf(speed / pace, 0.6, 2.2))
 	else:
 		_loop("idle", 1.0)
+
+
+## Whether a foot comes down now. In the clip the right one lands at the start and the left one in the middle.
+func _touches_ground() -> bool:
+	if _pace <= 0.0 or anim.current_animation != "run":
+		if _step_left > 0.0:
+			return false
+		_step_left = 1.7 * _entity.build
+		_left_foot = not _left_foot
+		return true
+	var phase: float = anim.current_animation_position / anim.current_animation_length
+	var left: bool = phase >= 0.5
+	var landed: bool = left != (_run_phase >= 0.5)
+	_run_phase = phase
+	_left_foot = left
+	_step_left = 0.5 * _pace * anim.current_animation_length * _entity.build
+	return landed
 
 
 func _loop(clip: String, speed: float) -> void:

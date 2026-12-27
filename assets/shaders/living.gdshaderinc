@@ -43,9 +43,9 @@ void light() {
 	if (body.y > 0.0) {
 		// Hair shines across its strands, not in a spot.
 		vec3 down = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-		vec3 along = normalize(down - NORMAL * dot(down, NORMAL) + NORMAL * (strand - 0.5) * 0.7 + vec3(0.0001));
+		vec3 along = normalize(down - NORMAL * dot(down, NORMAL) + NORMAL * (strand - 0.5) * 0.35 + vec3(0.0001));
 		float th = dot(along, h);
-		shine += body.y * pow(sqrt(max(0.0, 1.0 - th * th)), 70.0) * clamp(lit + 0.35, 0.0, 1.0) * (ALBEDO * 0.8 + 0.08);
+		shine += body.y * pow(sqrt(max(0.0, 1.0 - th * th)), 45.0) * clamp(lit + 0.35, 0.0, 1.0) * (ALBEDO * 0.55 + 0.03);
 	}
 	SPECULAR_LIGHT += shine * power;
 }

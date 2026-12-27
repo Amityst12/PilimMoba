@@ -11,8 +11,14 @@ BLUSH = hexc("#b4452f")  # Blood under the skin: cheeks, nose, lids, fingertips.
 
 
 class Hero:
+    people = True   # Animals keep the measures of their own (class Duck and the like).
+    gait_style = {}  # Changes to STEP, the way this one runs.
+    BALL, SOLE = .16, (-.10, .26)  # From the ankle to the ball of the foot; the heel and the toes.
+    arms_longer = .05
+
     def __init__(self, name, scale=1.0, sw=.34, chest=.33, belly=.27, hip=.25, arm=.105, leg=.135, head=.31, hand=.12, **c):
         self.name, self.scale, self.sw, self.hr, self.hand, self.armr = name, scale, sw, head, hand, arm
+        self.legr, self.hipr = leg, hip
         self.c = c
         e, w = (sw + .13, -.03, 1.13), (sw + .17, .10, .86)
         B = {"root": ((0, 0, 0), (0, 0, .15), None), "hips": ((0, 0, .84), (0, 0, .98), "root"), "spine": ((0, 0, .98), (0, 0, 1.2), "hips"),
@@ -26,6 +32,12 @@ class Hero:
             B["hand_" + s] = (m(w), m((w[0], w[1] + .05, w[2] - .14)), "fore_" + s)
             B["thigh_" + s] = (m((hip * .62, 0, .84)), m((hip * .72, .03, .46)), "hips")
             B["shin_" + s] = (m((hip * .72, .03, .46)), m((hip * .76, 0, .06)), "thigh_" + s)
+        for s, k in (("l", -1), ("r", 1)):
+            B["foot_" + s] = ((hip * .76 * k, 0, .09), (hip * .78 * k, .16, .03), "shin_" + s)
+        if self.people:
+            line = [(0, -.24, 1.45), (0, -.30, 1.17), (0, -.36, .88), (0, -.41, .59), (0, -.46, .30)]
+            for i in range(4):
+                B["cape%d" % (i + 1)] = (line[i], line[i + 1], "cape%d" % i if i else "chest")
         B.update(self.extra_bones())
         self.B, self.wrist = B, w
         self.arm = make_armature("Rig", B)
@@ -51,7 +63,7 @@ class Hero:
                   None, sleeve if bare else grad(mix(sleeve, BLACK, .16), sleeve, .9, 1.35), "skin" if bare else "cloth", self._sided("arm", "fore", s), angle=80)
             b.add(limb([m(e).lerp(m(w), f) for f in (.86, .93, 1.0)], [arm * .96, arm * 1.05, arm * .97], 13, 4), None, c.get("cuff", mix(sleeve, WHITE, .3)), "cloth", "fore_" + s, angle=60)
             self.make_hand(s, c.get("hand_" + s, "grip"), gloves, "skin" if gloves == skin else "leather")
-            b.add(limb([(hip * .58 * k, 0, .86), (hip * .66 * k, .015, .66), (hip * .72 * k, .03, .47), (hip * .74 * k, .01, .30), (hip * .75 * k, 0, .14)], [leg * 1.16, leg * 1.06, leg * .92, leg * .86, leg * .72], 13, 15, [(.50, .12, .07), (.04, .10, .04), (.86, .08, .06)], 8, 2 * k),
+            b.add(limb([(hip * .58 * k, 0, .86), (hip * .66 * k, .015, .66), (hip * .72 * k, .03, .47), (hip * .74 * k, .01, .30), (hip * .75 * k, 0, .14)], [leg * 1.16, leg * 1.04, leg * .84, leg * .66, leg * .50] if self.people else [leg * 1.16, leg * 1.06, leg * .92, leg * .86, leg * .72], 13, 15, [(.50, .12, .07), (.04, .10, .04), (.86, .08, .06)], 8, 2 * k),
                   None, grad(mix(pants, BLACK, .22), pants, .2, .8), "cloth", self._sided("thigh", "shin", s), angle=80)
             self.boot(s, k, leg, hip, boots)
         self.face()
@@ -91,6 +103,8 @@ class Hero:
     def boot(self, s, k, leg, hip, col):
         b, kw = self.b, dict(mat="leather", bone="shin_" + s)
         dark, at = mix(col, BLACK, .5), T(hip * .75 * k, 0, 0)
+        if self.people:
+            return self.slim_boot(s, k, leg, hip, col, dark, at)
         b.add(lathe([(leg * .92, .05), (leg * .97, .11), (leg * .89, .155), (leg * .98, .20), (leg * .94, .25), (leg * 1.07, .33), (leg * 1.14, .385)], 14), at, grad(mix(col, BLACK, .32), col, .04, .3), angle=70, **kw)
         b.add(lathe([(leg * 1.08, .345), (leg * 1.26, .352), (leg * 1.31, .385), (leg * 1.25, .43), (leg * 1.08, .425)], 14), at, mix(col, WHITE, .15), angle=50, **kw)
         b.add(lathe([(leg * .95, -.018), (leg * 1.07, -.012), (leg * 1.07, .014), (leg * .95, .02)], 14, cap=False), at @ T(0, 0, .205), dark, **kw)
@@ -101,6 +115,22 @@ class Hero:
             v.co = Vector((v.co.x * (1 + .10 * max(0, f) - .08 * max(0, -f)), v.co.y, max(-leg * .42, v.co.z * (1 - .30 * max(0, f)))))
         b.add(foot, T(hip * .76 * k, .085, .035 + leg * .42), lambda p, n: mix(col, BLACK, .30) if p.y > .085 + leg * .85 else col, angle=70, **kw)
         b.add(plate([(leg * 1.05 * math.cos(a) * (1 + .10 * math.sin(a)), -leg * 1.70 * math.sin(a)) for a in (math.tau * i / 14 for i in range(14))], .042, .008), T(hip * .76 * k, .085, .021) @ R('X', 90), mix(col, BLACK, .7), **kw)
+
+    def slim_boot(self, s, k, leg, hip, col, dark, at):
+        """A shaft that follows the calf and a foot of its own, which rolls over the ground."""
+        b, kw = self.b, dict(mat="leather", bone="shin_" + s)
+        ankle = lambda p: {"foot_" + s: 1 - smooth(.07, .17, p.z), "shin_" + s: smooth(.07, .17, p.z)}
+        b.add(lathe([(leg * .66, .055), (leg * .70, .11), (leg * .70, .16), (leg * .80, .23), (leg * .93, .31), (leg * .98, .385)], 14), at, grad(mix(col, BLACK, .32), col, .04, .3), mat="leather", bone=ankle, angle=70)
+        b.add(lathe([(leg * .95, .350), (leg * 1.10, .356), (leg * 1.14, .385), (leg * 1.10, .425), (leg * .95, .420)], 14), at, mix(col, WHITE, .15), angle=50, **kw)
+        b.add(lathe([(leg * .72, -.016), (leg * .84, -.010), (leg * .84, .012), (leg * .72, .018)], 14, cap=False), at @ T(0, 0, .175), dark, **kw)
+        b.add(box(.045, .020, .045, .008), at @ T(.01 * k, leg * .84, .175), GOLD, "armor", "shin_" + s)
+        foot = ball(leg * .80, leg * 1.52, leg * .92, 14, 9)
+        for v in foot.verts:
+            f = v.co.y / (leg * 1.52)
+            v.co = Vector((v.co.x * (1 + .16 * max(0, f) - .10 * max(0, -f)), v.co.y, max(-leg * .38, v.co.z * (1 - .42 * max(0, f)))))
+        kw["bone"] = "foot_" + s
+        b.add(foot, T(hip * .77 * k, .085, .030 + leg * .38) @ R('Z', -7 * k), lambda p, n: mix(col, BLACK, .30) if p.y > .085 + leg * .80 else col, angle=70, **kw)
+        b.add(plate([(leg * .86 * math.cos(a) * (1 + .16 * math.sin(a)), -leg * 1.60 * math.sin(a)) for a in (math.tau * i / 14 for i in range(14))], .040, .008), T(hip * .77 * k, .085, .020) @ R('Z', -7 * k) @ R('X', 90), mix(col, BLACK, .7), **kw)
 
     def _sided(self, a, b, s="r"):
         return near(self.B, [a + "_" + s, b + "_" + s], 7)
@@ -136,6 +166,12 @@ class Hero:
             y = math.sqrt(max(0, 1 - x * x - q * q))
             return skull(math.atan2(x, y), math.asin(q)) + Vector((x * .6, y, q * .3)).normalized() * out * r
         self.front = front
+
+        def around(turn, q, out=0.0):
+            """The skin `turn` degrees around the head from the nose, q head radii above its middle."""
+            a, c = math.radians(turn), math.sqrt(1 - q * q)
+            return skull(a, math.asin(q)) + Vector((math.sin(a) * c, math.cos(a) * c, q * .3)).normalized() * out * r
+        self.around = around
 
         def tone(p, n):
             d = (p - origin) / r
@@ -206,6 +242,69 @@ class Hero:
         if beard:
             self.beard(**beard)
 
+    def lock(self, way, width, col, tipc=None, ref=(0, 1, 0), flat=.55, segs=8, rings=8, bone="head"):
+        """A thick lock of combed hair: broad where it grows, pointed at the end, soft all around."""
+        a, d = Vector(way[0]), Vector(way[-1]) - Vector(way[0])
+        l2, n = max(1e-6, d.length_squared), len(way)
+        tipc = tipc or mix(col, WHITE, .10)
+        rad = [width * (.80, 1.0, .92, .62)[min(3, int(i * 4 / (n - 1)))] for i in range(n - 1)] + [width * .05]
+        self.b.add(limb(way, rad, segs, rings, flat=flat, ref=ref), None, lambda p, n: mix(mix(col, BLACK, .24), tipc, smooth(0, 1, (p - a).dot(d) / l2)), "hair", bone, angle=180, jitter=.03, ao=.7)
+
+    def comb(self, items, col=None, tipc=None, flat=.55):
+        """Locks on the skull: (x, y, z of the root; the way it goes; how it bends on the way; width), all in head radii."""
+        r, col = self.hr, col or self.c["hair"]
+        for x, y, q, dx, dy, dz, bx, by, bz, w in items:
+            root, d, bend = Vector((x, y, q)) * r + Vector((0, 0, self.hz)), Vector((dx, dy, dz)) * r, Vector((bx, by, bz)) * r
+            out = Vector((x, y, q)).normalized()
+            way = [root - out * .10 * r] + [root + d * t + bend * t * t for t in (.28, .60, .84, 1.0)]
+            self.lock(way, w * r, col, tipc, ref=out, flat=flat)
+
+    def full_beard(self, col, length=.5, moustache=1.0, chin_only=False, clumps=7, wide=1.0, point=.62):
+        """One combed mass with grooves that ends in points, and a moustache of two locks."""
+        r = self.hr
+        reach = 30 if chin_only else 97
+        def fn(u, v):
+            k = 2 * u - 1
+            turn = reach * k
+            a, x = abs(turn), abs(math.sin(math.radians(turn)))
+            top = -.63 + .30 * smooth(8, 26, a) + .56 * smooth(48, 84, a) ** 1.3  # Under the lip, over the cheek, up to the hair in front of the ears.
+            low = -.80 + .34 * smooth(22, 92, a)
+            groove = math.cos(k * clumps * math.pi)
+            hang = r * length * (1 - .80 * smooth(0, 78, a)) * (.84 + .16 * groove)
+            dive = .050 * smooth(88, 97, a)
+            thick = .050 * max(1, wide) * (1 - .30 * smooth(45, 85, a)) + .110 * math.exp(-(x / .42) ** 2) * wide
+            if v < .5:
+                f = v / .5
+                return self.around(turn, top + (low - top) * f, thick * smooth(0, .6, f) + .022 * groove * f - dive - .012 * (1 - f))
+            f = (v - .5) / .5
+            root = self.around(turn, low, thick + .022 * groove - dive)
+            taper = 1 - point * f ** 1.2
+            back = max(0, math.cos(math.radians(turn)))
+            return Vector((root.x * taper, root.y - (r * .16 * f * f + r * .05 * f) * back, root.z - hang * f)) + Vector((0, .034 * r * groove * (1 - .6 * f) * back, 0))
+        dark, light = mix(col, BLACK, .30), mix(col, WHITE, .08)
+        low_z = self.hz - r * (.80 + length)
+        self.b.add(sheet(fn, clumps * 6 + (0 if chin_only else 6), 12, .045 * r), None, lambda p, n: mix(light, dark, smooth(self.hz - .55 * r, low_z, p.z)), "hair", "head", angle=180, ao=.55)
+        if moustache:
+            for k in (-1, 1):
+                way = [self.front(.00 * k, -.335, .05), self.front(.16 * k, -.345, .11), self.front(.32 * k, -.415, .11), self.front(.45 * k, -.52, .08), self.front(.52 * k, -.60, .10)]
+                self.lock(way, .098 * r * moustache, mix(col, WHITE, .06), mix(col, WHITE, .10), ref=(0, 1, .2), flat=.72)
+
+    def scalp(self, cap=1.055, front=.36, side=-.42, col=None, grooves=.012):
+        """Hair cut short: follows the skull down to the ears and the neck."""
+        b, r, z, h = self.b, self.hr, self.hz, col or self.c["hair"]
+        tmp = ball(r * .905 * cap, r * .945 * cap, r * cap, 40, 26)
+        for v in tmp.verts:
+            a = math.atan2(v.co.x, v.co.y)
+            v.co *= 1 + grooves * math.sin(a * 13 + 5 * v.co.z / r)
+        # The hairline: across the forehead, down in front of the ears, straight over the neck.
+        def line(v):
+            x, y = abs(v.co.x) / r, v.co.y / r
+            return front - (front - side) * smooth(.30, -.02, y) - .10 * smooth(.45, .75, x) * smooth(-.1, .4, y)
+        bmesh.ops.delete(tmp, geom=[f for f in tmp.faces if max(v.co.z / r - line(v) for v in f.verts) < -.24], context='FACES')
+        for v in tmp.verts:  # Below the line it dives under the skin, so the edge is as soft as the skull is round.
+            v.co *= 1 - .16 * smooth(.02, -.16, v.co.z / r - line(v))
+        b.add(tmp, T(0, -.008 * r, z), grad(mix(h, BLACK, .34), mix(h, BLACK, .06), z - r * .4, z + r), "hair", "head", angle=180, ao=.6)
+
     def strand(self, way, width, col, tipc=None, ref=(0, 1, 0), flat=.6, segs=6, rings=6, bone="head"):
         a, d = Vector(way[0]), Vector(way[-1]) - Vector(way[0])
         l2 = max(1e-6, d.length_squared)
@@ -258,8 +357,8 @@ class Hero:
         def fn(u, v):
             x = (u - .5) * width * (1 + .75 * v)
             return Vector((x, -.25 - .10 * v - .13 * math.cos((u - .5) * 3.0) - (.052 * math.sin(u * 21) + .018 * math.sin(u * 47 + 1)) * v ** .8, 1.5 - length * v + .012 * math.sin(u * 21)))
-        wf = near(self.B, ["cape1", "cape2"], 5)
-        self.b.add(sheet(fn, 26, 9, .03), None, lambda p, n: mix(col2 or col, col, (p.z - .4)), "cloth", wf, angle=70)
+        wf = near(self.B, ["cape1", "cape2", "cape3", "cape4"] if self.people else ["cape1", "cape2"], 5)
+        self.b.add(sheet(fn, 26, 12, .03), None, lambda p, n: mix(col2 or col, col, (p.z - .4)), "cloth", wf, angle=70)
         self.b.add(limb([fn(u / 20, .985) for u in range(21)], [.026] * 21, 5, 34), None, trim, "cloth", wf, angle=80)
         for u in (.012, .988):
             self.b.add(limb([fn(u, v / 8) for v in range(9)], [.017] * 9, 5, 10), None, trim, "cloth", wf, angle=80)
@@ -276,6 +375,52 @@ class Hero:
         self.b.add(t, None, col, "armor", wf, angle=50)
         for r, z in (profile[0], profile[-1]):
             self.b.add(lathe([(r - .014, -.016), (r + .014, -.010), (r + .017, .010), (r - .010, .020)], segs, 1, sy, cap=False), T(0, 0, z), trim, "armor", wf, angle=50)
+
+    def spaulder(self, r, col, trim, x=0, spike=0, lames=1, tilt=24, both=True):
+        """A shoulder of plates that slide over each other, each with a thin bright edge."""
+        for k in ((-1, 1) if both else (1,)):
+            s = "r" if k > 0 else "l"
+            M = T((self.sw + .035 + x) * k, 0, 1.455) @ R('Y', tilt * k)
+            for i in range(lames, -1, -1):
+                hang = (.40, .66, .86)[i]
+                wf = lambda p, s=s, h=hang: {"arm_" + s: h, "chest": 1 - h}
+                if i == 0:
+                    prof = [(0, .60), (.30, .575), (.55, .48), (.72, .34), (.80, .20), (.84, .13)]
+                else:
+                    a, z = (0, .90, 1.0)[i], (0, .10, -.18)[i]
+                    prof = [(a - .30, z + .11), (a - .15, z + .02), (a + .03, z - .12), (a + .14, z - .30)]
+                shell = lathe([(max(1e-4, q * r), h * r) for q, h in prof], 22, 1, 1.12, cap=False)
+                for v in shell.verts:  # A ridge from the neck to the edge.
+                    v.co *= 1 + .055 * gauss(math.atan2(v.co.y, v.co.x * k), .16)
+                self.b.add(shell, M, grad(mix(col, BLACK, .30 + .06 * i), mix(col, WHITE, .06), 1.455 - r * .5, 1.455 + r * .7), "armor", wf, angle=48)
+                edge = prof[-1]
+                ring = [(math.cos(math.tau * j / 22) * (edge[0] * r + .008), math.sin(math.tau * j / 22) * (edge[0] * r + .008) * 1.12) for j in range(23)]
+                self.b.add(limb([(px * (1 + .055 * gauss(math.atan2(py, px * k), .16)), py, edge[1] * r) for px, py in ring], [.021 * (r / .235) ** .8] * 23, 6, 44), M, trim, "armor", wf, angle=60)
+            for i in range(spike):
+                a = (i - (spike - 1) / 2) * 44
+                wf = lambda p, s=s: {"arm_" + s: .42, "chest": .58}
+                self.b.add(lathe([(r * .25, 0), (r * .27, r * .05), (r * .17, r * .12), (r * .10, r * .55), (0, r * 1.02)], 10), M @ R('X', a) @ R('Y', 12 * k) @ T(0, 0, r * .54), trim, "armor", wf, angle=40)
+
+    def greaves(self, col, trim, knee=True, size=1.0):
+        """Plates over the shins and the knees."""
+        leg, hip = self.legr * size, self.hipr
+        for s, k in (("r", 1), ("l", -1)):
+            at = T(hip * .75 * k, .004, 0)
+            t = lathe([(leg * .86, .115), (leg * .94, .17), (leg * 1.12, .29), (leg * 1.20, .37), (leg * 1.18, .432)], 18, 1, 1.0, cap=False)
+            for v in t.verts:
+                v.co.y += leg * .16 * gauss(math.atan2(v.co.x, v.co.y), .30)
+            self.b.add(t, at, grad(mix(col, BLACK, .30), col, .10, .40), "armor", "shin_" + s, angle=48)
+            for z, q in ((.115, .87), (.432, 1.19)):
+                ring = [(math.sin(math.tau * j / 18) * leg * q, math.cos(math.tau * j / 18) * leg * q + leg * .16 * gauss(math.atan2(math.sin(math.tau * j / 18), math.cos(math.tau * j / 18)), .30), z) for j in range(19)]
+                self.b.add(limb(ring, [.015] * 19, 6, 36), at, trim, "armor", "shin_" + s, angle=60)
+            if knee:
+                cap = ball(leg * .60, leg * .42, leg * .72, 14, 9)
+                for v in cap.verts:
+                    v.co.y += leg * .16 * gauss(v.co.x, leg * .16) * (v.co.y > 0)
+                K = T(hip * .72 * k, .035 + leg * .72, .485)
+                w = {"thigh_" + s: .5, "shin_" + s: .5}
+                self.b.add(cap, K, col, "armor", lambda p, w=w: w, angle=60)
+                self.b.add(limb([(math.sin(math.tau * j / 14) * leg * .62, -.004, math.cos(math.tau * j / 14) * leg * .74) for j in range(15)], [.014] * 15, 6, 28), K, trim, "armor", lambda p, w=w: w, angle=60)
 
     def pauldron(self, r, col, trim, x=0, both=True, spike=0):
         for k in ((-1, 1) if both else (1,)):
@@ -306,9 +451,212 @@ class Hero:
         return T(self.wrist[0] * k, self.wrist[1] + .05, self.wrist[2] - .1)
 
     # --- animation ---
-    def animate(self, attack, attack2=None, idle=None, run_arms=1.0, cast=None, float_run=0.0):
+    def grow_up(self):
+        """From a doll to a hero: longer legs, a smaller head, a waist. Moves every part together with the bones it hangs on."""
+        up, head, longer = self.LEGS, self.HEAD, self.arms_longer
+        nape, waist = Vector((0, 0, 1.55)), 1 - self.WAIST
+        def lower(p):
+            z = p.z + up * max(0, min(1, (p.z - .10) / .74))
+            q = 1 - (1 - waist) * gauss(p.z - 1.04, .13)
+            return Vector((p.x * q, p.y * q, z))
+        def trunk(p):
+            q = 1 - (1 - waist) * gauss(p.z - 1.04, .13)
+            return Vector((p.x * q, p.y * q, p.z + up))
+        def arm(p):
+            return Vector((p.x, p.y, p.z + up - longer * max(0, min(1, (1.42 - p.z) / .56))))
+        ways = {"head": lambda p: nape + (p - nape) * head + Vector((0, 0, up)), "arm": arm, "fore": arm, "hand": lambda p: Vector((p.x, p.y, p.z + up - longer)),
+                "hips": lambda p: lower(p) if p.z < .84 else trunk(p), "thigh": lower, "shin": lower, "foot": lower, "spine": trunk, "chest": lambda p: Vector((p.x, p.y, p.z + up)),
+                "cape": lambda p: Vector((p.x, p.y, p.z + up * (.30 + .70 * max(0, min(1, (p.z - .3) / 1.1))))), "orbit": lambda p: Vector((p.x, p.y, p.z + up * .6))}
+        way = lambda bone: ways.get(bone.split("_")[0].rstrip("1234"), lambda p: p)
+        self.old = dict(self.B)
+        self.B = {n: (tuple(way(n)(Vector(h))), tuple(way(n)(Vector(t))), parent) for n, (h, t, parent) in self.B.items()}
+        self.B["hips"] = ((0, 0, .84 + up), (0, 0, .98 + up), "root")
+        self.wrist = tuple(way("hand_r")(Vector(self.wrist)))
+        bm, dl, names = self.b.bm, self.b.dl, self.b.groups
+        for v in bm.verts:
+            w = v[dl]
+            total = sum(w.values())
+            if total > 0:
+                src = v.co.copy()
+                v.co = sum((way(names[g])(src) * k for g, k in w.items()), Vector()) / total
+        bpy.context.view_layer.objects.active = self.arm
+        bpy.ops.object.mode_set(mode='EDIT')
+        for n, (h, t, _) in self.B.items():
+            e = self.arm.data.edit_bones[n]
+            e.head, e.tail = Vector(h), Vector(t)
+        bpy.ops.object.mode_set(mode='OBJECT')
+
+    LEGS, HEAD, WAIST = .16, .84, .06
+
+    def loosen_feet(self):
+        """Feet that were built as one piece with the leg get an ankle."""
+        bm, dl = self.b.bm, self.b.dl
+        self.old = dict(self.B)
+        for s in "lr":
+            shin, foot = self.b._gid("shin_" + s), self.b._gid("foot_" + s)
+            for v in bm.verts:
+                w = v[dl].get(shin, 0)
+                k = 1 - smooth(.07, .17, v.co.z)
+                if w > 0 and k > 0:
+                    v[dl][foot] = v[dl].get(foot, 0) + w * k
+                    v[dl][shin] = w * (1 - k)
+
+    # --- standing on the ground ---
+    @staticmethod
+    def _turn(v):
+        return R('Z', v[2]) @ R('Y', v[1]) @ R('X', v[0])
+
+    def _placed(self, p, chain, B):
+        """The matrix of the last bone of a chain in a pose."""
+        M = Matrix()
+        for n in chain:
+            v = (tuple(p.get(n, ())) + (0,) * 6)[:6]
+            h = Vector(B[n][0])
+            M = M @ T(*(h + Vector(v[3:6]))) @ self._turn(v) @ T(*-h)
+        return M
+
+    def _soles(self, p, s, B, foot):
+        chain = ["root", "hips", "thigh_" + s, "shin_" + s] + (["foot_" + s] if foot else [])
+        M, x = self._placed(p, chain, B), B["foot_" + s][0][0]
+        return [(M @ Vector((x, y, 0))).z for y in self.SOLE]
+
+    def step_to(self, p, s, ball_y, ball_z, pitch):
+        """Bends the leg so that the ball of the foot is at this place (metres in front of the body and above the ground)."""
+        B = self.B
+        H, K, A = (Vector(B[n + s][0]) for n in ("thigh_", "shin_", "foot_"))
+        toe, a = Vector((0, self.BALL, 0)), math.radians(pitch)
+        off = Vector((0, -toe.y * math.cos(a) - A.z * math.sin(a), -toe.y * math.sin(a) + A.z * math.cos(a)))
+        goal = self._placed(p, ["root", "hips"], B).inverted() @ (Vector((A.x, ball_y, ball_z)) + off)
+        ang = lambda v: math.atan2(v.y, -v.z)
+        flat = lambda v: Vector((0, v.y, v.z))
+        u, v, d = flat(K - H), flat(A - K), flat(goal - H)
+        l1, l2 = u.length, v.length
+        far = max(abs(l1 - l2) + .02, min((l1 + l2) * .998, d.length))
+        way = ang(d)
+        thigh = way + math.acos(max(-1, min(1, (l1 * l1 + far * far - l2 * l2) / (2 * l1 * far))))
+        knee = Vector((0, math.sin(thigh) * l1, -math.cos(thigh) * l1))
+        shin = ang(Vector((0, math.sin(way) * far, -math.cos(way) * far)) - knee)
+        rx, sx = math.degrees(thigh - ang(u)), math.degrees(shin - ang(v))
+        old = tuple(p.get("thigh_" + s, (0, 0, 0)))
+        p["thigh_" + s], p["shin_" + s] = (rx, old[1], old[2]), (sx - rx, 0, 0)
+        p["foot_" + s] = (pitch - sx - (tuple(p.get("hips", ())) + (0,))[0], 0, 0)
+
+    def ground(self, p):
+        """Poses were drawn on short legs with stiff ankles: puts the soles flat and the body as high as it was meant to be."""
+        tilt = abs((tuple(p.get("root", ())) + (0,))[0])
+        hold = 1 - smooth(0, 25, tilt)
+        old = {s: self._soles(p, s, self.old, False) for s in "lr"}
+        rise = min(max(0, min(v) - .05) for v in old.values())
+        for s in "lr":
+            lean = sum((tuple(p.get(n, ())) + (0,))[0] for n in ("hips", "thigh_" + s, "shin_" + s))
+            near_ground = smooth(.42, .06, sum(old[s]) / 2 - rise)
+            p["foot_" + s] = (max(-38, min(34, -lean)) * (near_ground + .35 * (1 - near_ground)), 0, 0)
+        low = min(min(self._soles(p, s, self.B, True)) for s in "lr")
+        v = (tuple(p.get("hips", ())) + (0,) * 6)[:6]
+        p["hips"] = v[:5] + (v[5] + (rise * 1.15 - low) * hold,)
+        return p
+
+    # A run. Ball of the foot: the first contact and the last (metres before and behind the hip), the share of the time on the
+    # ground, seconds for both steps, how low the hips are, how much they bounce, how far the body leans, turns and sways.
+    STEP = dict(front=.44, back=-.42, stand=.36, time=.74, low=.105, bounce=.034, lean=8, twist=1.0, sway=.024, lift=.34, kick=.24, swing=1.0, level=.9, roll=1.0)
+
+    def stride(self, t, st, ar):
+        g = {**self.STEP, **self.gait_style}
+        a, tw = t * math.tau, g["twist"]
+        c, s = math.cos(a), math.sin(a)
+        mid = math.tau * g["stand"] / 2
+        bob, roll = math.cos(2 * (a - mid)), math.cos(a - mid)
+        p = {"hips": (-g["lean"] * .7, -3.5 * roll * tw, 9 * c * tw, g["sway"] * roll, 0, -g["low"] - g["bounce"] * bob),
+             "spine": (-g["lean"], 2.5 * roll * tw, -8 * c * tw), "chest": (-g["lean"] * .45 + 2 * bob, 1.5 * roll * tw, -13 * c * tw), "head": (g["lean"] * 1.75 - 1.5 * math.cos(2 * (a - mid) - .7), 0, 11 * c * tw),
+             "thigh_l": (0, -4, 0), "thigh_r": (0, 4, 0), "hand_r": st.get("hand_r", (0, 0, 0))}
+        w = g["swing"]
+        for side, k in (("r", 1), ("l", -1)):
+            far = ar if side == "l" else ar * .85
+            f = -k * math.cos(a - .12)
+            still = (tuple(st["arm_" + side]) + (0,) * 3)[:3]
+            bent = (tuple(st["fore_" + side]) + (0,) * 3)[:3]
+            p["arm_" + side] = (still[0] * (1 - far * .7) + (40 * f - 6) * far * w + 9 * f * (1 - far), still[1] + (-14 * k - still[1]) * far, still[2] + 14 * k * max(0, f) * far)
+            p["fore_" + side] = (bent[0] + (74 + 18 * -k * math.cos(a - .55) - bent[0]) * max(.25, far) + 3 * bob, bent[1], bent[2])
+            if "hand_" + side in st:
+                tilt = lambda pose: sum((tuple(pose.get(n, ())) + (0,))[0] for n in ("hips", "spine", "chest", "arm_" + side, "fore_" + side))
+                p["hand_" + side] = (st["hand_" + side][0] + (tilt(st) - tilt(p)) * g["level"],) + tuple(st["hand_" + side][1:3])
+            q = (t + (0 if side == "r" else .5)) % 1
+            y, z, pitch = self._foot(q, g)
+            self.step_to(p, side, y, z, pitch * g["roll"])
+        for i in range(4):
+            wave = math.sin(2 * a - 1.0 * i)
+            p["cape%d" % (i + 1)] = ((-13, -9, -4, 3)[i] - (3, 5, 7, 9)[i] * wave, 0, (4, 5, 6, 7)[i] * math.sin(a - .8 * i))
+        p["orbit"] = (0, 0, 360 * t)
+        return p
+
+    @staticmethod
+    def _foot(q, g):
+        """Where the ball of a foot is in a run, and how the foot is pitched; it lands at 0 and leaves the ground at `stand`."""
+        front, back, n = g["front"], g["back"], g["stand"]
+        speed = (back - front) / n
+        if q < n:
+            f = q / n
+            return front + (back - front) * f, 0, 12 * (1 - smooth(0, .22, f)) - 46 * smooth(.50, 1.0, f) ** 1.3
+        f = (q - n) / (1 - n)
+        y = [(0, back, speed), (.20, back - .11, -.1), (.55, .04, 1.5), (.84, front + .075, .55), (1, front, speed)]
+        z = [(0, 0, .55), (.26, g["kick"], .55), (.52, g["lift"] * .86, -.15), (.80, .135, -.85), (1, 0, -.62)]
+        w = [(0, -46, -220), (.25, -86, -40), (.55, -48, 170), (.84, 12, 60), (1, 12, 0)]
+        def at(keys):
+            for (t0, a, va), (t1, b, vb) in zip(keys, keys[1:]):
+                if f <= t1:
+                    h, k = (t1 - t0), (f - t0) / (t1 - t0)
+                    m = h * (1 - n)
+                    return (2 * k ** 3 - 3 * k * k + 1) * a + (k ** 3 - 2 * k * k + k) * m * va + (3 * k * k - 2 * k ** 3) * b + (k ** 3 - k * k) * m * vb
+        return at(y), max(0, at(z)), at(w)
+
+    def breathe(self, t, st):
+        """Standing: two breaths, the weight goes from one leg to the other, the feet stay where they are."""
+        a = t * math.tau
+        b1, slow = math.sin(2 * a), math.sin(a)
+        p = {k: (tuple(v) + (0,) * 6)[:6] for k, v in st.items()}
+        feet = {}
+        base = self.ground({k: tuple(v) for k, v in p.items()})
+        for s in "lr":
+            M = self._placed(base, ["root", "hips", "thigh_" + s, "shin_" + s, "foot_" + s], self.B)
+            ball_ = M @ Vector((self.B["foot_" + s][0][0], self.BALL, 0))
+            feet[s] = (ball_.y, max(0, ball_.z))
+        add = {"hips": (0, 1.6 * slow, 2.2 * slow, .020 * slow, 0, -.010 * (1 + b1)), "spine": (1.2 * b1, -1.2 * slow, -.8 * slow), "chest": (2.0 * math.sin(2 * a - .35), -.8 * slow, -1.4 * slow), "head": (-1.8 * math.sin(2 * a - .7), .5 * slow, 3.0 * math.sin(a - .6)),
+               "arm_l": (2.4 * math.sin(2 * a - .6), 1.8 * b1, 0), "arm_r": (2.4 * math.sin(2 * a - .9), -1.8 * b1, 0), "fore_l": (2.5 * math.sin(2 * a - 1.0), 0, 0), "fore_r": (2.5 * math.sin(2 * a - 1.3), 0, 0),
+               "cape1": (-1.5 * b1, 0, 1.5 * slow), "cape2": (-2 * math.sin(2 * a - .8), 0, 2 * math.sin(a - .5)), "cape3": (-3 * math.sin(2 * a - 1.6), 0, 2 * math.sin(a - 1)), "cape4": (-4 * math.sin(2 * a - 2.4), 0, 2 * math.sin(a - 1.5)), "orbit": (0, 0, 360 * t, 0, 0, .05 * b1)}
+        p["hips"] = base["hips"]
+        for k, v in add.items():
+            p[k] = tuple(x + y for x, y in zip((tuple(p.get(k, ())) + (0,) * 6)[:6], v + (0,) * (6 - len(v))))
+        for s in "lr":
+            self.step_to(p, s, *feet[s], 0)
+        return p
+
+    # The body leads and the weapon arrives last: so much earlier, as a share of the clip, each part goes through a blow.
+    LEAD = {"hips": .055, "thigh": .055, "shin": .055, "spine": .040, "chest": .022, "head": .012}
+
+    def blow(self, keys):
+        """Key poses of a blow: a wind-up that slows down, a strike that speeds up until it lands, and a swing that runs out."""
+        ease = (lambda k: k * k * (3 - 2 * k), lambda k: k ** 2.1, lambda k: 1 - (1 - k) ** 2.3, lambda k: k * k * (3 - 2 * k))
+        full = [(t, {n: (tuple(v) + (0,) * 6)[:6] for n, v in pose.items()}) for t, pose in keys]
+        def at(n, t):
+            for i, ((t0, a), (t1, b)) in enumerate(zip(full, full[1:])):
+                if t <= t1 or i == len(full) - 2:
+                    k = ease[i](max(0, min(1, (t - t0) / (t1 - t0))))
+                    return tuple(x + (y - x) * k for x, y in zip(a.get(n, (0,) * 6), b.get(n, (0,) * 6)))
+        names = set().union(*(pose for _, pose in full))
+        def fn(t):
+            early = lambda n: t + self.LEAD.get(n.split("_")[0], 0) * math.sin(math.pi * min(1, t)) ** .5
+            return self.ground({n: at(n, min(1, early(n))) for n in names})
+        return fn
+
+    def animate(self, attack, attack2=None, idle=None, run_arms=1.0, cast=None):
+        if self.people:
+            self.grow_up()
+        else:
+            self.loosen_feet()
         st = {"arm_l": (12, 10, 0), "arm_r": (12, -10, 0), "fore_l": (38, 0, 0), "fore_r": (38, 0, 0), "thigh_l": (10, 6, 0), "thigh_r": (-4, -6, 0),
               "shin_l": (-14, 0, 0), "shin_r": (-10, 0, 0), "spine": (-5, 0, 0), "head": (4, 0, 0), "hips": (0, 0, 0, 0, 0, -.025), "cape1": (-4, 0, 0)}
+        if self.people:  # Ready for a fight: one foot in front, the side of the weapon a little back.
+            st.update({"hips": (0, 0, -15, .010, 0, -.045), "spine": (-5, 0, 6), "chest": (-2, 0, 5), "head": (5, 0, 5), "thigh_l": (22, 9, 4), "thigh_r": (-9, -11, -10), "shin_l": (-22, 0, 0), "shin_r": (-13, 0, 0)})
         st.update(idle or {})
         def add(p, q):
             o = {}
@@ -319,19 +667,8 @@ class Hero:
         def pets(p, dz=0, dy=0, rx=0):
             p["pet_l"] = (rx, 0, 0, 0, dy, dz); p["pet_r"] = (rx * .9, 0, 0, 0, dy * .85, dz * .8)
             return p
-        def idle_fn(t):
-            s, c = math.sin(t * math.tau), math.cos(t * math.tau)
-            return pets(add(st, {"hips": (0, 0, 0, 0, 0, -.014 * (1 + s)), "spine": (1.6 * s, 0, 0), "chest": (1.4 * s, 0, 1.5 * c), "arm_l": (2 * c, 1.5 * s, 0), "arm_r": (2 * c, -1.5 * s, 0),
-                                       "head": (-2 * s, 0, 2.5 * c), "cape1": (-3 * c, 0, 0), "cape2": (-4 * s, 0, 2 * c), "orbit": (0, 0, 360 * t, 0, 0, .05 * s)}), .012 * s, 0, 2 * c)
         def run_fn(t):
-            a = t * math.tau
-            s, c = math.sin(a), math.cos(a)
-            f, g = float_run, 1 - float_run
-            ar = run_arms
-            return pets({"hips": (-4, 0, -7 * s, 0, 0, .055 * abs(c) - .05 + .05 * f), "spine": (-13, 0, 4 * s), "chest": (-3, 0, 11 * s), "head": (12, 0, -7 * s),
-                    "thigh_l": (46 * s * g + 8, 3, 0), "thigh_r": (-46 * s * g + 8, -3, 0), "shin_l": (-14 - 72 * max(0, c) * g - 20 * f, 0, 0), "shin_r": (-14 - 72 * max(0, -c) * g - 34 * f, 0, 0),
-                    "arm_l": (st["arm_l"][0] * (1 - ar) - 44 * s * ar, 12, 0), "arm_r": (st["arm_r"][0] * (1 - ar * .7) + 34 * s * ar, -12, 0), "fore_l": (62, 0, 0), "fore_r": (58, 0, 0),
-                    "hand_r": st.get("hand_r", (0, 0, 0)), "cape1": (-34 - 5 * math.sin(2 * a), 0, 5 * s), "cape2": (-16 - 9 * math.sin(2 * a + 1), 0, 6 * s), "orbit": (0, 0, 360 * t)}, .13 * abs(math.sin(a + .6)), .1, 13 * math.sin(2 * a))
+            return pets(self.stride(t, st, run_arms), .13 * abs(math.sin(t * math.tau + .6)), .1, 13 * math.sin(2 * t * math.tau))
         def keyed(keys):
             def fn(t):
                 for (t0, a), (t1, b) in zip(keys, keys[1:]):
@@ -343,17 +680,20 @@ class Hero:
         def strike(wind, hit, follow):
             w, h, f = ({**st, **x} for x in (wind, hit, follow))
             pets(w, 0, -.15, -8); pets(h, .28, .75, 14); pets(f, 0, .5, 0)
-            return keyed([(0, pets(dict(st))), (.24, w), (.40, h), (.58, f), (1, pets(dict(st)))])
+            keys = [(0, pets(dict(st))), (.24, w), (.40, h), (.58, f), (1, pets(dict(st)))]
+            return self.blow(keys)
         A = self.arm
-        add_action(A, "idle-loop", 2.4, idle_fn, step=6)
+        on_ground = lambda fn: lambda t: self.ground(dict(fn(t)))
+        pace = {**self.STEP, **self.gait_style}["time"]
+        add_action(A, "idle-loop", 4.6, lambda t: pets(self.breathe(t, st), .012 * math.sin(2 * t * math.tau), 0, 2 * math.cos(2 * t * math.tau)), step=3)
         walk = lambda t: self.gait(run_fn(t), t)
-        add_action(A, "run-loop", .62, walk, step=2)
-        add_action(A, "attack", 1.0, strike(*attack), step=2)
-        add_action(A, "attack2", 1.0, strike(*(attack2 or attack)), step=2)
+        add_action(A, "run-loop", pace, walk, step=1)
+        add_action(A, "attack", 1.0, strike(*attack), step=1)
+        add_action(A, "attack2", 1.0, strike(*(attack2 or attack)), step=1)
         up = cast or ({"arm_l": (40, 40, 0), "arm_r": (40, -40, 0), "fore_l": (100, 0, 0), "fore_r": (100, 0, 0), "spine": (-20, 0, 0), "hips": (0, 0, 0, 0, 0, -.12), "thigh_l": (30, 8, 0), "thigh_r": (26, -8, 0), "shin_l": (-52, 0, 0), "shin_r": (-52, 0, 0)},
                       {"arm_l": (135, 35, 0), "arm_r": (135, -35, 0), "fore_l": (18, 0, 0), "fore_r": (18, 0, 0), "spine": (12, 0, 0), "chest": (8, 0, 0), "head": (14, 0, 0), "hips": (0, 0, 0, 0, 0, .14), "thigh_l": (18, 6, 0), "shin_l": (-40, 0, 0)},
                       {"arm_l": (95, 30, 0), "arm_r": (95, -30, 0), "fore_l": (10, 0, 0), "fore_r": (10, 0, 0), "spine": (-14, 0, 0)})
-        add_action(A, "cast", .8, strike(*up), step=2)
+        add_action(A, "cast", .8, strike(*up), step=1)
         def groove(base, moves):
             """Dance: every move swings one axis of a bone; "up" only outwards, "hop" twice per swing, "turn" goes round."""
             def fn(t):
@@ -366,14 +706,14 @@ class Hero:
             return fn
         ult, (beat, base, moves) = ULTS[self.name], DANCES[self.name]
         add_action(A, "ult", 1.25, strike(*ult), step=1)
-        add_action(A, "dance-loop", beat, groove(base, moves), step=2)
+        add_action(A, "dance-loop", beat, on_ground(groove(base, moves)), step=2)
         fall = {"root": (84, 0, 0, 0, -.1, .16), "spine": (-6, 0, 0), "head": (-12, 0, 24), "arm_l": (30, 75, 0), "arm_r": (20, -80, 0), "fore_l": (20, 0, 0), "fore_r": (30, 0, 0), "thigh_l": (26, 10, 0), "shin_l": (-48, 0, 0), "thigh_r": (4, -10, 0), "shin_r": (-8, 0, 0)}
         hurt = {"hips": (0, 0, 0, 0, -.05, -.2), "spine": (22, 0, 10), "chest": (14, 0, 0), "head": (26, 0, 0), "arm_l": (-30, 45, 0), "arm_r": (-30, -45, 0), "thigh_l": (46, 5, 0), "shin_l": (-80, 0, 0), "thigh_r": (30, -5, 0), "shin_r": (-76, 0, 0), "root": (10, 0, 0)}
         for name, length, fn, step in self.more_clips(st, walk, strike):
             add_action(A, name, length, fn, step=step)
         for p in (fall, hurt):
             pets(p, 0, -.2, 0)
-        add_action(A, "death", 1.2, keyed([(0, pets(dict(st))), (.22, hurt), (.62, fall), (.72, {**fall, "root": (80, 0, 0, 0, -.1, .2)}), (.85, fall), (1, fall)]), step=2)
+        add_action(A, "death", 1.2, on_ground(keyed([(0, pets(dict(st))), (.22, hurt), (.62, fall), (.72, {**fall, "root": (80, 0, 0, 0, -.1, .2)}), (.85, fall), (1, fall)])), step=2)
 
     def finish(self):
         self.b.shade(ao=.62, dist=.34, samples=22, edge=.4)
@@ -496,18 +836,25 @@ def fox(b, x, y, bone, col, s=1.0):
 
 def erez():
     h = Hero("erez", 1.03, sw=.37, chest=.35, skin=hexc("#e0a67e"), hair=hexc("#3a2418"), top=hexc("#2450b8"), pants=hexc("#2b3350"), boots=hexc("#5b3a26"), gloves=LEATHER, eyes=hexc("#3f7fc4"), cuff=STEEL_D, collar=hexc("#1a3478"),
-             face=dict(brow=1.25, jaw=1.35, chin=1.2, nose=1.05, lid=32, anger=.75, brow_w=1.35), beard=dict(col=hexc("#3f281a"), length=.50, moustache=1.05))
+             face=dict(brow=1.25, jaw=1.35, chin=1.2, nose=1.05, lid=32, anger=.75, brow_w=1.35), )
     b = h.b
-    h.hair([(x, .60 - .25 * x * x, .74 - .3 * x * x, x * .45, .02, .50, .25) for x in (-.62, -.32, 0, .32, .62)] + [(x, .12, .97 - .35 * x * x, x * .5, -.42, .36, .28) for x in (-.55, -.2, .2, .55)]
-           + [(-.62, -.45, .55, -.28, -.40, -.05, .30), (0, -.62, .72, 0, -.50, .05, .32), (.62, -.45, .55, .28, -.40, -.05, .30), (-.48, -.80, .05, -.06, -.18, -.42, .30), (0, -.92, .05, 0, -.18, -.46, .32), (.48, -.80, .05, .06, -.18, -.42, .30), (-.86, .10, .16, -.04, .10, -.40, .17), (.86, .10, .16, .04, .10, -.40, .17)], split=2)
+    h.scalp(front=.44)
+    h.full_beard(hexc("#34211a"), length=.46, moustache=1.1)
+    # Combed up from the forehead and back over the crown.
+    # Combed up from the forehead and back over the crown.
+    h.comb([(x, .62 - .30 * x * x, .68 - .26 * x * x, x * .34, .16, .62, x * .10, -.62, -.04, .27) for x in (-.54, -.27, 0, .27, .54)]
+           + [(x, .30, .88 - .34 * x * x, x * .30, -.12, .52, x * .10, -.56, -.16, .31) for x in (-.58, -.20, .20, .58)]
+           + [(x, -.14, .92 - .34 * x * x, x * .22, -.42, .30, 0, -.24, -.40, .33) for x in (-.50, 0, .50)]
+           + [(x, -.62, .62 - .30 * x * x, x * .06, -.32, -.06, 0, -.02, -.38, .33) for x in (-.42, 0, .42)], tipc=hexc("#553526"), flat=.50)
     h.cuirass([(.30, 1.04), (.345, 1.18), (.39, 1.36), (.35, 1.48), (.24, 1.53)], grad(STEEL_D, STEEL, 1.0, 1.45), GOLD)
     b.add(plate([(0, -.16), (.13, .05), (.07, .16), (-.07, .16), (-.13, .05)], .06, .02), T(0, .345, 1.33) @ R('X', -8), GOLD, "armor", "chest")
-    for n, rise, reach in ((15, 1.545, .40), (12, 1.575, .33)):
-        for i in range(n):
-            a = math.tau * (i + .5 * (n == 12)) / n
-            c, d = math.cos(a), math.sin(a)
-            h.strand([(c * .20, d * .165, rise), (c * .29, d * .24, rise + .015), (c * reach, d * reach * .84, rise - .06 - .03 * (i % 2)), (c * (reach + .05), d * (reach + .05) * .84, rise - .15 - .05 * (i % 2))], .072, hexc("#a8937f"), hexc("#f0e6da"), ref=(c, d, 1), flat=.6, rings=5, bone="chest")
-    h.pauldron(.235, STEEL, GOLD, .02, spike=2)
+    # A blue scarf around the neck and the teeth of something large on a chain.
+    b.add(limb([(math.sin(a) * .205, math.cos(a) * .165 - .01, 1.545 - .035 * math.cos(a)) for a in (math.tau * i / 16 for i in range(17))], [.062] * 17, 8, 48, [(.25, .3, .16), (.75, .3, .16)], 11, flat=.95), None, grad(hexc("#16307a"), hexc("#2e5cc8"), 1.47, 1.60), "cloth", "chest", angle=180)
+    for i in range(9):
+        a = math.radians(-76 + 19 * i)
+        q, l = Vector((math.sin(a) * .330, math.cos(a) * .285 + .010, 1.485 - .045 * math.cos(a))), .10 + .075 * math.cos(a)
+        h.lock([q, q + Vector((math.sin(a) * .030, .034 * math.cos(a), -l * .5)), q + Vector((math.sin(a) * .012, .030 * math.cos(a), -l))], .036, hexc("#cdbfa6"), hexc("#fbf5e8"), ref=(math.sin(a), math.cos(a), 0), flat=.8, rings=5, bone="chest")
+    h.spaulder(.240, STEEL, GOLD, .02, spike=2); h.greaves(STEEL, GOLD)
     h.bracer(STEEL, GOLD); h.belt(LEATHER, GOLD, .30)
     for k in (-1, 0, 1):
         b.add(plate([(-.12, 0), (.12, 0), (.1, -.3), (0, -.38), (-.1, -.3)], .035, .012), R('Z', -k * 48) @ T(0, .245, .95) @ R('X', 9), STEEL if k else hexc("#2450b8"), "armor" if k else "cloth", "hips")
@@ -519,26 +866,27 @@ def erez():
     b.add(tube([(0, 0, -.12), (0, 0, .22)], [.04, .04], 8), M, LEATHER, "cloth", "hand_r")
     b.add(ball(.065), M @ T(0, 0, -.17), GOLD, "armor", "hand_r")
     fox(b, -.95, -.25, "pet_l", hexc("#f07a28"), 1.15); fox(b, .98, -.4, "pet_r", hexc("#8f9bb0"), 1.05)
+    h.gait_style = dict(level=.5)
     h.animate(SLASH, SWEEP, {"arm_r": (16, -14, 0), "fore_r": (44, 0, 0), "hand_r": (26, 0, 0)}, .75)
     h.finish()
 
 
 def stephen():
     gold, teal, cream = hexc("#ffc230"), hexc("#17a8a8"), hexc("#fff3d6")
-    h = Hero("stephen", .86, sw=.29, chest=.28, belly=.25, hip=.24, arm=.095, leg=.12, head=.36, skin=hexc("#c98a5c"), hair=hexc("#1c1512"), top=cream, pants=hexc("#0f6f78"), boots=hexc("#8a5a2e"), eyes=hexc("#8a4f1e"), cuff=gold, collar=gold,
+    h = Hero("stephen", .86, sw=.29, chest=.28, belly=.25, hip=.24, arm=.095, leg=.12, head=.35, skin=hexc("#c98a5c"), hair=hexc("#1c1512"), top=cream, pants=hexc("#0f6f78"), boots=hexc("#8a5a2e"), eyes=hexc("#8a4f1e"), cuff=gold, collar=gold,
              face=dict(eye=1.12, lid=23, low=38, smile=1.1, teeth=1, nose=.9, nose_w=1.2, jaw=.9, cheek=1.25, lips=.5, brow=.8, anger=-.2))
     b = h.b
-    h.hair(front=.30)
+    h.scalp(front=.42, side=-.30, cap=1.03)
     rnd, r, z = random.Random(3), h.hr, h.hz
-    for i in range(66):
-        q, a = 1 - (i + .5) / 66 * 1.45, i * 2.39996
+    for i in range(38):
+        q, a = 1 - (i + .5) / 38 * .92, i * 2.39996
         c = Vector((math.sin(a) * math.sqrt(1 - q * q), math.cos(a) * math.sqrt(1 - q * q), q))
-        if .78 * (c.y - .12) - .62 * (c.z - .30) > .06:
+        if c.y > .30 and q < .52:
             continue
         t1 = c.orthogonal().normalized()
         t1 = t1 * math.cos(i * 1.7) + c.cross(t1) * math.sin(i * 1.7)
-        t2, o, w = c.cross(t1), Vector((0, -.02, z + .02)) + c * r * 1.02, r * rnd.uniform(.11, .15)
-        h.strand([o - t1 * w, o + c * w * 1.0 - t1 * w * .4 + t2 * w * .8, o + c * w * 1.5 + t1 * w * .7 + t2 * w * .3, o + c * w * .9 + t1 * w * 1.0 - t2 * w * .7, o + c * w * .1 + t1 * w * .2 - t2 * w * .9], w * .74, h.c["hair"], hexc("#5a3b28"), ref=c, flat=.9, segs=5, rings=6)
+        t2, o, w = c.cross(t1), Vector((0, -.01, z)) + c * r * 1.02, r * rnd.uniform(.15, .19)
+        h.lock([o - t1 * w, o + c * w * .9 - t1 * w * .3 + t2 * w * .7, o + c * w * 1.3 + t1 * w * .6 + t2 * w * .2, o + c * w * .7 + t1 * w * .8 - t2 * w * .6, o + c * w * .1 - t2 * w * .7], w * .80, h.c["hair"], hexc("#4a2f20"), ref=c, flat=.95, segs=6, rings=6)
     def robe(u, v):
         a = math.tau * u
         r = .27 + .20 * v ** 1.2 + (.030 * math.cos(a * 9) + .010 * math.cos(a * 20 + 1)) * v
@@ -560,24 +908,21 @@ def stephen():
     for zz, rr in ((-.62, .040), (-.30, .044), (.30, .044), (.62, .040), (.96, .040)):
         b.add(lathe([(rr, -.022), (rr + .018, -.008), (rr + .018, .008), (rr, .022)], 12, cap=False), M @ T(0, 0, zz), gold, "armor", "hand_r")
     b.add(limb([(math.cos(math.tau * i / 16) * (.27 + .20 + .030 * math.cos(math.tau * i / 16 * 9)), math.sin(math.tau * i / 16) * .47 * .85, .275) for i in range(17)], [.017] * 17, 5, 48), None, gold, "armor", lambda p: {"hips": .55, "thigh_r" if p.x > 0 else "thigh_l": .45}, angle=80)
+    h.gait_style = dict(front=.40, back=-.40, time=.68, bounce=.040, lean=6)
     h.animate(THRUST, None, {"arm_r": (30, -14, 0), "fore_r": (24, 0, 0), "hand_r": (-54, 0, 0)}, .5)
     h.finish()
 
 
 def amit():
     pink, red = hexc("#ff3f96"), hexc("#e8203c")
-    h = Hero("amit", 1.0, sw=.33, chest=.31, belly=.25, skin=hexc("#e8b48e"), hair=hexc("#2a1a14"), top=hexc("#23222e"), pants=hexc("#2c3a5e"), boots=hexc("#d8dce6"), sleeve=hexc("#2a2834"), eyes=hexc("#a8452a"), cuff=pink, collar=hexc("#3a3946"),
+    h = Hero("amit", 1.0, sw=.33, chest=.31, belly=.25, skin=hexc("#e8b48e"), hair=hexc("#2a1a14"), top=hexc("#23222e"), pants=hexc("#2c3a5e"), boots=hexc("#3b3a48"), sleeve=hexc("#2a2834"), eyes=hexc("#a8452a"), cuff=pink, collar=hexc("#3a3946"),
              face=dict(brow=1.05, anger=.4, smile=.9, lid=30, lips=.35, jaw=1.1, brow_w=1.15))
     b = h.b
-    h.hair([(0, .45, .9, .1, .55, .75, .34), (-.4, .35, .85, -.25, .4, .7, .3), (.4, .35, .85, .35, .35, .6, .3), (0, -.05, 1.0, 0, -.2, .85, .38), (-.4, -.3, .85, -.45, -.4, .55, .33), (.4, -.3, .85, .45, -.4, .55, .33), (0, -.7, .6, 0, -.7, .25, .38)])
-    for i in range(7):
-        a = math.radians(62 - 24 * i)
-        out = Vector((0, math.sin(a), math.cos(a)))
-        root = Vector((0, 0, h.hz + .02)) + out * h.hr * .96
-        l = (.30, .40, .46, .44, .38, .30, .22)[i]
-        for x, k in ((0, 1.0), (.10, .82), (-.10, .78)):
-            side = Vector((x * h.hr, 0, 0))
-            h.strand([root + side, root + side * 1.3 + out * l * .4, root + side * 1.1 + out * l * .75 + Vector((0, -.03, 0)), root + side * .6 + out * l * k + Vector((0, -.10, 0))], h.hr * .20 * k, pink, hexc("#ffa6d8"), ref=(1, 0, 0), flat=.9)
+    h.scalp(front=.40)
+    h.comb([(k * .32, .52, .76, k * .34, .10, .66, k * .10, -.40, .0, .25) for k in (-1, 1)] + [(k * .60, .26, .74, k * .62, -.02, .50, k * .06, -.34, .02, .25) for k in (-1, 1)]
+           + [(k * .32, .04, .95, k * .26, -.24, .74, 0, -.44, -.04, .27) for k in (-1, 1)] + [(k * .66, -.24, .68, k * .58, -.44, .34, 0, -.22, .0, .27) for k in (-1, 1)]
+           + [(x, -.56, .70, x * .5, -.72, .34, 0, -.12, -.06, .28) for x in (-.40, 0, .40)] + [(x, -.88, .26, x * .2, -.52, -.14, 0, .0, -.12, .27) for x in (-.38, 0, .38)], tipc=hexc("#4a3530"), flat=.62)
+    h.comb([(0, .58, .78, .06, .42, 1.30, 0, -.86, .06, .31), (.05, .22, .93, -.04, .02, 1.22, 0, -.72, .02, .31), (-.04, -.16, .95, .02, -.30, .96, 0, -.56, -.04, .30), (0, -.52, .82, 0, -.62, .58, 0, -.34, -.08, .28)], pink, hexc("#ffb4de"), flat=.66)
     for k in (-1, 1):
         b.add(lathe([(.12, 0), (.13, .03), (.13, .09), (.09, .11)], 14), T(.27 * k, 0, h.hz - .02) @ R('Y', 90 * k), BLACK, "armor", "head")
         b.add(lathe([(.075, 0), (.07, .015), (0, .015)], 14), T(.38 * k, 0, h.hz - .02) @ R('Y', 90 * k), pink, "glow", "head")
@@ -588,7 +933,7 @@ def amit():
         b.add(lathe([(.10, 0), (.095, .02), (.05, .0), (0, .0)], 16), S_ @ T(0, 0, .265), pink, "glow", "chest")
     b.add(tube([(-.27, 0, h.hz + .04), (-.2, 0, h.hz + .29), (0, 0, h.hz + .4), (.2, 0, h.hz + .29), (.27, 0, h.hz + .04)], [.035] * 5, 8), None, BLACK, "armor", "head")
     b.add(ball(.2, .06, .25, 12, 8), T(0, .2, 1.3), WHITE, "cloth", "chest")
-    h.belt(BLACK, GOLD, .27)
+    h.belt(BLACK, GOLD, .27); h.greaves(hexc("#e6e9f0"), pink)
     G = T(.02, .40, 1.08) @ R('Y', -62)
     body = [(-.0, -.42), (.2, -.36), (.27, -.18), (.17, -.02), (.25, .16), (.13, .11), (.05, .08), (-.05, .08), (-.16, .2), (-.24, .1), (-.16, -.04), (-.25, -.2), (-.17, -.36)]
     b.add(plate(body, .1, .02), G, red, "armor", "chest")
@@ -608,6 +953,8 @@ def amit():
     strum = ({**grip, "arm_r": (70, -40, 0), "fore_r": (90, 0, 10), "spine": (12, 0, -10), "chest": (10, 0, -10), "head": (12, 0, 0), "hips": (0, 0, 0, 0, -.06, .02), "thigh_r": (30, 0, 0), "shin_r": (-60, 0, 0)},
              {**grip, "arm_r": (4, -10, 0), "fore_r": (46, 0, 44), "spine": (-20, 0, 8), "chest": (-10, 0, 14), "head": (-14, 0, 0), "hips": (0, 0, 0, 0, .12, -.12), "thigh_l": (42, 8, 0), "shin_l": (-52, 0, 0), "thigh_r": (-14, -10, 0)},
              {**grip, "arm_r": (-14, -26, 0), "fore_r": (40, 0, 30), "spine": (-12, 0, 8), "chest": (-4, 0, 10), "head": (6, 0, 0), "hips": (0, 0, 0, 0, .1, -.08), "thigh_l": (36, 8, 0), "shin_l": (-44, 0, 0), "thigh_r": (-12, -10, 0)})
+    h.arms_longer = 0
+    h.gait_style = dict(twist=1.25, sway=.034, bounce=.040, level=0)
     h.animate(strum, None, grip, .12)
     h.finish()
 
@@ -615,10 +962,13 @@ def amit():
 def nissim():
     green, cream, grey, silver = hexc("#1f8a5a"), hexc("#efe6d0"), hexc("#c9ced6"), hexc("#e4e8ef")
     h = Hero("nissim", 1.0, sw=.32, chest=.32, belly=.33, hip=.28, skin=hexc("#dba47c"), hair=grey, top=green, pants=hexc("#4e463c"), boots=hexc("#5a3823"), eyes=hexc("#3f7a4c"), cuff=GOLD, collar=cream,
-             face=dict(nose=1.2, nose_w=1.15, brow_w=1.35, lid=33, low=30, anger=-.45, cheek=1.3), beard=dict(col=silver, length=.62, moustache=1.25, curl=.03))
+             face=dict(nose=1.2, nose_w=1.15, brow_w=1.35, lid=33, low=30, anger=-.45, cheek=1.3))
     b = h.b
-    h.hair([(-.78, .12, .30, -.26, .02, .10, .30), (.78, .12, .30, .26, .02, .10, .30), (-.80, -.15, .05, -.24, -.10, -.02, .28), (.80, -.15, .05, .24, -.10, -.02, .28), (-.62, -.5, .42, -.32, -.26, .12, .32), (.62, -.5, .42, .32, -.26, .12, .32),
-            (0, -.85, .30, 0, -.34, .02, .40), (-.35, -.80, .05, -.12, -.28, -.16, .34), (.35, -.80, .05, .12, -.28, -.16, .34), (-.10, .32, .96, -.16, .20, .20, .20), (.14, .28, .96, .22, .14, .16, .20)], front=.42)
+    h.scalp(front=.50, side=-.34)
+    h.full_beard(hexc("#dfe3ea"), length=.58, moustache=1.35, clumps=6, wide=1.15, point=.50)
+    h.comb([(x, .46 - .2 * x * x, .82 - .26 * x * x, x * .20, -.34, .30, x * .04, -.60, -.26, .30) for x in (-.50, -.17, .17, .50)]
+           + [(x, -.20, .92 - .34 * x * x, x * .10, -.56, .06, 0, -.16, -.46, .34) for x in (-.52, 0, .52)] + [(k * .88, .10, .34, k * .10, -.62, .08, -k * .06, -.10, -.16, .26) for k in (-1, 1)]
+           + [(k * .84, -.26, .02, k * .10, -.46, -.10, -k * .10, -.04, -.14, .26) for k in (-1, 1)] + [(x, -.72, .52 - .3 * x * x, x * .04, -.24, -.34, 0, .06, -.26, .33) for x in (-.42, 0, .42)] + [(x, -.92, .02, 0, -.12, -.36, 0, .04, -.06, .30) for x in (-.36, 0, .36)], grey, WHITE, flat=.42)
     r, z = h.hr, h.hz
     for k in (-1, 1):
         b.add(lathe([(.082, -.010), (.095, -.004), (.095, .006), (.082, .011), (.076, 0)], 24, cap=False), T(r * .365 * k, r * 1.05, z + r * .06) @ R('X', 90) @ R('Y', 10 * k), GOLD, "armor", "head", angle=60)
@@ -665,6 +1015,7 @@ def nissim():
         prof = [[(.09, 0), (.1, .03), (.075, .05), (.045, .08), (.035, .16), (.065, .19), (.055, .27), (.03, .285), (0, .29)], [(.09, 0), (.1, .03), (.07, .05), (.05, .08), (.045, .2), (.085, .23), (.085, .31), (.06, .312), (.055, .28), (0, .28)], [(.09, 0), (.1, .03), (.075, .05), (.045, .08), (.035, .2), (.055, .215), (.07, .25), (.055, .30), (.03, .33), (.02, .35), (.026, .37), (0, .385)]][i]
         b.add(lathe(prof, 18), O, [hexc("#d8c08a"), hexc("#3f9c78"), hexc("#d8c08a")][i], "leather", "orbit", angle=50)
         b.add(lathe([(.125, 0), (.132, .006), (.112, .014), (.106, .006)], 24, cap=False), O @ T(0, 0, -.05), hexc("#22cf95"), "glow", "orbit")
+    h.gait_style = dict(front=.35, back=-.33, stand=.42, time=.70, lean=6, lift=.24, kick=.16, bounce=.020, twist=.8, level=1.0)
     h.animate(THRUST, None, {"arm_l": (22, 12, 0), "fore_l": (62, 0, 0), "hand_l": (-84, 0, 0), "arm_r": (22, -12, 0), "fore_r": (56, 0, 10)}, .15)
     h.finish()
 
@@ -672,9 +1023,10 @@ def nissim():
 def rogo():
     red, iron = hexc("#c8202a"), hexc("#4a4e5c")
     h = Hero("rogo", 1.2, sw=.50, chest=.50, belly=.52, hip=.36, arm=.16, leg=.18, head=.27, hand=.17, skin=hexc("#d99a74"), hair=hexc("#2a1712"), top=hexc("#7a1820"), pants=hexc("#33303a"), boots=hexc("#2a2a32"), sleeve=hexc("#d99a74"), eyes=hexc("#c4541e"), cuff=iron, collar=iron, hand_r="none", hand_l="none",
-             face=dict(brow=1.4, jaw=1.3, chin=1.2, nose=1.25, nose_w=1.3, lid=34, low=34, anger=1.0, brow_w=1.5), beard=dict(col=hexc("#33190f"), length=.95, width=.17, moustache=1.4, curl=.02))
+             face=dict(brow=1.4, jaw=1.3, chin=1.2, nose=1.25, nose_w=1.3, lid=34, low=34, anger=1.0, brow_w=1.5))
     b = h.b
     r, z = h.hr, h.hz
+    h.full_beard(hexc("#33190f"), length=1.05, moustache=1.5, clumps=5, wide=1.25, point=.70)
     tmp = ball(r * 1.14, r * 1.14, r * 1.1, 20, 14)
     bmesh.ops.bisect_plane(tmp, geom=tmp.verts[:] + tmp.edges[:] + tmp.faces[:], plane_co=(0, r * .4, r * .3), plane_no=(0, .75, -.66), clear_outer=True)
     b.add(tmp, T(0, -.02, z + .02), grad(iron, hexc("#7d8494"), z, z + r), "armor", "head")
@@ -692,13 +1044,13 @@ def rogo():
         for i in range(12):
             a = math.tau * i / 12
             b.add(ball(.032, .032, .032, 6, 4), T(math.cos(a) * (rr + .04), math.sin(a) * (rr + .04) * .86, zz + .05), GOLD, "armor", P)
-    h.pauldron(.36, iron, GOLD, .05, spike=3)
+    h.spaulder(.37, iron, GOLD, .04, spike=3)
     w = Vector(h.wrist)
     for k, s in ((1, "r"), (-1, "l")):
         F = T(w.x * k, w.y + .05, w.z - .14)
-        b.add(box(.42, .46, .44, .07, 2, 1.05), F @ T(0, 0, -.2), grad(hexc("#343844"), hexc("#717a8c"), w.z - .4, w.z + .1), "armor", "hand_" + s)
+        b.add(box(.42, .46, .44, .13, 3, 1.05), F @ T(0, 0, -.2), grad(hexc("#343844"), hexc("#717a8c"), w.z - .4, w.z + .1), "armor", "hand_" + s)
         for i in range(4):
-            b.add(box(.092, .16, .17, .03, 2), F @ T((-.15 + .1 * i) * k, .24, -.14), hexc("#8b94a6"), "armor", "hand_" + s)
+            b.add(box(.098, .17, .18, .045, 2), F @ T((-.15 + .1 * i) * k, .24, -.14), hexc("#8b94a6"), "armor", "hand_" + s)
         b.add(box(.36, .05, .06, .02), F @ T(0, .235, .08), hexc("#ff5a26"), "glow", "hand_" + s)
         b.add(lathe([(.18, 0), (.25, .05), (.27, .2), (.22, .24)], 14), F @ T(0, -.02, .2), red, "armor", "fore_" + s)
         b.add(lathe([(.2, .1), (.25, .12), (.26, .32), (.2, .36)], 14), T(.36 * .76 * k, .0, .1), iron, "armor", "shin_" + s)
@@ -707,6 +1059,7 @@ def rogo():
     slam = ({"arm_l": (165, 18, 0), "arm_r": (165, -18, 0), "fore_l": (40, 0, 0), "fore_r": (40, 0, 0), "spine": (18, 0, 0), "chest": (12, 0, 0), "hips": (0, 0, 0, 0, -.05, .22), "thigh_l": (30, 0, 0), "shin_l": (-60, 0, 0), "thigh_r": (20, 0, 0), "shin_r": (-60, 0, 0)},
             {"arm_l": (58, 6, 0), "arm_r": (58, -6, 0), "fore_l": (6, 0, 0), "fore_r": (6, 0, 0), "spine": (-36, 0, 0), "chest": (-20, 0, 0), "head": (30, 0, 0), "hips": (0, 0, 0, 0, .1, -.26), "thigh_l": (62, 14, 0), "shin_l": (-86, 0, 0), "thigh_r": (58, -14, 0), "shin_r": (-86, 0, 0)},
             {"arm_l": (52, 8, 0), "arm_r": (52, -8, 0), "fore_l": (10, 0, 0), "fore_r": (10, 0, 0), "spine": (-32, 0, 0), "chest": (-18, 0, 0), "head": (28, 0, 0), "hips": (0, 0, 0, 0, .1, -.24), "thigh_l": (58, 14, 0), "shin_l": (-80, 0, 0), "thigh_r": (54, -14, 0), "shin_r": (-80, 0, 0)})
+    h.gait_style = dict(front=.42, back=-.38, stand=.42, time=.80, bounce=.046, sway=.055, lean=9, twist=1.2, low=.125, lift=.30)
     h.animate(punch("r"), punch("l"), {"arm_l": (14, 20, 0), "arm_r": (14, -20, 0), "fore_l": (54, 0, 0), "fore_r": (54, 0, 0), "thigh_l": (10, 10, 0), "thigh_r": (-2, -10, 0)}, .7, slam)
     h.finish()
 
@@ -714,10 +1067,11 @@ def rogo():
 def yakir():
     green, orange, blue = hexc("#18b070"), hexc("#ff9a2a"), hexc("#2f6fe0")
     h = Hero("yakir", .98, sw=.33, chest=.32, belly=.31, hip=.27, head=.32, skin=hexc("#e3aa80"), hair=hexc("#33211a"), top=green, pants=hexc("#3b4562"), boots=hexc("#f0f2f6"), sleeve=hexc("#e3aa80"), eyes=hexc("#6a4426"), cuff=orange, collar=hexc("#0f7a4c"), hand_l="open",
-             face=dict(smile=1.2, teeth=.9, lid=27, nose=1.1, cheek=1.2, anger=-.15, lips=.3, brow_w=1.2), beard=dict(col=hexc("#33211a"), length=.26, width=.11, chin_only=True, moustache=.85, cover=.8))
+             face=dict(smile=1.2, teeth=.9, lid=27, nose=1.1, cheek=1.2, anger=-.15, lips=.3, brow_w=1.2))
     b = h.b
     r, z = h.hr, h.hz
-    h.hair([(-.6, .3, .5, -.2, .3, -.05, .26), (.6, .3, .5, .2, .3, -.05, .26), (0, -.85, .1, 0, -.3, -.2, .4)])
+    h.scalp(front=.36, side=-.36)
+    h.full_beard(hexc("#33211a"), length=.22, moustache=.85, clumps=4, wide=.7, chin_only=True, point=.40)
     tmp = ball(r * 1.13, r * 1.13, r * 1.0, 20, 14)
     bmesh.ops.bisect_plane(tmp, geom=tmp.verts[:] + tmp.edges[:] + tmp.faces[:], plane_co=(0, 0, r * .28), plane_no=(0, 0, -1), clear_outer=True)
     b.add(tmp, T(0, -.01, z + .05), grad(hexc("#0f7a4c"), green, z, z + r), "cloth", "head")
@@ -755,6 +1109,7 @@ def yakir():
         a = 72 * i
         b.add(plate([(0, .02), (.13, .26), (-.13, .26)], .035, .01), P @ T(0, 0, .055) @ R('Z', a) @ R('X', -90), hexc("#ffc14a"), "cloth", "hand_l")
         b.add(lathe([(.035, 0), (.03, .012), (0, .014)], 8), P @ T(0, 0, .072) @ R('Z', a) @ T(0, -.19, 0), hexc("#d83a2a"), "cloth", "hand_l")
+    h.gait_style = dict(time=.70, bounce=.046, sway=.038, twist=1.15, lean=5, level=1.0)
     h.animate(THROW, None, {"arm_l": (26, 18, 0), "fore_l": (62, 0, 0), "hand_l": (-88, 0, 0), "arm_r": (14, -12, 0), "fore_r": (50, 0, 0)}, .25)
     h.finish()
 
@@ -765,17 +1120,19 @@ def edgy():
              face=dict(eye=1.14, lid=24, low=41, lash=1.45, lips=.75, brow=.5, brow_w=.7, nose=.72, nose_w=.75, jaw=.7, chin=.75, cheek=.9, smile=.6, anger=.1))
     b = h.b
     r, z = h.hr, h.hz
-    h.hair([(-.10, .70, .72, -.52, .12, -.30, .24), (.14, .70, .72, .50, .12, -.32, .24), (-.42, .62, .58, -.40, .06, -.70, .22), (.42, .62, .58, .40, .06, -.70, .22), (-.84, .22, .20, -.10, .10, -1.15, .20), (.84, .22, .20, .10, .10, -1.15, .20),
-            (0, .25, 1.0, -.10, -.60, .12, .30), (-.45, .1, .88, -.30, -.55, -.10, .30), (.45, .1, .88, .30, -.55, -.10, .30)], split=2)
+    h.scalp(front=.40, side=-.36)
+    # Parted in the middle: two waves frame the face, the rest is combed back.
+    h.comb([(k * .12, .66, .70, k * .46, .20, .02, k * .20, -.10, -.66, .22) for k in (-1, 1)] + [(k * .52, .56, .56, k * .34, .14, -.42, k * .02, -.10, -.62, .21) for k in (-1, 1)] + [(k * .86, .20, .22, k * .10, .08, -1.10, -k * .06, .06, -.20, .19) for k in (-1, 1)]
+           + [(x, .28, .92 - .3 * x * x, x * .30, -.62, .22, x * .10, -.24, -.50, .33) for x in (-.56, 0, .56)] + [(x, -.40, .80 - .3 * x * x, x * .14, -.56, -.10, 0, .0, -.66, .36) for x in (-.50, 0, .50)], tipc=hexc("#fff0cc"))
     flow = lambda p: {"head": max(0, min(1, (p.z - z + .5) * 2.2)), "cape1": 1 - max(0, min(1, (p.z - z + .5) * 2.2))}
-    for i in range(9):
-        x = -.8 + .2 * i
-        h.strand([(x * r, -r * .62, z + r * .42), (x * r * 1.45, -r * 1.28, z - .10), (x * r * 1.65, -r * 1.55, z - .42), (x * r * 1.5 + .02 * (-1) ** i, -r * 1.70, z - .72), (x * r * 1.1, -r * 1.85, z - .92 - .06 * (i % 2))], .072, hexc("#f7dfae"), hexc("#ff9ec4"), ref=(0, -1, 0), flat=.6, rings=9, bone=flow)
+    for i in range(6):
+        x = -.75 + .3 * i
+        h.lock([(x * r, -r * .58, z + r * .34), (x * r * 1.40, -r * 1.24, z - .10), (x * r * 1.55 + .02 * (-1) ** i, -r * 1.50, z - .42), (x * r * 1.35 - .03 * (-1) ** i, -r * 1.62, z - .74), (x * r * .95, -r * 1.80, z - 1.00 - .10 * (i % 2))], .108, hexc("#f7dfae"), hexc("#ff9ec4"), ref=(0, -1, 0), flat=.42, rings=11, bone=flow)
     b.add(tube([(-r * 1.0, .02, z + .1), (-r * .6, r * .85, z + r * .52), (0, r * 1.08, z + r * .62), (r * .6, r * .85, z + r * .52), (r * 1.0, .02, z + .1)], [.022] * 5, 7), None, rose, "armor", "head")
     b.add(crystal(.055, .2, 6, 4), T(0, r * 1.08, z + r * .5), hexc("#ffc4ea"), "glow", "head")
     h.cuirass([(.225, 1.02), (.245, 1.1), (.325, 1.32), (.31, 1.44), (.2, 1.51)], grad(rose, hexc("#f2e6ee"), 1.0, 1.3), rose)
     b.add(plate([(0, -.13), (.075, 0), (0, .13), (-.075, 0)], .05, .015), T(0, .305, 1.35), hexc("#ff7fd0"), "glow", "chest")
-    h.pauldron(.2, white, rose, .02, spike=1); h.bracer(white, rose, 1.4); h.belt(rose, hexc("#ff9ee0"), .245)
+    h.spaulder(.205, white, rose, .01, spike=1); h.greaves(white, rose); h.bracer(white, rose, 1.4); h.belt(rose, hexc("#ff9ee0"), .245)
     for i in range(7):
         a = -120 + 40 * i
         front = abs(a) < 30
@@ -800,12 +1157,16 @@ def edgy():
     spin = ({"arm_l": (60, 60, 0), "arm_r": (60, -60, 0), "fore_l": (30, 0, 0), "fore_r": (30, 0, 0), "root": (0, 0, -60), "hips": (0, 0, 0, 0, 0, .05)},
             {"arm_l": (90, 70, 0), "arm_r": (110, -70, 0), "fore_l": (5, 0, 0), "fore_r": (5, 0, 0), "root": (0, 0, 230), "hips": (0, 0, 0, 0, 0, .14), "thigh_r": (40, 0, 0), "shin_r": (-90, 0, 0), "cape1": (-50, 0, 0)},
             {"arm_l": (70, 50, 0), "arm_r": (80, -50, 0), "fore_l": (10, 0, 0), "fore_r": (10, 0, 0), "root": (0, 0, 360), "hips": (0, 0, 0, 0, 0, .02), "cape1": (-30, 0, 0)})
+    h.gait_style = dict(front=.46, back=-.46, stand=.31, lift=.36, bounce=.042, sway=.012, lean=9)
     h.animate(flip(punch("r")), SWEEP, {"arm_l": (30, 8, 0), "fore_l": (54, 0, 0), "hand_l": (-70, 0, 0), "arm_r": (8, -22, 0), "fore_r": (30, 0, 0), "thigh_l": (6, 1, 0), "thigh_r": (-8, -3, 0)}, .45, spin)
     h.finish()
 
 
 class Duck(Hero):
     """A duck on the same skeleton: a bill with a jaw, webbed feet, feathers along the arms and a tail."""
+    people = False
+    BALL, SOLE = .24, (-.08, .36)
+    gait_style = dict(front=.38, back=-.24, stand=.42, time=.58, low=.085, bounce=.022, lean=6, lift=.26, kick=.15, twist=.8, sway=.030, roll=.55)
     ORANGE, DEEP = hexc("#ff9d1c"), hexc("#d9660f")
 
     def extra_bones(self):
@@ -911,7 +1272,7 @@ class Duck(Hero):
         bowl = ({"arm_r": (-82, -14, 0), "fore_r": (14, 0, 0), "arm_l": (52, 24, 0), "spine": (-14, 0, -12), "chest": (-6, 0, -24), "head": (12, 0, 26), "hips": (0, 0, 0, 0, -.10, -.06), "thigh_l": (30, 6, 0), "shin_l": (-40, 0, 0)},
                 {"arm_r": (40, -4, 0), "fore_r": (6, 0, 0), "arm_l": (-46, 44, 0), "spine": (-34, 0, 8), "chest": (-16, 0, 18), "head": (36, 0, -16), "jaw": (-16, 0, 0), "hips": (0, 0, 0, 0, .30, -.26), **low},
                 {"arm_r": (118, -8, 0), "fore_r": (16, 0, 0), "arm_l": (-40, 40, 0), "spine": (-20, 0, 10), "chest": (-8, 0, 22), "head": (22, 0, -18), "jaw": (-10, 0, 0), "hips": (0, 0, 0, 0, .28, -.20), **low})
-        return [("jachnun_roll", 1.0, strike(*bowl), 1), ("shoulder_warm_up", 1.0, warm, 1), ("run_shoulder_warm_up-loop", .62, lambda t: arms(run_fn(t), t, 1), 1)]
+        return [("jachnun_roll", 1.0, strike(*bowl), 1), ("shoulder_warm_up", 1.0, warm, 1), ("run_shoulder_warm_up-loop", Duck.gait_style["time"], lambda t: arms(run_fn(t), t, 1), 1)]
 
 
 def duckduck():
@@ -993,6 +1354,8 @@ DANCES["oran"] = (2.0, {"arm_l": (112, 34, 0), "arm_r": (112, -34, 0), "fore_l":
 
 class Elephant(Hero):
     """An elephant on the same skeleton: trunk, tusks, big ears that flap."""
+    people = False
+    gait_style = dict(front=.38, back=-.34, stand=.42, time=.68, low=.090, bounce=.034, lean=6, lift=.26, kick=.17, twist=1.0, sway=.040)
     GREY, DARK, PINK = hexc("#6c7382"), hexc("#424856"), hexc("#b57d7a")
 
     def extra_bones(self):
@@ -1152,6 +1515,9 @@ DANCES["rotem"] = (2.0, {"arm_l": (16, 116, 0), "arm_r": (16, -116, 0), "fore_l"
 
 class Porcupine(Hero):
     """A porcupine on the same skeleton: a hood of shaggy quills around a round bare face, long quills on the back, buck teeth."""
+    people = False
+    BALL, SOLE = .20, (-.12, .28)
+    gait_style = dict(front=.38, back=-.30, stand=.40, time=.62, low=.090, bounce=.026, lean=6, lift=.25, kick=.16, twist=.9, sway=.030, roll=.75)
     HIDE, PAW = hexc("#935a3a"), hexc("#38261e")
     ROOT, STRAW = hexc("#7c6346"), hexc("#ecd6a4")
     LEMON, PITH, LEAF = hexc("#ffd92a"), hexc("#fff6cf"), hexc("#4fae3a")
@@ -1462,18 +1828,20 @@ class Guard(Hero):
 def yogev():
     navy, rose, white, pink = hexc("#4b5fb4"), hexc("#f9c6b2"), hexc("#fff4f8"), hexc("#ff8fb8")
     h = Guard("yogev", 1.24, sw=.43, chest=.42, belly=.36, hip=.30, arm=.14, leg=.165, head=.285, hand=.15, skin=hexc("#d9a27c"), hair=hexc("#2b1a14"), top=navy, pants=hexc("#3d4a8c"), boots=hexc("#5a5480"), sleeve=navy, gloves=hexc("#6a6296"), eyes=hexc("#5a3a1e"), cuff=rose, collar=pink,
-              face=dict(brow=1.15, jaw=1.2, chin=1.1, nose=1.1, nose_w=1.1, lid=26, low=38, brow_w=1.25, smile=1.0, anger=0, teeth=.5), beard=dict(col=hexc("#2b1a14"), length=.30, width=.13, moustache=.8))
+              face=dict(brow=1.15, jaw=1.2, chin=1.1, nose=1.1, nose_w=1.1, lid=26, low=38, brow_w=1.25, smile=1.0, anger=0, teeth=.5))
     b, r, z = h.b, h.hr, h.hz
     # Short hair, combed up at the front.
-    h.hair([(x, .62 - abs(x) * .25, .80, x * .25, .16, .34 - abs(x) * .12, .20) for x in (-.55, -.28, 0, .28, .55)] + [(x, .15, .98, x * .3, .05, .22, .22) for x in (-.4, 0, .4)]
-           + [(math.sin(a) * w, -math.cos(a) * w, q, math.sin(a) * .16, -math.cos(a) * .16, -.20, .20) for q, w, n in ((.72, .70, 6), (.40, .93, 8), (.06, 1.02, 9), (-.24, .98, 8)) for a in (math.radians((-104 + 208 * i / (n - 1)) * (1 if q > 0 else .8)) for i in range(n))], cap=1.10, front=.40, split=2)
+    h.scalp(front=.42)
+    h.full_beard(hexc("#2b1a14"), length=.28, moustache=.9, clumps=6, wide=.8)
+    h.comb([(x, .60 - .25 * x * x, .72 - .26 * x * x, x * .24, .10, .44, x * .08, -.42, -.04, .28) for x in (-.54, -.18, .18, .54)] + [(x, .18, .92 - .34 * x * x, x * .26, -.20, .34, 0, -.34, -.18, .32) for x in (-.56, 0, .56)]
+           + [(x, -.34, .86 - .34 * x * x, x * .12, -.42, .06, 0, -.10, -.36, .34) for x in (-.46, 0, .46)] + [(x, -.74, .46, x * .06, -.22, -.24, 0, .04, -.22, .33) for x in (-.40, 0, .40)])
     P = near(h.B, ["hips", "spine", "chest"], 5)
     h.cuirass([(.36, 1.0), (.385, 1.12), (.455, 1.32), (.43, 1.45), (.27, 1.53)], grad(hexc("#dfe3f2"), white, 1.0, 1.4), rose)
     # A heart that glows, in a frame of rose gold.
     heart = [(math.sin(a) ** 3 * .105, (13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)) / 16 * .105) for a in (math.tau * i / 26 for i in range(26))]
     b.add(plate([(x * 1.35, y * 1.35) for x, y in heart], .05, .012), T(0, .405, 1.345) @ R('X', -6), rose, "armor", "chest", angle=60)
     b.add(plate(heart, .08, .02), T(0, .415, 1.345) @ R('X', -6), hexc("#ff6fb4"), "glow", "chest", angle=60)
-    h.pauldron(.29, white, rose, .02, spike=1)
+    h.spaulder(.30, white, rose, .02, spike=1); h.greaves(white, rose)
     h.bracer(white, rose, 1.4)
     h.belt(rose, hexc("#ff9ee0"), .375)
     for i in range(7):
@@ -1482,9 +1850,6 @@ def yogev():
         b.add(plate([(-.15, 0), (.15, 0), (.19, -.40), (0, -.50), (-.19, -.40)], .03, .01), R('Z', a + 180) @ T(0, .31, .97) @ R('X', 14), grad(hexc("#1c2348"), pink if front else navy, .45, .95), "cloth",
               (lambda p: {"hips": 1.0}) if not front else (lambda p: {"hips": .6, "cape2": .4}))
     h.cape(pink, rose, .74, 1.15, hexc("#c04a8c"))
-    for k, s in ((1, "r"), (-1, "l")):
-        b.add(lathe([(.18, .10), (.225, .12), (.235, .34), (.19, .38)], 16, cap=False), T(.30 * .755 * k, .0, .06), white, "armor", "shin_" + s, angle=60)
-        b.add(crystal(.05, .15, 6, 3), T(.30 * .74 * k, .20, .44) @ R('X', -70), hexc("#ffb0ea"), "glow", "shin_" + s)
     # The great mirror: as high as Edgy, a frame of rose gold and panes of glass.
     M = h.in_hand("l") @ T(.14, .22, .06)
     out = [(0, -.90), (.38, -.66), (.60, -.12), (.58, .40), (.36, .60), (0, .68), (-.36, .60), (-.58, .40), (-.60, -.12), (-.38, -.66)]
@@ -1504,6 +1869,7 @@ def yogev():
     b.add(plate([(x * 1.7, y * 1.7) for x, y in heart], .12, .03), M @ T(0, .10, 0), hexc("#ff6fb4"), "glow", "hand_l", angle=60)
     for k in (-1, 1):  # Straps on the inside.
         b.add(tube([(-.20 - .30 * k * .5, -.03, .10), (-.20 - .30 * k * .5, -.10, 0), (-.20 - .30 * k * .5, -.03, -.10)], [.022] * 3, 7), M, hexc("#3a3550"), "leather", "hand_l")
+    h.gait_style = dict(front=.42, back=-.38, stand=.42, time=.82, bounce=.040, sway=.045, lean=6, low=.115, lift=.28)
     h.animate(punch("r"), punch("r"), {**Guard.HOLD, "arm_r": (10, -24, 0), "fore_r": (44, 0, 0), "thigh_l": (14, 10, 0), "thigh_r": (-8, -12, 0)}, .5)
     h.finish()
 

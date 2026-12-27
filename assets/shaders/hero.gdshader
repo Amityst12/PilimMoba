@@ -98,8 +98,8 @@ void fragment() {
 	ALBEDO = surface_shade(c, hidden) * stage;
 	AO = 1.0 - 0.85 * hidden;
 	AO_LIGHT_AFFECT = 0.45;
-	METALLIC = 0.72 * armor;
-	ROUGHNESS = clamp(0.52 * skin + 0.90 * cloth + 0.46 * leather + 0.55 * hair + 0.30 * armor + 0.5 * light
+	METALLIC = 0.58 * armor;
+	ROUGHNESS = clamp(0.60 * skin + 0.90 * cloth + 0.60 * leather + 0.62 * hair + 0.42 * armor + 0.5 * light
 			+ (n.r - 0.5) * (0.30 * armor + 0.25 * leather + 0.15 * skin) + 0.25 * scratch, 0.08, 1.0);
 	SPECULAR = 0.38 + 0.20 * (leather + armor) + 0.06 * skin;
 	body = vec4(skin, hair, smoothstep(0.35, 0.95, UV2.y) * (1.0 - hidden) * (1.0 - hidden) * (0.8 * skin + 0.6 * cloth), 0.10 + 0.12 * cloth);
