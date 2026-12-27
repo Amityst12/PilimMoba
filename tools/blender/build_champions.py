@@ -64,7 +64,7 @@ class Hero:
             b.add(limb([m(e).lerp(m(w), f) for f in (.86, .93, 1.0)], [arm * .96, arm * 1.05, arm * .97], 13, 4), None, c.get("cuff", mix(sleeve, WHITE, .3)), "cloth", "fore_" + s, angle=60)
             self.make_hand(s, c.get("hand_" + s, "grip"), gloves, "skin" if gloves == skin else "leather")
             b.add(limb([(hip * .58 * k, 0, .86), (hip * .66 * k, .015, .66), (hip * .72 * k, .03, .47), (hip * .74 * k, .01, .30), (hip * .75 * k, 0, .14)], [leg * 1.16, leg * 1.04, leg * .84, leg * .66, leg * .50] if self.people else [leg * 1.16, leg * 1.06, leg * .92, leg * .86, leg * .72], 13, 15, [(.50, .12, .07), (.04, .10, .04), (.86, .08, .06)], 8, 2 * k),
-                  None, grad(mix(pants, BLACK, .22), pants, .2, .8), "cloth", self._sided("thigh", "shin", s), angle=80)
+                  None, grad(mix(pants, BLACK, .22), pants, .2, .8), "cloth", self._sided("thigh", "shin", s), angle=80, ao=.6)
             self.boot(s, k, leg, hip, boots)
         self.face()
 
@@ -404,14 +404,16 @@ class Hero:
     def greaves(self, col, trim, knee=True, size=1.0):
         """Plates over the shins and the knees."""
         leg, hip = self.legr * size, self.hipr
+        arch = lambda a: .110 * smooth(-.35, .75, math.cos(a))
         for s, k in (("r", 1), ("l", -1)):
             at = T(hip * .75 * k, .004, 0)
             t = lathe([(leg * .86, .115), (leg * .94, .17), (leg * 1.12, .29), (leg * 1.20, .37), (leg * 1.18, .432)], 18, 1, 1.0, cap=False)
             for v in t.verts:
+                v.co.z += arch(math.atan2(v.co.x, v.co.y)) * (1 - smooth(.12, .30, v.co.z))
                 v.co.y += leg * .16 * gauss(math.atan2(v.co.x, v.co.y), .30)
-            self.b.add(t, at, grad(mix(col, BLACK, .30), col, .10, .40), "armor", "shin_" + s, angle=48)
+            self.b.add(t, at, grad(mix(col, BLACK, .30), col, .10, .40), "armor", "shin_" + s, angle=48, ao=.45)
             for z, q in ((.115, .87), (.432, 1.19)):
-                ring = [(math.sin(math.tau * j / 18) * leg * q, math.cos(math.tau * j / 18) * leg * q + leg * .16 * gauss(math.atan2(math.sin(math.tau * j / 18), math.cos(math.tau * j / 18)), .30), z) for j in range(19)]
+                ring = [(math.sin(math.tau * j / 18) * leg * q, math.cos(math.tau * j / 18) * leg * q + leg * .16 * gauss(math.atan2(math.sin(math.tau * j / 18), math.cos(math.tau * j / 18)), .30), z + (arch(math.tau * j / 18) if z < .2 else 0)) for j in range(19)]
                 self.b.add(limb(ring, [.015] * 19, 6, 36), at, trim, "armor", "shin_" + s, angle=60)
             if knee:
                 cap = ball(leg * .60, leg * .42, leg * .72, 14, 9)
@@ -419,7 +421,7 @@ class Hero:
                     v.co.y += leg * .16 * gauss(v.co.x, leg * .16) * (v.co.y > 0)
                 K = T(hip * .72 * k, .035 + leg * .72, .485)
                 w = {"thigh_" + s: .5, "shin_" + s: .5}
-                self.b.add(cap, K, col, "armor", lambda p, w=w: w, angle=60)
+                self.b.add(cap, K, col, "armor", lambda p, w=w: w, angle=60, ao=.45)
                 self.b.add(limb([(math.sin(math.tau * j / 14) * leg * .62, -.004, math.cos(math.tau * j / 14) * leg * .74) for j in range(15)], [.014] * 15, 6, 28), K, trim, "armor", lambda p, w=w: w, angle=60)
 
     def pauldron(self, r, col, trim, x=0, both=True, spike=0):
@@ -445,6 +447,14 @@ class Hero:
     def belt(self, col, buckle, r=.29, z=.93):
         self.b.add(lathe([(r, 0), (r * 1.05, .02), (r * 1.05, .1), (r, .12)], 20, 1, .76), T(0, 0, z), col, "cloth", "hips")
         self.b.add(box(.15, .06, .13, .02), T(0, r * .78, z - .005), buckle, "armor", "hips")
+
+    @staticmethod
+    def hang(top, drop=.25, most=.8):
+        """Weights of something that hangs from the belt in front of the legs: they push it as they move."""
+        def weights(p):
+            f, r = most * smooth(top, top - drop, p.z), smooth(-.10, .10, p.x)
+            return {"hips": 1 - f, "thigh_r": f * r, "thigh_l": f * (1 - r)}
+        return weights
 
     def in_hand(self, s="r"):
         k = 1 if s == "r" else -1
@@ -841,23 +851,24 @@ def erez():
     h.scalp(front=.44)
     h.full_beard(hexc("#34211a"), length=.46, moustache=1.1)
     # Combed up from the forehead and back over the crown.
-    # Combed up from the forehead and back over the crown.
     h.comb([(x, .62 - .30 * x * x, .68 - .26 * x * x, x * .34, .16, .62, x * .10, -.62, -.04, .27) for x in (-.54, -.27, 0, .27, .54)]
            + [(x, .30, .88 - .34 * x * x, x * .30, -.12, .52, x * .10, -.56, -.16, .31) for x in (-.58, -.20, .20, .58)]
            + [(x, -.14, .92 - .34 * x * x, x * .22, -.42, .30, 0, -.24, -.40, .33) for x in (-.50, 0, .50)]
            + [(x, -.62, .62 - .30 * x * x, x * .06, -.32, -.06, 0, -.02, -.38, .33) for x in (-.42, 0, .42)], tipc=hexc("#553526"), flat=.50)
     h.cuirass([(.30, 1.04), (.345, 1.18), (.39, 1.36), (.35, 1.48), (.24, 1.53)], grad(STEEL_D, STEEL, 1.0, 1.45), GOLD)
     b.add(plate([(0, -.16), (.13, .05), (.07, .16), (-.07, .16), (-.13, .05)], .06, .02), T(0, .345, 1.33) @ R('X', -8), GOLD, "armor", "chest")
-    # A blue scarf around the neck and the teeth of something large on a chain.
+    # A blue scarf around the neck and the teeth of something large on a cord.
     b.add(limb([(math.sin(a) * .205, math.cos(a) * .165 - .01, 1.545 - .035 * math.cos(a)) for a in (math.tau * i / 16 for i in range(17))], [.062] * 17, 8, 48, [(.25, .3, .16), (.75, .3, .16)], 11, flat=.95), None, grad(hexc("#16307a"), hexc("#2e5cc8"), 1.47, 1.60), "cloth", "chest", angle=180)
-    for i in range(9):
-        a = math.radians(-76 + 19 * i)
-        q, l = Vector((math.sin(a) * .330, math.cos(a) * .285 + .010, 1.485 - .045 * math.cos(a))), .10 + .075 * math.cos(a)
-        h.lock([q, q + Vector((math.sin(a) * .030, .034 * math.cos(a), -l * .5)), q + Vector((math.sin(a) * .012, .030 * math.cos(a), -l))], .036, hexc("#cdbfa6"), hexc("#fbf5e8"), ref=(math.sin(a), math.cos(a), 0), flat=.8, rings=5, bone="chest")
+    round_neck = lambda a, out=0: Vector((math.sin(a) * (.372 + out), math.cos(a) * (.352 + out) + .004, 1.490 - .050 * math.cos(a)))
+    b.add(limb([round_neck(math.radians(-84 + 12 * i)) for i in range(15)], [.017] * 15, 7, 40), None, hexc("#4a2f20"), "leather", "chest", angle=80)
+    for i in (-3, -2, -1, 1, 2, 3):
+        a = math.radians(27 * i / abs(i) + 17 * (i - i / abs(i)))
+        q, l = round_neck(a, .012), .125 + .075 * math.cos(a) ** 2
+        h.lock([q + Vector((0, 0, .012)), q + Vector((math.sin(a) * .026, math.cos(a) * .026, -l * .5)), q + Vector((math.sin(a) * .010, math.cos(a) * .010, -l))], .047, hexc("#d9ccb2"), hexc("#fffaf0"), ref=(math.sin(a), math.cos(a), 0), flat=.8, rings=6, bone="chest")
     h.spaulder(.240, STEEL, GOLD, .02, spike=2); h.greaves(STEEL, GOLD)
     h.bracer(STEEL, GOLD); h.belt(LEATHER, GOLD, .30)
     for k in (-1, 0, 1):
-        b.add(plate([(-.12, 0), (.12, 0), (.1, -.3), (0, -.38), (-.1, -.3)], .035, .012), R('Z', -k * 48) @ T(0, .245, .95) @ R('X', 9), STEEL if k else hexc("#2450b8"), "armor" if k else "cloth", "hips")
+        b.add(plate([(-.12, 0), (.12, 0), (.1, -.3), (0, -.38), (-.1, -.3)], .035, .012), R('Z', -k * 48) @ T(0, .262, .95) @ R('X', 10), STEEL if k else hexc("#2450b8"), "armor" if k else "cloth", h.hang(.94, .22, .9 if k else .7))
     h.cape(hexc("#2e66dd"), GOLD, .66, 1.12, hexc("#142a66"))
     M = h.in_hand() @ R('X', -90 + 12) @ T(0, 0, -.1)
     b.add(plate([(-.13, .28), (.13, .28), (.155, 1.35), (.09, 1.55), (0, 1.72), (-.09, 1.55), (-.155, 1.35)], .055, .024), M @ R('Z', 90), grad(STEEL, WHITE, .7, .9), "armor", "hand_r", angle=20)
@@ -1055,7 +1066,7 @@ def rogo():
         b.add(lathe([(.18, 0), (.25, .05), (.27, .2), (.22, .24)], 14), F @ T(0, -.02, .2), red, "armor", "fore_" + s)
         b.add(lathe([(.2, .1), (.25, .12), (.26, .32), (.2, .36)], 14), T(.36 * .76 * k, .0, .1), iron, "armor", "shin_" + s)
         b.add(lathe([(.06, 0), (.035, .06), (0, .13)], 7), T(.27 * k, .24, .42) @ R('X', -70), GOLD, "armor", "shin_" + s)
-    b.add(plate([(-.2, 0), (.2, 0), (.16, -.42), (0, -.52), (-.16, -.42)], .05, .015), T(0, .37, .93) @ R('X', 8), red, "cloth", "hips")
+    b.add(plate([(-.2, 0), (.2, 0), (.16, -.42), (0, -.52), (-.16, -.42)], .05, .015), T(0, .37, .93) @ R('X', 8), red, "cloth", h.hang(.90, .4, .55))
     slam = ({"arm_l": (165, 18, 0), "arm_r": (165, -18, 0), "fore_l": (40, 0, 0), "fore_r": (40, 0, 0), "spine": (18, 0, 0), "chest": (12, 0, 0), "hips": (0, 0, 0, 0, -.05, .22), "thigh_l": (30, 0, 0), "shin_l": (-60, 0, 0), "thigh_r": (20, 0, 0), "shin_r": (-60, 0, 0)},
             {"arm_l": (58, 6, 0), "arm_r": (58, -6, 0), "fore_l": (6, 0, 0), "fore_r": (6, 0, 0), "spine": (-36, 0, 0), "chest": (-20, 0, 0), "head": (30, 0, 0), "hips": (0, 0, 0, 0, .1, -.26), "thigh_l": (62, 14, 0), "shin_l": (-86, 0, 0), "thigh_r": (58, -14, 0), "shin_r": (-86, 0, 0)},
             {"arm_l": (52, 8, 0), "arm_r": (52, -8, 0), "fore_l": (10, 0, 0), "fore_r": (10, 0, 0), "spine": (-32, 0, 0), "chest": (-18, 0, 0), "head": (28, 0, 0), "hips": (0, 0, 0, 0, .1, -.24), "thigh_l": (58, 14, 0), "shin_l": (-80, 0, 0), "thigh_r": (54, -14, 0), "shin_r": (-80, 0, 0)})
@@ -1083,11 +1094,11 @@ def yakir():
     for k, n in ((1, "arm_r"), (-1, "arm_l")):
         b.add(limb([(.24 * k, 0, 1.43), (.33 * k, 0, 1.425), (.415 * k, -.02, 1.27)], [.10, .165, .158], 14, 9, [(.8, .25, .05)], 5, k), None, grad(hexc("#0f8a55"), green, 1.25, 1.45), "cloth", n, angle=80)
         b.add(limb([(.408 * k, -.018, 1.285), (.422 * k, -.022, 1.255)], [.166, .164], 14, 2), None, orange, "cloth", n, angle=50)
-    b.add(plate([(-.2, .98), (.2, .98), (.24, .62), (.2, .5), (-.2, .5), (-.24, .62)], .03, .01), T(0, .27, 0), orange, "cloth", "hips")
+    b.add(plate([(-.2, .98), (.2, .98), (.24, .62), (.2, .5), (-.2, .5), (-.24, .62)], .03, .01), T(0, .27, 0), orange, "cloth", h.hang(.85, .3, .6))
     b.add(plate([(-.18, .98), (.18, .98), (.15, 1.36), (-.15, 1.36)], .03, .01), T(0, .265, 0) @ R('X', 1), orange, "cloth", near(h.B, ["spine", "chest"]))
     b.add(plate([(0, -.08), (.09, .08), (-.09, .08)], .03, .008), T(0, .30, 1.2), hexc("#ffe08a"), "cloth", "chest")
-    b.add(plate([(-.13, .60), (.13, .60), (.12, .80), (-.12, .80)], .035, .012), T(0, .288, 0), hexc("#e07f16"), "cloth", "hips")
-    b.add(limb([(-.236, .288, .62), (-.196, .288, .505), (0, .288, .503), (.196, .288, .505), (.236, .288, .62)], [.010] * 5, 5, 16), None, WHITE, "cloth", "hips", angle=80)
+    b.add(plate([(-.13, .60), (.13, .60), (.12, .80), (-.12, .80)], .035, .012), T(0, .288, 0), hexc("#e07f16"), "cloth", h.hang(.85, .3, .6))
+    b.add(limb([(-.236, .288, .62), (-.196, .288, .505), (0, .288, .503), (.196, .288, .505), (.236, .288, .62)], [.010] * 5, 5, 16), None, WHITE, "cloth", h.hang(.85, .3, .6), angle=80)
     h.belt(hexc("#5b3a26"), WHITE, .29)
     C = T(0, -.52, 1.0)
     b.add(box(.78, .46, .62, .06, 2), C, blue, "armor", "chest")
@@ -1137,7 +1148,7 @@ def edgy():
         a = -120 + 40 * i
         front = abs(a) < 30
         b.add(plate([(-.12, 0), (.12, 0), (.17, -.5 - (0 if front else .16)), (0, -.62 - (0 if front else .2)), (-.17, -.5 - (0 if front else .16))], .025, .01), R('Z', a + 180) @ T(0, .20, .97) @ R('X', 16), grad(pink, white, .35, .95), "cloth",
-              (lambda p: {"hips": 1.0}) if not front else (lambda p: {"hips": .6, "cape2": .4}))
+              h.hang(.94, .30, .85) if not front else (lambda p: {"hips": .6, "cape2": .4}))
     h.cape(pink, rose, .5, 1.2, hexc("#c04a8c"))
     M = h.in_hand("l") @ T(-.10, .14, .14)
     out = [(0, -.72), (.27, -.4), (.37, .05), (.35, .45), (.2, .62), (0, .54), (-.2, .62), (-.35, .45), (-.37, .05), (-.27, -.4)]
@@ -1848,7 +1859,7 @@ def yogev():
         a = -120 + 40 * i
         front = abs(a) < 30
         b.add(plate([(-.15, 0), (.15, 0), (.19, -.40), (0, -.50), (-.19, -.40)], .03, .01), R('Z', a + 180) @ T(0, .31, .97) @ R('X', 14), grad(hexc("#1c2348"), pink if front else navy, .45, .95), "cloth",
-              (lambda p: {"hips": 1.0}) if not front else (lambda p: {"hips": .6, "cape2": .4}))
+              h.hang(.94, .30, .85) if not front else (lambda p: {"hips": .6, "cape2": .4}))
     h.cape(pink, rose, .74, 1.15, hexc("#c04a8c"))
     # The great mirror: as high as Edgy, a frame of rose gold and panes of glass.
     M = h.in_hand("l") @ T(.14, .22, .06)

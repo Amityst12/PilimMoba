@@ -158,7 +158,7 @@ func _run() -> void:
 		await _film_lobby()
 	if "reel" in shot_list:
 		await _reel_lobby()
-	if "trailer" in shot_list:
+	if "trailer" in shot_list or "brawl" in shot_list:
 		await _trailer_lobby()
 		NetworkManager.request_mode("aram")
 		await _wait(0.3)
@@ -431,6 +431,8 @@ func _run() -> void:
 				var steps: Node = load("res://tests/Motion.gd").new()
 				add_child(steps)
 				await steps.run(game, hud, rig)
+			"brawl":
+				await _brawl(game, hud, rig)
 			"charge":
 				await _charge(game, rig)
 			"angles":
@@ -2242,6 +2244,22 @@ func _middle(group: Array[Champion]) -> Vector3:
 
 
 ## Two real waves meet on the empty bridge: how they march, spread and strike.
+## All ten heroes fight in the middle, seen exactly as the player sees it: the game's own camera and the whole HUD.
+func _brawl(game: Game, hud: HUD, rig: CameraRig) -> void:
+	hud.visible = true
+	var places: Dictionary[int, int] = {GameConst.TEAM_BLUE: 0, GameConst.TEAM_RED: 0}
+	for champion: Champion in game.champions:
+		var row: int = places[champion.team]
+		places[champion.team] += 1
+		champion.blink_to(Vector3(Arena.team_sign(champion.team) * (3.2 + 1.6 * (row % 2)), 0.0, -4.4 + 2.2 * row))
+	rig.locked = true
+	rig.set_process(true)
+	rig.snap_to(game.local_champion.global_position)
+	for i: int in range(6):
+		await _wait(0.7)
+		await _save("brawl_%d" % i)
+
+
 func _clash(game: Game, rig: CameraRig) -> void:
 	for champion: Champion in game.champions:
 		champion.brain = null
