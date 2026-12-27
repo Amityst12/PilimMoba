@@ -278,11 +278,12 @@ func display_position() -> Vector3:
 
 func _on_synchronized() -> void:
 	var game := Game.current
-	if not mobile or game == null or (not _heard_at.is_empty() and net_tick <= _heard_at[-1]):
+	# A unit that has just appeared has not lived through a step yet. Its 0 would throw back the clock of the guest.
+	if not mobile or game == null or net_tick <= 0 or (not _heard_at.is_empty() and net_tick <= _heard_at[-1]):
 		return
 	game.hear_step(net_tick)
 	var shown: float = game.host_step - _behind()
-	var before: Vector3 = _heard_place(shown)
+	var before: Vector3 = global_position if _heard.is_empty() else _heard_place(shown)
 	_heard.append(net_position)
 	_heard_at.append(net_tick)
 	_heard_speed = net_velocity
