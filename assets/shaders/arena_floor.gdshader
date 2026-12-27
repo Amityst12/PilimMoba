@@ -47,6 +47,13 @@ float rune_circle(vec2 p, float r) {
 	return m * step(d, r * 1.05);
 }
 
+// A crack where the noise comes close to nothing. Never thinner than two pixels, or it would flicker when the camera moves:
+// what it gains in width it loses in strength.
+float crack(float v, float w) {
+	float wide = max(w, 2.0 * fwidth(v));
+	return (1.0 - smoothstep(0.0, wide, v)) * w / wide;
+}
+
 void fragment() {
 	vec2 p = wpos.xz;
 	vec4 tex = texture(albedo_tex, p / 8.0);
@@ -71,11 +78,11 @@ void fragment() {
 	// The eye looks into the ice: cracks near the surface, fainter ones and pale clouds further down.
 	vec3 look = normalize(wpos - CAMERA_POSITION_WORLD);
 	vec2 slide = look.xz / max(-look.y, 0.3);
-	float near = 1.0 - smoothstep(0.0, 0.040, texture(noise_tex, (p + slide * 0.12) * 0.07).a);
-	float far = rich ? 1.0 - smoothstep(0.0, 0.075, texture(noise_tex, (p + slide * 0.85) * 0.12 + 0.37).a) : 0.0;
+	float near = crack(texture(noise_tex, (p + slide * 0.12) * 0.07).a, 0.045);
+	float far = rich ? crack(texture(noise_tex, (p + slide * 0.85) * 0.12 + 0.37).a, 0.080) : 0.0;
 	float milk = smoothstep(0.42, 0.72, texture(noise_tex, (p + slide * 0.55) * 0.06).r);
 	vec3 ice_col = mix(ice_color, vec3(0.13, 0.25, 0.40), 0.35) * mix(0.32, 0.80, milk) * mix(0.75, 1.15, height);
-	ice_col += vec3(0.14, 0.36, 0.46) * far * 0.30 + vec3(0.62, 0.84, 0.95) * near * 0.50;
+	ice_col += vec3(0.14, 0.36, 0.46) * far * 0.18 + vec3(0.62, 0.84, 0.95) * near * 0.42;
 	ice_col = mix(ice_col, vec3(0.34, 0.50, 0.64), smoothstep(0.650, 0.574, level) * 0.42);  // Thin and pale towards the edge.
 	col = mix(col, ice_col, ice * 0.90);
 
@@ -139,10 +146,12 @@ void fragment() {
 		vec2 at = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + bend;
 		vec4 seen = vec4(0.0);
 		for (int i = 0; i < 4; i++) {
-			seen += textureLod(mirror_tex, at + vec2(float(i % 2) - 0.5, float(i / 2) - 0.5) * 0.0022, 0.0) * 0.25;
+			vec4 one = textureLod(mirror_tex, at + vec2(float(i % 2) - 0.5, float(i / 2) - 0.5) * 0.0022, 0.0);
+			// What glows must not outshine the body it sits on: red strokes on the ground would look like an attack.
+			seen += vec4(one.rgb / (1.0 + 1.6 * max(one.r, max(one.g, one.b))), min(one.a, 1.0)) * 0.25;  // Spirits add up to more than whole.
 		}
 		float shown = ice * (1.0 - snow) * mirror;
 		ALBEDO *= 1.0 - 0.60 * seen.a * shown;
-		EMISSION += seen.rgb * 0.62 * shown;
+		EMISSION += seen.rgb * 1.10 * shown;
 	}
 }

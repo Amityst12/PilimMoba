@@ -1366,7 +1366,8 @@ func _measure(label: String, seconds: float = 3.0) -> void:
 	var view: RID = get_viewport().get_viewport_rid()
 	var gpu: float = 0.0  # What the graphics chip needs for one picture, also when the screen allows no more than 60.
 	RenderingServer.viewport_set_measure_render_time(view, true)
-	var mirror: SubViewport = Game.current.arena._mirror._view if Game.current else null
+	var glass: Node = Game.current.arena.get("_mirror") if Game.current else null
+	var mirror: SubViewport = glass.get("_view") if glass else null
 	if mirror:
 		RenderingServer.viewport_set_measure_render_time(mirror.get_viewport_rid(), true)
 	var start: int = Time.get_ticks_usec()
@@ -2435,6 +2436,8 @@ func _light(game: Game, rig: CameraRig) -> void:
 						var prop := ModelLib._materials[id] as ShaderMaterial
 						if prop and prop.shader == ModelLib.PROP_SHADER:
 							prop.set_shader_parameter(part[1], value)
+				"Mirror":  # The camera under the ice, on or off.
+					arena.get("_mirror").call("set_active", bool(value))
 				"Quality":  # As if the player changed it during the match.
 					Settings._quality_override = int(value)
 					Settings.quality_changed.emit()
@@ -2443,6 +2446,14 @@ func _light(game: Game, rig: CameraRig) -> void:
 						if not torch.has_meta("first"):
 							torch.set_meta("first", torch.light_energy)
 						torch.light_energy = float(torch.get_meta("first")) * float(value)
+		if bool(entry.get("markers", false)):  # The ground signs of both sides, on ice, stone and snow.
+			for i: int in range(4):
+				var tint: Color = [Color(1.0, 0.25, 0.22), Color(0.30, 0.62, 1.0), Color(0.35, 0.95, 1.0), Color(0.35, 1.0, 0.45)][i]
+				for z: float in [-5.0, 0.5, 6.0]:
+					Fx.ground_decal(arena, 1.7, Fx.SHAPE_RING, tint).position = Vector3(12.0 + i * 4.2, 0.06, z)
+		if bool(entry.get("spirits", false)):  # As if everybody dashed: the brightest thing the ice has to mirror.
+			for champion: Champion in game.champions:
+				AbilityFx.afterimage(champion, GameConst.team_color(champion.team), 0.6)
 		var views: Array = entry.get("views", ["far", "near"])
 		for view: String in views:
 			match view:
@@ -2452,6 +2463,15 @@ func _light(game: Game, rig: CameraRig) -> void:
 					await _look(rig, Vector3(-5.0, 0.0, -1.0), 13.0)
 				"base":
 					await _look(rig, Vector3(-46.0, 0.0, 0.0), 27.0)
+				"signs":
+					await _look(rig, Vector3(18.0, 0.0, 0.5), 27.0)
+				"pan":  # The camera follows a hero that walks: do thin lines flicker?
+					for i: int in range(24):
+						rig.focus = Vector3(-31.0 + i * 0.09, 0.0, 1.0)
+						rig.distance = 27.0
+						rig._apply(Vector3.ZERO)
+						await get_tree().process_frame
+						await _save("%s_pan%02d" % [entry["name"], i])
 				"face":
 					var hero: Champion = game.local_champion
 					rig.camera.global_position = hero.global_position + Vector3(2.4, 2.3, 2.6)
