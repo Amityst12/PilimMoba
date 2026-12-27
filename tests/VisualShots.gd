@@ -1430,6 +1430,9 @@ func _poses(id: StringName) -> void:
 		for part: float in [0.12, 0.4, 0.7]:
 			model.anim.seek(part * model.anim.current_animation_length, true)
 			model.anim.pause()
+			await get_tree().process_frame
+			for cloth: SpringBoneSimulator3D in model._cloths:  # The jump from one pose to the next is no wind.
+				cloth.reset()
 			for view: String in ["front", "back"]:
 				camera.global_position = Vector3(-2.2, 2.1, -5.6) if view == "front" else Vector3(1.6, 5.4, 5.0)
 				camera.look_at(Vector3(0.0, 1.15, 0.0))
