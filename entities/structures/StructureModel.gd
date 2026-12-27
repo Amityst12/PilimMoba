@@ -37,6 +37,7 @@ static func _build(kind: String, team: int, crystal_height: float) -> StructureM
 	model.crystal.position.y = crystal_height
 	model._crystal_base_y = crystal_height
 	model.intact.add_child(model.crystal)
+	IceMirror.reflect(model.intact)
 	model.rubble = ModelLib.instance("env", kind + "_rubble", team)
 	model.rubble.visible = false
 	model.add_child(model.rubble)

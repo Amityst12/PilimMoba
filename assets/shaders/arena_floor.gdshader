@@ -1,4 +1,4 @@
-// Frozen stone deck: tiled paving with settled snow, polished ice patches and carved, glowing runes.
+// Frozen stone deck: tiled paving with drifts of snow, frozen puddles one can look into and carved, glowing runes.
 // Everything is computed from the world position and stays flat at y = 0 so ability telegraphs read clearly.
 shader_type spatial;
 
@@ -12,8 +12,10 @@ uniform vec3 blue_team : source_color = vec3(0.25, 0.62, 1.0);
 uniform vec3 red_team : source_color = vec3(1.0, 0.3, 0.34);
 uniform vec3 rune_color : source_color = vec3(0.35, 0.85, 1.0);
 uniform sampler2D emblem_tex : repeat_disable, filter_linear_mipmap;
-uniform bool rich = true;  // Glitter on the snow.
+uniform bool rich = true;  // Glitter on the snow, cracks deep in the ice.
 uniform float rune_energy = 1.0;
+uniform float mirror = 0.0;  // How much of the heroes the ice shows (IceMirror).
+uniform sampler2D mirror_tex : repeat_disable, filter_linear, hint_default_transparent;
 uniform float lane_half = 10.5;
 uniform float base_half = 15.5;
 uniform float base_x = 50.0;
@@ -53,22 +55,40 @@ void fragment() {
 	float mid = texture(noise_tex, p * 0.09).g;
 	float fine = texture(noise_tex, p * 0.55).b;
 
-	vec3 col = tex.rgb * stone_tint * (0.72 + 0.5 * mid);
 	float side = smoothstep(0.0, 1.0, abs(p.y) / lane_half);
+	// The stones are calmer where people fight, and turn from warm to cold over many metres.
+	float walk = (1.0 - smoothstep(0.45, 0.98, side));
+	vec3 stone = mix(tex.rgb, textureLod(albedo_tex, p / 8.0, 5.0).rgb, 0.34 * walk);
+	vec3 col = stone * stone_tint * (0.72 + 0.5 * mid);
+	col *= mix(vec3(0.74, 0.84, 1.02), vec3(1.16, 1.05, 0.94), smoothstep(0.34, 0.66, broad.b));
 	float in_base = smoothstep(base_x - 1.0, base_x + 3.0, abs(p.x));
 
-	// Black ice frozen between and over the stones.
-	float ice = smoothstep(0.56, 0.70, broad.g * 0.6 + mid * 0.4 + (0.5 - height) * 0.22) * (1.0 - in_base);
-	float cells = texture(noise_tex, p * 0.07).a;
-	vec3 ice_col = ice_color * (0.55 + 0.6 * fine) + vec3(0.35, 0.6, 0.75) * (1.0 - smoothstep(0.0, 0.05, cells));
-	col = mix(col, ice_col, ice * 0.75);
+	// Puddles that froze over, with a clear outline; only the highest stones still look out of them.
+	vec2 swell = vec2(textureLod(noise_tex, p * 0.021, 1.0).r, textureLod(noise_tex, p * 0.09, 3.0).g);  // Without the small grain.
+	float smooth_mid = textureLod(noise_tex, p * 0.09, 4.5).g;
+	float level = textureLod(noise_tex, p * 0.021, 3.0).g * 0.72 + smooth_mid * 0.28;
+	float ice = smoothstep(0.562, 0.592, level + (0.5 - height) * 0.08) * (1.0 - in_base);
+	// The eye looks into the ice: cracks near the surface, fainter ones and pale clouds further down.
+	vec3 look = normalize(wpos - CAMERA_POSITION_WORLD);
+	vec2 slide = look.xz / max(-look.y, 0.3);
+	float near = 1.0 - smoothstep(0.0, 0.040, texture(noise_tex, (p + slide * 0.12) * 0.07).a);
+	float far = rich ? 1.0 - smoothstep(0.0, 0.075, texture(noise_tex, (p + slide * 0.85) * 0.12 + 0.37).a) : 0.0;
+	float milk = smoothstep(0.42, 0.72, texture(noise_tex, (p + slide * 0.55) * 0.06).r);
+	vec3 ice_col = mix(ice_color, vec3(0.13, 0.25, 0.40), 0.35) * mix(0.32, 0.80, milk) * mix(0.75, 1.15, height);
+	ice_col += vec3(0.14, 0.36, 0.46) * far * 0.30 + vec3(0.62, 0.84, 0.95) * near * 0.50;
+	ice_col = mix(ice_col, vec3(0.34, 0.50, 0.64), smoothstep(0.650, 0.574, level) * 0.42);  // Thin and pale towards the edge.
+	col = mix(col, ice_col, ice * 0.90);
 
 	// Snow packs into the joints, piles up along the railings and thins out where everyone walks.
 	float edge = mix(smoothstep(0.52, 1.02, side), smoothstep(base_half - 4.5, base_half + 1.0, abs(p.y)), in_base);
 	float cover = edge * 0.85 + (broad.r - 0.52) * 1.1 + (mid - 0.5) * 0.7 - 0.16;
 	float snow = smoothstep(0.30, 0.52, cover + (0.55 - height) * 0.55);
-	snow = max(snow, (1.0 - smoothstep(0.10, 0.34, height)) * 0.28);
-	col = mix(col, snow_color * (0.86 + 0.16 * fine), snow);
+	float deep = edge * 0.85 + (swell.x - 0.52) * 1.1 + (swell.y - 0.5) * 0.7 - 0.16;
+	float pile = smoothstep(0.22, 1.05, deep);
+	// Just before the snow begins the stones are wet and dark.
+	col *= 1.0 - 0.34 * smoothstep(0.10, 0.30, cover + (0.55 - height) * 0.55) * (1.0 - snow);
+	snow = max(snow, (1.0 - smoothstep(0.10, 0.34, height)) * 0.28 * (1.0 - 0.7 * walk));
+	col = mix(col, snow_color * (0.86 + 0.16 * fine) * (0.80 + 0.34 * pile), snow);
 
 	// Carved runes: a great circle at mid, smaller ones at the towers and fountains.
 	float runes = rune_circle(p, 8.0);
@@ -103,8 +123,26 @@ void fragment() {
 		float flash = smoothstep(0.93, 1.0, sin(r * 90.0 + dot(CAMERA_POSITION_WORLD.xz, vec2(0.9, 1.3)) + TIME * 0.8));
 		EMISSION += vec3(0.85, 0.94, 1.0) * flash * step(0.55, r) * smoothstep(0.20, 0.05, length(at)) * snow * 1.3;
 	}
-	NORMAL_MAP = mix(texture(normal_tex, p / 8.0).rgb, vec3(0.5, 0.5, 1.0), clamp(ice * 0.8 + snow * 0.6, 0.0, 0.9));
-	NORMAL_MAP_DEPTH = 1.1;
-	ROUGHNESS = mix(mix(0.82, 0.14, ice), 0.72, snow);
-	SPECULAR = mix(0.35, 0.65, ice);
+	// Wind has piled the snow up: the slope comes from how its height changes from pixel to pixel.
+	float ripple = textureLod(noise_tex, vec2(p.x * 0.10 + p.y * 0.05, p.y * 0.26 - p.x * 0.10) * 0.8, 2.5).g;
+	float up = 0.60 * pile + smoothstep(0.1, 0.6, pile) * (0.16 * smooth_mid + 0.035 * ripple);
+	mat2 across = mat2(vec2(dFdx(p.x), dFdy(p.x)), vec2(dFdx(p.y), dFdy(p.y)));
+	vec2 slope = inverse(across) * vec2(dFdx(up), dFdy(up));
+	slope = clamp(slope * 1.6, vec2(-0.8), vec2(0.8));
+	vec3 bent = normalize(vec3(-slope.x, slope.y, 1.0)) * 0.5 + 0.5;
+	NORMAL_MAP = mix(mix(texture(normal_tex, p / 8.0).rgb, vec3(0.5, 0.5, 1.0), clamp(ice * 1.3, 0.0, 0.97)), bent, clamp(snow * 1.1, 0.0, 1.0));
+	NORMAL_MAP_DEPTH = mix(mix(1.1, 0.75, walk), 1.0, snow);
+	ROUGHNESS = mix(mix(0.82, 0.06, ice), 0.78, snow);
+	SPECULAR = mix(mix(0.35, 1.0, ice), 0.25, snow);
+	if (mirror > 0.0) {
+		vec2 bend = (vec2(textureLod(noise_tex, p * 0.11, 2.0).r, textureLod(noise_tex, p * 0.13 + 0.3, 2.0).g) - 0.5) * 0.018;
+		vec2 at = vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + bend;
+		vec4 seen = vec4(0.0);
+		for (int i = 0; i < 4; i++) {
+			seen += textureLod(mirror_tex, at + vec2(float(i % 2) - 0.5, float(i / 2) - 0.5) * 0.0022, 0.0) * 0.25;
+		}
+		float shown = ice * (1.0 - snow) * mirror;
+		ALBEDO *= 1.0 - 0.60 * seen.a * shown;
+		EMISSION += seen.rgb * 0.62 * shown;
+	}
 }

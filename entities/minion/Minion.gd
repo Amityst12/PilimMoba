@@ -135,6 +135,7 @@ func _build_model() -> void:
 		return
 	_model = MinionModel.build(minion_type, team)
 	visual.add_child(_model)
+	IceMirror.reflect(_model)
 
 
 func sound_name() -> String:

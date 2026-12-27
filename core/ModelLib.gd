@@ -125,6 +125,7 @@ static func apply_quality() -> void:
 ## A hero goes into a match: what it wears now marks its place on the screen with the number of its side, and around that
 ## place runs a line (assets/shaders/hero_line.gdshader).
 static func take_side(root: Node, team: int) -> void:
+	IceMirror.reflect(root)
 	for node: Node in root.find_children("*", "MeshInstance3D", true, false):
 		var body := node as MeshInstance3D
 		for i: int in range(body.mesh.get_surface_count()):

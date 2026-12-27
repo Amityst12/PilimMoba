@@ -272,6 +272,7 @@ func navigation_polygon_count() -> int:
 
 var _placed: Dictionary = {}
 var _floor: ShaderMaterial
+var _mirror := IceMirror.new()
 var _torches: Array[OmniLight3D] = []
 var _mists: Array[MeshInstance3D] = []
 
@@ -281,6 +282,8 @@ func _setup_ground() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = FLOOR_SHADER
 	_floor = material
+	_mirror.floor_material = material
+	add_child(_mirror)
 	material.set_shader_parameter("albedo_tex", preload("res://assets/textures/paving_albedo.png"))
 	material.set_shader_parameter("normal_tex", preload("res://assets/textures/paving_normal.png"))
 	material.set_shader_parameter("noise_tex", ModelLib.NOISE)
@@ -500,10 +503,10 @@ func _flush(prop: String, transforms: Array[Transform3D]) -> void:
 
 ## The light tells how late it is in the match: seconds, sun colour, sun energy, shade colour, shade energy, torches, runes, haze.
 const DAYLIGHT: Array[Array] = [
-	[0.0, Color(1.0, 0.88, 0.72), 1.9, Color(0.29, 0.42, 0.82), 0.56, 1.0, 1.0, Color(0.07, 0.17, 0.27)],
-	[330.0, Color(1.0, 0.86, 0.68), 1.9, Color(0.30, 0.41, 0.82), 0.56, 1.0, 1.0, Color(0.07, 0.17, 0.27)],
-	[500.0, Color(1.0, 0.60, 0.40), 1.95, Color(0.36, 0.33, 0.80), 0.60, 1.3, 1.25, Color(0.20, 0.13, 0.26)],
-	[700.0, Color(0.74, 0.84, 1.0), 1.45, Color(0.27, 0.34, 0.66), 0.58, 1.75, 1.6, Color(0.05, 0.12, 0.24)],
+	[0.0, Color(1.0, 0.88, 0.72), 1.95, Color(0.40, 0.49, 0.74), 0.70, 1.0, 1.0, Color(0.07, 0.17, 0.27)],
+	[330.0, Color(1.0, 0.86, 0.68), 1.95, Color(0.40, 0.48, 0.74), 0.70, 1.0, 1.0, Color(0.07, 0.17, 0.27)],
+	[500.0, Color(1.0, 0.60, 0.40), 1.95, Color(0.42, 0.38, 0.76), 0.68, 1.3, 1.25, Color(0.20, 0.13, 0.26)],
+	[700.0, Color(0.74, 0.84, 1.0), 1.45, Color(0.31, 0.39, 0.66), 0.66, 1.75, 1.6, Color(0.05, 0.12, 0.24)],
 ]
 var _light_wait: float = 0.0
 
@@ -566,6 +569,7 @@ func apply_quality() -> void:
 	viewport.scaling_3d_scale = 0.67 if low else 1.0
 	ModelLib.apply_quality()
 	_floor.set_shader_parameter("rich", not low)
+	_mirror.set_active(high)
 	for child: Node in decorations_root.get_children():
 		if String(child.name).begins_with("reeds"):
 			(child as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

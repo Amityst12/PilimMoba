@@ -1366,6 +1366,9 @@ func _measure(label: String, seconds: float = 3.0) -> void:
 	var view: RID = get_viewport().get_viewport_rid()
 	var gpu: float = 0.0  # What the graphics chip needs for one picture, also when the screen allows no more than 60.
 	RenderingServer.viewport_set_measure_render_time(view, true)
+	var mirror: SubViewport = Game.current.arena._mirror._view if Game.current else null
+	if mirror:
+		RenderingServer.viewport_set_measure_render_time(mirror.get_viewport_rid(), true)
 	var start: int = Time.get_ticks_usec()
 	var last: int = start
 	while last - start < int(seconds * 1000000.0):
@@ -1373,6 +1376,8 @@ func _measure(label: String, seconds: float = 3.0) -> void:
 		var now: int = Time.get_ticks_usec()
 		times.append(float(now - last) / 1000.0)
 		gpu += RenderingServer.viewport_get_measured_render_time_gpu(view)
+		if mirror:
+			gpu += RenderingServer.viewport_get_measured_render_time_gpu(mirror.get_viewport_rid())
 		last = now
 	gpu /= float(times.size())
 	times.sort()
@@ -2430,6 +2435,9 @@ func _light(game: Game, rig: CameraRig) -> void:
 						var prop := ModelLib._materials[id] as ShaderMaterial
 						if prop and prop.shader == ModelLib.PROP_SHADER:
 							prop.set_shader_parameter(part[1], value)
+				"Quality":  # As if the player changed it during the match.
+					Settings._quality_override = int(value)
+					Settings.quality_changed.emit()
 				"Torch":
 					for torch: OmniLight3D in arena._torches:
 						if not torch.has_meta("first"):
