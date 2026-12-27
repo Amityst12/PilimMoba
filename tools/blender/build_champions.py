@@ -666,7 +666,7 @@ class Hero:
         st = {"arm_l": (12, 10, 0), "arm_r": (12, -10, 0), "fore_l": (38, 0, 0), "fore_r": (38, 0, 0), "thigh_l": (10, 6, 0), "thigh_r": (-4, -6, 0),
               "shin_l": (-14, 0, 0), "shin_r": (-10, 0, 0), "spine": (-5, 0, 0), "head": (4, 0, 0), "hips": (0, 0, 0, 0, 0, -.025), "cape1": (-4, 0, 0)}
         if self.people:  # Ready for a fight: one foot in front, the side of the weapon a little back.
-            st.update({"hips": (0, 0, -15, .010, 0, -.045), "spine": (-5, 0, 6), "chest": (-2, 0, 5), "head": (5, 0, 5), "thigh_l": (22, 9, 4), "thigh_r": (-9, -11, -10), "shin_l": (-22, 0, 0), "shin_r": (-13, 0, 0)})
+            st.update({"hips": (0, 0, -12, .010, 0, -.035), "spine": (-5, 0, 6), "chest": (-2, 0, 5), "head": (5, 0, 5), "thigh_l": (12, 11, 5), "thigh_r": (-3, -12, -11), "shin_l": (-15, 0, 0), "shin_r": (-11, 0, 0)})
         st.update(idle or {})
         def add(p, q):
             o = {}
