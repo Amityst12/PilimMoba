@@ -5,6 +5,11 @@ extends RefCounted
 
 const DETAIL: Texture2D = preload("res://assets/textures/rock_detail.png")
 const NOISE: Texture2D = preload("res://assets/textures/noise_pack.png")
+const HERO_PAINT: Texture2D = preload("res://assets/textures/hero_paint.png")
+const ROCK_PAINT: Texture2D = preload("res://assets/textures/rock_paint.png")
+const HIDE_PAINT: Texture2D = preload("res://assets/textures/hide_paint.png")
+const CLOTH_PAINT: Texture2D = preload("res://assets/textures/cloth_paint.png")
+const LEATHER_PAINT: Texture2D = preload("res://assets/textures/leather_paint.png")
 const PROP_SHADER: Shader = preload("res://assets/shaders/frost_prop.gdshader")
 const CRYSTAL_SHADER: Shader = preload("res://assets/shaders/crystal.gdshader")
 const FLAME_SHADER: Shader = preload("res://assets/shaders/flame.gdshader")
@@ -28,6 +33,7 @@ const PROP_PARAMS: Dictionary = {
 ## Character surfaces: name -> [metal, roughness, rim, glow]
 const CHAR_PARAMS: Dictionary = {
 	"cloth": [0.0, 0.8, 0.55, 0.0],
+	"hide": [0.0, 0.8, 0.55, 0.0],
 	"armor": [0.55, 0.36, 0.7, 0.0],
 	"mirror": [0.55, 0.14, 1.0, 0.04, 0.45],
 	"char_glow": [0.0, 0.4, 0.0, 2.6],
@@ -78,7 +84,8 @@ static func instance(kit: String, node_name: String, team: int = 0) -> MeshInsta
 static func character_instance(kit: String, node_name: String, team: int = 0) -> MeshInstance3D:
 	var node := instance(kit, node_name)
 	for i: int in range(node.mesh.get_surface_count()):
-		node.set_surface_override_material(i, character_material(node.mesh.get_meta("mat_%d" % i, "cloth"), team))
+		var key: String = node.mesh.get_meta("mat_%d" % i, "cloth")
+		node.set_surface_override_material(i, character_material("hide" if kit == "units" and key == "cloth" else key, team))
 	return node
 
 
@@ -113,12 +120,12 @@ static func dyed_material(id: String, rules: Array) -> Material:
 	return _materials[id]
 
 
-## The fine structure of living things follows the graphics preset.
+## The finest structure of the heroes follows the graphics preset. The painted strokes are always there.
 static func apply_quality() -> void:
 	var rich: bool = Settings.effective_quality() != Settings.Quality.LOW
 	for id: String in _materials:
 		var m := _materials[id] as ShaderMaterial
-		if m and (m.shader == HERO_SHADER or id.begins_with("side") or m.shader == CHAMPION_SHADER and float(m.get_shader_parameter("glow")) == 0.0):
+		if m and (m.shader == HERO_SHADER or id.begins_with("side")):
 			m.set_shader_parameter("rich", rich)
 
 
@@ -206,14 +213,16 @@ static func character_material(key: String, team: int = 0) -> Material:
 		var hero := ShaderMaterial.new()
 		hero.shader = HERO_SHADER
 		hero.set_shader_parameter("noise_tex", NOISE)
+		hero.set_shader_parameter("paint_tex", HERO_PAINT)
 		hero.set_shader_parameter("rich", Settings.effective_quality() != Settings.Quality.LOW)
 		_materials[id] = hero
 	if not _materials.has(id):
 		var p: Array = CHAR_PARAMS.get(key, CHAR_PARAMS["cloth"])
 		var m := ShaderMaterial.new()
 		m.shader = CHAMPION_SHADER
-		m.set_shader_parameter("noise_tex", NOISE)
-		m.set_shader_parameter("rich", Settings.effective_quality() != Settings.Quality.LOW and p[3] == 0.0 and p.size() < 5)
+		m.set_shader_parameter("paint_tex", HIDE_PAINT if key == "hide" else (CLOTH_PAINT if key == "team_char" else LEATHER_PAINT))
+		m.set_shader_parameter("paint", 1.0 if key == "hide" or key == "team_char" else 0.6)
+		m.set_shader_parameter("painted", p[3] == 0.0 and p.size() < 5)
 		m.set_shader_parameter("metal", p[0])
 		m.set_shader_parameter("rough", p[1])
 		m.set_shader_parameter("rim", p[2])
@@ -266,7 +275,7 @@ static func material(key: String, team: int = 0) -> Material:
 			var p: Array = PROP_PARAMS.get(key, PROP_PARAMS["stone"])
 			var m := ShaderMaterial.new()
 			m.shader = PROP_SHADER
-			m.set_shader_parameter("detail_tex", DETAIL)
+			m.set_shader_parameter("detail_tex", ROCK_PAINT if key == "stone" else DETAIL)
 			m.set_shader_parameter("noise_tex", NOISE)
 			m.set_shader_parameter("snow", p[0])
 			m.set_shader_parameter("metal", p[1])

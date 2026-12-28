@@ -4,8 +4,10 @@ shader_type spatial;
 
 #include "res://assets/shaders/living.gdshaderinc"
 
-uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
-uniform bool rich = true;  // Wrinkles and weave; off on weak graphics chips.
+uniform sampler2D paint_tex : filter_linear_mipmap, repeat_enable;  // Painted hide or cloth: RG slope, B brightness (tools/make_surface_art.py).
+uniform float paint_scale = 1.0;  // Repeats per metre.
+uniform float paint = 1.0;
+uniform bool painted = true;  // Off for what is made of light or glass.
 uniform float metal = 0.0;
 uniform float rough = 0.75;
 uniform float rim = 0.55;
@@ -16,26 +18,31 @@ uniform vec3 rim_color : source_color = vec3(0.50, 0.72, 1.0);
 uniform vec3 rim_from = vec3(0.80, 0.45, -0.10);
 varying vec3 world_normal;
 varying vec3 spot;
+varying vec3 shape;
 
 void vertex() {
 	world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	spot = VERTEX;
+	shape = NORMAL;
 }
 
 void fragment() {
 	float hidden = clamp(UV2.x, 0.0, 1.0);
 	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2)) * tint;
 	vec3 wn = normalize(world_normal);
-	if (rich) {
-		// Wrinkles run around the limbs of an elephant like rings, so they are wide and low.
-		vec3 w = abs(normalize(cross(dFdx(spot), dFdy(spot)) + vec3(0.00001)));
+	if (painted) {
+		// Seen from three sides and measured on the body, so it moves with the body.
+		vec3 n = normalize(shape);
+		vec3 w = pow(abs(n), vec3(4.0));
 		w /= w.x + w.y + w.z;
-		vec4 skin = texture(noise_tex, spot.zy * vec2(1.1, 3.4)) * w.x + texture(noise_tex, spot.xz * 1.9) * w.y
-				+ texture(noise_tex, spot.xy * vec2(1.1, 3.4)) * w.z;
-		float px = max(length(dFdx(spot)), length(dFdy(spot)));
-		float high = skin.r * 0.05 + skin.g * 0.016;
-		NORMAL = bumped(NORMAL, VERTEX, dFdx(high), dFdy(high), (1.0 - 0.75 * metal) * smoothstep(0.06, 0.02, px));
-		c *= 0.80 + 0.40 * mix(skin.g, 0.5, metal);
+		vec3 p = spot * paint_scale;
+		vec3 dx = texture(paint_tex, p.zy).rgb;
+		vec3 dy = texture(paint_tex, p.xz).rgb;
+		vec3 dz = texture(paint_tex, p.xy).rgb;
+		vec3 tilt = vec3(0.0, dx.g - 0.5, dx.r - 0.5) * w.x + vec3(dy.r - 0.5, 0.0, dy.g - 0.5) * w.y + vec3(dz.r - 0.5, dz.g - 0.5, 0.0) * w.z;
+		float side = dot(NORMAL, normalize((VIEW_MATRIX * vec4(world_normal, 0.0)).xyz)) < 0.0 ? -1.0 : 1.0;
+		NORMAL = normalize(NORMAL + side * (VIEW_MATRIX * vec4(mat3(MODEL_MATRIX) * tilt, 0.0)).xyz * paint * (1.0 - 0.5 * metal));
+		c *= 1.0 + (dx.b * w.x + dy.b * w.y + dz.b * w.z - 0.5) * 1.7 * paint;
 	}
 	float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	ALBEDO = surface_shade(c, hidden) * (1.0 + 0.12 * wn.y);

@@ -7,6 +7,8 @@ shader_type spatial;
 #include "res://assets/shaders/living.gdshaderinc"
 
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D paint_tex : filter_linear_mipmap, repeat_enable;  // Brush strokes: cloth, leather, metal, hair (tools/make_surface_art.py).
+uniform float paint = 1.0;
 uniform vec3 rim_color : source_color = vec3(0.50, 0.72, 1.0);
 uniform vec3 rim_from = vec3(0.80, 0.45, -0.10);  // The cold light from the sky opposite the sun.
 uniform float rim = 1.0;
@@ -76,6 +78,13 @@ void fragment() {
 	// Weave, grain and scratches. The weave fades out before its threads get smaller than two pixels.
 	vec4 n = vec4(0.5);
 	float scratch = 0.0;
+	float stroke = 0.0;
+	// Folds, dents and locks as broad as a hand: what is left of the surface when the hero is small on the screen.
+	vec4 strokes = texture(paint_tex, UV * mix(vec2(1.05), vec2(0.80), armor)) - 0.5;
+	stroke = dot(strokes, vec4(cloth, leather, armor, hair)) * paint;
+	c *= max(vec3(0.15), vec3(1.0 + stroke * (2.0 * cloth + 2.3 * leather + 2.6 * armor + 2.0 * hair)));
+	// Worn spots shine even on black iron and dark leather, where a mere change of brightness would drown.
+	c += max(stroke, 0.0) * (0.20 * armor * (vec3(0.62, 0.74, 1.0) + c) + 0.10 * leather * (vec3(0.9, 0.7, 0.5) + c) + 0.07 * (cloth + hair) * (vec3(0.7, 0.75, 0.9) + c));
 	if (rich) {
 		n = texture(noise_tex, UV * mix(vec2(2.6), vec2(1.3, 11.0), armor));
 		float px = max(fwidth(UV.x), fwidth(UV.y));
@@ -100,7 +109,7 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.45;
 	METALLIC = 0.58 * armor;
 	ROUGHNESS = clamp(0.60 * skin + 0.90 * cloth + 0.60 * leather + 0.62 * hair + 0.42 * armor + 0.5 * light
-			+ (n.r - 0.5) * (0.30 * armor + 0.25 * leather + 0.15 * skin) + 0.25 * scratch, 0.08, 1.0);
+			+ (n.r - 0.5) * (0.30 * armor + 0.25 * leather + 0.15 * skin) + 0.25 * scratch - 0.35 * stroke * (armor + leather), 0.08, 1.0);
 	SPECULAR = 0.38 + 0.20 * (leather + armor) + 0.06 * skin;
 	body = vec4(skin, hair, smoothstep(0.35, 0.95, UV2.y) * (1.0 - hidden) * (1.0 - hidden) * (0.8 * skin + 0.6 * cloth), 0.10 + 0.12 * cloth);
 	strand = n.g;

@@ -54,6 +54,15 @@ float crack(float v, float w) {
 	return (1.0 - smoothstep(0.0, wide, v)) * w / wide;
 }
 
+// How high the snow lies. Read a good step apart: from pixel to pixel the picture of the noise changes by less than one of
+// its 256 levels, and the snow would show the squares it is made of.
+float snow_height(vec2 p, float in_base) {
+	float edge = mix(smoothstep(0.52, 1.02, abs(p.y) / lane_half), smoothstep(base_half - 4.5, base_half + 1.0, abs(p.y)), in_base);
+	float rough = textureLod(noise_tex, p * 0.09, 3.0).g;
+	float pile = smoothstep(0.22, 1.05, edge * 0.85 + (textureLod(noise_tex, p * 0.021, 2.0).r - 0.52) * 1.1 + (rough - 0.5) * 0.7 - 0.16);
+	return 0.60 * pile + smoothstep(0.1, 0.6, pile) * 0.16 * rough;
+}
+
 void fragment() {
 	vec2 p = wpos.xz;
 	vec4 tex = texture(albedo_tex, p / 8.0);
@@ -130,11 +139,9 @@ void fragment() {
 		float flash = smoothstep(0.93, 1.0, sin(r * 90.0 + dot(CAMERA_POSITION_WORLD.xz, vec2(0.9, 1.3)) + TIME * 0.8));
 		EMISSION += vec3(0.85, 0.94, 1.0) * flash * step(0.55, r) * smoothstep(0.20, 0.05, length(at)) * snow * 1.3;
 	}
-	// Wind has piled the snow up: the slope comes from how its height changes from pixel to pixel.
-	float ripple = textureLod(noise_tex, vec2(p.x * 0.10 + p.y * 0.05, p.y * 0.26 - p.x * 0.10) * 0.8, 2.5).g;
-	float up = 0.60 * pile + smoothstep(0.1, 0.6, pile) * (0.16 * smooth_mid + 0.035 * ripple);
-	mat2 across = mat2(vec2(dFdx(p.x), dFdy(p.x)), vec2(dFdx(p.y), dFdy(p.y)));
-	vec2 slope = inverse(across) * vec2(dFdx(up), dFdy(up));
+	// Wind has piled the snow up.
+	float here = snow_height(p, in_base);
+	vec2 slope = vec2(snow_height(p + vec2(0.45, 0.0), in_base) - here, snow_height(p + vec2(0.0, 0.45), in_base) - here) / 0.45;
 	slope = clamp(slope * 1.6, vec2(-0.8), vec2(0.8));
 	vec3 bent = normalize(vec3(-slope.x, slope.y, 1.0)) * 0.5 + 0.5;
 	NORMAL_MAP = mix(mix(texture(normal_tex, p / 8.0).rgb, vec3(0.5, 0.5, 1.0), clamp(ice * 1.3, 0.0, 0.97)), bent, clamp(snow * 1.1, 0.0, 1.0));

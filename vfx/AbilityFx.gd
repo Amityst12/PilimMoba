@@ -54,7 +54,7 @@ static func tinted_material(color: Color) -> ShaderMaterial:
 	if not _tinted.has(key):
 		var material := ShaderMaterial.new()
 		material.shader = ModelLib.CHAMPION_SHADER
-		for entry: Array in [["tint", color], ["metal", 0.15], ["rough", 0.18], ["rim", 1.7], ["glow", 0.55]]:
+		for entry: Array in [["tint", color], ["metal", 0.15], ["rough", 0.18], ["rim", 1.7], ["glow", 0.66], ["painted", false]]:
 			material.set_shader_parameter(entry[0], entry[1])
 		_tinted[key] = material
 	return _tinted[key]
