@@ -1621,28 +1621,34 @@ class Porcupine(Hero):
             return surf(x, top(x) + (low(x) - top(x)) * v, .012)
         n_mouth = lambda p: {"jaw": min(1, max(0, (top(p.x / r / 1.1) - (p.z - z) / r) / .20)), "head": 1 - min(1, max(0, (top(p.x / r / 1.1) - (p.z - z) / r) / .20))}
         b.add(sheet(gape, 22, 6, r * .02), None, hexc("#4a1016"), "skin", n_mouth, angle=180, ao=.2)
-        b.add(ball(r * .19, r * .06, r * .070, 14, 8), T(*surf(.03, low(.03) + .055, .012)), hexc("#e0696f"), "skin", "jaw", angle=80, ao=.2)
+        b.add(ball(r * .18, r * .045, r * .055, 14, 8), T(*surf(.02, low(.02) + .040, .008)), hexc("#e0696f"), "skin", "jaw", angle=80, ao=.2)
         xs = [W * (i / 6 - 1) * 1.03 for i in range(13)]
-        b.add(limb([surf(x, top(x) + .012, .018) for x in xs], [r * v for v in [.012] + [.030] * 11 + [.012]], 7, 20), None, mix(H, D, .45), "skin", "head", angle=80, ao=.3)
+        b.add(limb([surf(x, top(x) + .014, .018 + .020 * (1 - (x / W / 1.03) ** 2)) for x in xs], [r * v for v in [.012] + [.034] * 11 + [.012]], 7, 20), None, mix(H, D, .45), "skin", "head", angle=80, ao=.3)
         b.add(limb([surf(x * .97, low(x * .97) - .015, .022) for x in xs], [r * v for v in [.012] + [.040] * 11 + [.012]], 7, 20), None, light, "skin", "jaw", angle=80, ao=.3)
-        for x, w, l, turn in ((-.085, .155, .215, 4), (.085, .160, .235, -5), (.245, .100, .120, -9), (-.235, .085, .095, 8)):
-            p = surf(x, top(x) - l * .42, .055)
-            b.add(box(r * w, r * .075, r * l, r * .022, 2, .92), T(*p) @ R('Z', -x * 60) @ R('Y', turn) @ R('X', -9), lambda p, n: mix(hexc("#fff7e2"), hexc("#ecd9a8"), smooth(-.2, .9, n.z)), "leather", "head", angle=50, ao=.3)
+        # The teeth grow out from under the upper lip and lie inside the mouth: in front of its dark ground, behind the lip.
+        for x, w, l, turn in ((-.082, .150, .145, 2), (.082, .155, .152, -2), (.232, .095, .092, -4), (-.226, .088, .086, 4)):
+            q = top(x) - .010 - l * .5
+            p, e = surf(x, q, .012), .06
+            side, rise = (surf(x + e, q) - surf(x - e, q)).normalized(), (surf(x, q + e) - surf(x, q - e)).normalized()
+            out = rise.cross(side).normalized()
+            M = Matrix((side, out, side.cross(out))).transposed().to_4x4()
+            M.translation = p + out * r * .026
+            b.add(box(r * w, r * .030, r * l, r * .012, 2, .92), M @ R('Y', turn), lambda p, n: mix(hexc("#fff7e2"), hexc("#ecd9a8"), smooth(-.2, .9, n.z)), "skin", "head", angle=50, ao=.3)
         # The nose.
         nose = surf(0, -.05, .0)
         b.add(ball(r * .205, r * .125, r * .135, 18, 12), T(nose.x, nose.y, nose.z) @ R('X', -12), hexc("#2b1713"), "leather", "head", angle=180, ao=.3)
         for k in (-1, 1):
             b.add(ball(r * .042, r * .03, r * .034, 8, 6), T(r * .085 * k, nose.y + r * .098, nose.z - r * .055), BLACK, "leather", "head")
         b.add(ball(r * .046, r * .018, r * .024, 8, 6), T(-r * .065, nose.y + r * .098, nose.z + r * .070) @ R('X', 34), WHITE, "glow", "head")
-        # Two big eyes that do not quite agree about where to look.
+        # Two big eyes. Each socket turns outwards with the face, so each eye turns back in by as much: both look at the same spot in front of him.
         R0 = r * .235
-        for k, side, up, lid in ((-1, 17, 9, 30), (1, 13, -7, 39)):
+        for k, side, up, lid in ((-1, -15, 3, 33), (1, 15, 3, 33)):
             at = surf(.375 * k, .29)
             M = T(at.x, at.y - r * .085, at.z) @ R('Z', -13 * k)
             E = M @ S(1, .82, 1.14)
-            b.add(ball(R0, R0, R0, 22, 16), E, lambda p, n: mix(hexc("#fbf7ee"), hexc("#cdbfb0"), smooth(.05, .24, (p.z - at.z) / r)), "leather", "head", angle=180, ao=.3)
+            b.add(ball(R0, R0, R0, 22, 16), E, lambda p, n: mix(hexc("#fbf7ee"), hexc("#cdbfb0"), smooth(.05, .24, (p.z - at.z) / r)), "skin", "head", angle=180, ao=.3)
             G = E @ R('Z', side) @ R('X', up)
-            for rad, a, col, mat in ((1.012, 27, hexc("#3a1f12"), "leather"), (1.020, 23, hexc("#8a5427"), "leather"), (1.032, 13, hexc("#0b0a10"), "leather")):
+            for rad, a, col, mat in ((1.012, 27, hexc("#3a1f12"), "skin"), (1.020, 23, hexc("#8a5427"), "skin"), (1.032, 13, hexc("#0b0a10"), "skin")):
                 b.add(dome(R0 * rad, a), G, col, mat, "head", angle=180, ao=.1)
             b.add(dome(R0 * 1.050, 6.5, 8, 1), G @ R('Z', 11) @ R('X', 13), WHITE, "glow", "head")
             for size, el, sign, tilt in ((1.12, lid, 1, 7 * k), (1.10, -40, -1, 0)):
@@ -1796,12 +1802,12 @@ def rotem():
         a = math.tau * i / 5
         h.strand([carrot @ Vector((0, 0, .19)), carrot @ Vector((math.cos(a) * .03, math.sin(a) * .03, .26)), carrot @ Vector((math.cos(a) * .075, math.sin(a) * .075, .33))], .026, leaf, hexc("#a6e25a"), bone="hips", segs=5, rings=5)
     # A twig of the lemon tree behind the ear.
-    twig = T(-r * .74, r * .80, z + r * .78) @ R('Z', 34) @ R('Y', -40)
+    twig = T(-r * .73, r * .76, z + r * .78) @ R('Z', 34) @ R('Y', -40)
     for turn, l in ((-46, .30), (18, .34), (74, .26)):
         blade = [(0, 0), (l * .20, l * .28), (l * .22, l * .58), (0, l), (-l * .22, l * .58), (-l * .20, l * .28)]
         b.add(plate(list(reversed(blade)), .016, .005), twig @ R('Y', turn) @ R('X', 16), lambda p, n: mix(leaf, hexc("#8fd84e"), .5 * smooth(0, 1, n.y)), "cloth", "head", angle=50)
-    h.lemon(twig @ T(.03, .055, -.02) @ R('Y', 150), .150, "head")
-    bloom = twig @ T(-.055, .085, .045)
+    h.lemon(twig @ T(.03, .012, -.02) @ R('Y', 150), .150, "head")
+    bloom = twig @ T(-.055, .050, .045)
     for i in range(5):
         a = math.tau * i / 5
         b.add(ball(.030, .012, .044, 8, 6), bloom @ R('Y', math.degrees(a)) @ T(0, 0, .040), WHITE, "cloth", "head", angle=80, ao=.3)
