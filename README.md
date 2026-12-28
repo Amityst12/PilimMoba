@@ -98,7 +98,7 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 | :--- | :--- | :--- |
 | **Erez** | The Beast Vanguard | Fighter |
 | **Stephen** | The Radiant Spirit | Support |
-| **Amit** | The Maestro of Stances | Marksman |
+| **Amit** | The Maestro of Stances | Fighter (mid-range) |
 | **Nissim** | Everyone's Dad | Mage |
 | **Rogo** | The Heavy Smasher | Tank |
 | **Yakir** | The Refreshment Specialist | Mage |
