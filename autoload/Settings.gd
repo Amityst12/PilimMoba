@@ -55,6 +55,7 @@ var vsync: bool = true
 var graphics_quality: int = Quality.AUTO
 var show_fps: bool = false
 var camera_locked: bool = true
+var camera_speed: float = 0.5  ## Of the free camera, 0 = slow, 1 = fast.
 var screen_shake: bool = true
 ## The hints of the first match. They go away for good when they are through or closed.
 var first_steps: bool = true
@@ -114,6 +115,7 @@ func load_settings() -> void:
 	graphics_quality = clampi(int(config.get_value("video", "quality", graphics_quality)), 0, Quality.HIGH)
 	show_fps = config.get_value("video", "show_fps", show_fps)
 	camera_locked = config.get_value("game", "camera_locked", camera_locked)
+	camera_speed = clampf(float(config.get_value("game", "camera_speed", camera_speed)), 0.0, 1.0)
 	screen_shake = config.get_value("game", "screen_shake", screen_shake)
 	quick_cast = config.get_value("game", "quick_cast", quick_cast)
 	pointer_size = config.get_value("game", "pointer_size", pointer_size)
@@ -160,6 +162,7 @@ func save_settings() -> void:
 	if _quality_override < 0:
 		config.set_value("video", "quality", graphics_quality)
 	config.set_value("game", "camera_locked", camera_locked)
+	config.set_value("game", "camera_speed", camera_speed)
 	config.set_value("game", "screen_shake", screen_shake)
 	config.set_value("game", "quick_cast", quick_cast)
 	config.set_value("game", "pointer_size", pointer_size)

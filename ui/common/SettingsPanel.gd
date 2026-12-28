@@ -87,6 +87,8 @@ func _ready() -> void:
 		Settings.camera_locked = v
 		if Game.current and Game.current.camera_rig:
 			Game.current.camera_rig.locked = v))
+	box.add_child(_slider_row("Speed of the free camera", Settings.camera_speed, func(v: float) -> void:
+		Settings.camera_speed = v))
 	box.add_child(_toggle_row("Screen shake", Settings.screen_shake, func(v: bool) -> void:
 		Settings.screen_shake = v))
 	box.add_child(_toggle_row("My team is always blue (next match)", Settings.own_team_blue, func(v: bool) -> void:

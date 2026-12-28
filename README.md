@@ -55,7 +55,7 @@ Every key can be changed: **CONTROLS** in the main menu, or the settings during 
 | Action | Key | |
 | :--- | :--- | :--- |
 | **Move / Attack** | `Right Click` | Walks there, or attacks whoever is under the cursor |
-| **Attack on the way** | `A` | Walks to the cursor and attacks whatever it meets |
+| **Attack on the way** | `A` | Walks to the cursor and attacks whatever it meets, first of all the enemy next to the click |
 | **Stop** | `S` | |
 | **Abilities** | `Q` `W` `E` `R` | Hold to aim, let go to cast, `Right Click` cancels. With **quick cast** in the settings they fire at once, and `Shift` still aims |
 | **Learn an ability** | `Ctrl + Q/W/E/R` | Or the `+` above it |
@@ -68,7 +68,7 @@ Every key can be changed: **CONTROLS** in the main menu, or the settings during 
 | **Feed a pilon** | `H` | Throws a peanut to the nearest of the little mammoths |
 | **Chat** | `Enter` | |
 | **Score** | `Tab` | As long as it is held |
-| **Camera** | `Y`, `Space` | Locks it to the hero, or jumps back to him |
+| **Camera** | `Y`, `Space` | `Y` locks it to the hero or sets it free. The free camera goes where the mouse pushes the edge of the window, and the middle button pulls it; `Space` goes back to the hero |
 | **Menu** | `Escape` | |
 
 ---
@@ -98,7 +98,7 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 | :--- | :--- | :--- |
 | **Erez** | The Beast Vanguard | Fighter |
 | **Stephen** | The Radiant Spirit | Support |
-| **Amit** | The Maestro of Stances | Fighter |
+| **Amit** | The Maestro of Stances | Marksman |
 | **Nissim** | Everyone's Dad | Mage |
 | **Rogo** | The Heavy Smasher | Tank |
 | **Yakir** | The Refreshment Specialist | Mage |

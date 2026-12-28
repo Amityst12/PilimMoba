@@ -14,7 +14,9 @@ const LEAD_RED: float = 4.0
 @export var min_distance: float = 18.0
 @export var max_distance: float = 38.0
 @export var edge_pan_speed: float = 34.0
-@export var edge_margin: float = 12.0
+## The strip along the edge of the window in which the mouse moves the free camera, as a part of its height.
+const EDGE: float = 0.018
+const EDGE_START: float = 14.0  ## How fast the camera gets going and comes to rest.
 
 var distance: float = 28.0
 var target_distance: float = 28.0
@@ -33,6 +35,9 @@ var _watching: bool = false
 var _watch_point: Vector3 = Vector3.ZERO
 var _filming: bool = false
 var _noise_time: float = 0.0
+var _gliding := Vector2.ZERO  # The way the free camera goes right now, in parts of its full speed.
+var _dragged_from := Vector2.INF  # Where the mouse was when the middle button pulled the last time.
+var _was_dead: bool = false
 
 @onready var camera: Camera3D = $Camera3D
 
@@ -45,7 +50,7 @@ func _ready() -> void:
 func snap_to(point: Vector3) -> void:
 	minimap_peek_pos = Vector3(point.x, 0.0, point.z)
 	focus = minimap_peek_pos
-	_minimap_linger_timer = 2.0
+	_minimap_linger_timer = 2.0 if locked else 0.0
 	_apply(Vector3.ZERO)
 
 
@@ -66,7 +71,9 @@ func update_minimap_peek(point: Vector3) -> void:
 
 func end_minimap_peek(hold_duration: float) -> void:
 	minimap_peeking = false
-	if hold_duration < 0.25:
+	if not locked:
+		_minimap_linger_timer = 0.0  # A free camera stays there anyway and is not held.
+	elif hold_duration < 0.25:
 		# Quick tap: linger so player can view the clicked location
 		_minimap_linger_timer = 2.0
 	else:
@@ -117,6 +124,7 @@ func punch(amount: float) -> void:
 
 func toggle_lock() -> void:
 	locked = not locked
+	_gliding = Vector2.ZERO
 	cancel_minimap_peek()
 	Settings.camera_locked = locked
 	Settings.save_settings()
@@ -125,6 +133,11 @@ func toggle_lock() -> void:
 func _process(delta: float) -> void:
 	if Input.is_action_pressed("camera_center"):
 		cancel_minimap_peek()
+	var hero := follow_target as Champion if is_instance_valid(follow_target) else null
+	if hero != null:
+		if _was_dead and not hero.dead and not locked:  # Back to life in the base: the free camera goes there once.
+			focus = Vector3(hero.global_position.x, 0.0, hero.global_position.z) + _lead()
+		_was_dead = hero.dead
 
 	if _filming:
 		focus = focus.lerp(_watch_point, 1.0 - exp(-delta * 5.0))
@@ -144,22 +157,7 @@ func _process(delta: float) -> void:
 			var target: Vector3 = Vector3(shown.x, 0.0, shown.z) + _lead()
 			focus = focus.lerp(target, 1.0 - exp(-delta * 12.0))
 		else:
-			var pan := Vector2.ZERO
-			if edge_pan_enabled and DisplayServer.window_is_focused() and get_viewport().gui_get_focus_owner() == null:
-				var mouse: Vector2 = get_viewport().get_mouse_position()
-				var size: Vector2 = get_viewport().get_visible_rect().size
-				if Rect2(Vector2.ZERO, size).has_point(mouse):
-					if mouse.x < edge_margin:
-						pan.x -= 1.0
-					elif mouse.x > size.x - edge_margin:
-						pan.x += 1.0
-					if mouse.y < edge_margin:
-						pan.y -= 1.0
-					elif mouse.y > size.y - edge_margin:
-						pan.y += 1.0
-			pan += Input.get_vector("cam_left", "cam_right", "cam_up", "cam_down")
-			if pan != Vector2.ZERO:
-				focus += (screen_right() * pan.x - screen_up() * pan.y).normalized() * edge_pan_speed * delta * (distance / 28.0)
+			_roam(delta)
 	focus.x = clampf(focus.x, -Arena.HALF_X, Arena.HALF_X)
 	focus.z = clampf(focus.z, -Arena.HALF_Z + 4.0, Arena.HALF_Z + 2.0)
 	distance = lerpf(distance, target_distance, 1.0 - exp(-delta * 10.0))
@@ -172,6 +170,48 @@ func _process(delta: float) -> void:
 		_trauma = maxf(0.0, _trauma - delta * 1.8)
 	_punch = move_toward(_punch * exp(-delta * 7.0), 0.0, delta * 0.01)
 	_apply(shake)
+
+
+## The free camera: the edge of the window, the arrow keys, or pulling the ground with the middle button.
+func _roam(delta: float) -> void:
+	var pan := Vector2.ZERO
+	if _hears_keys():
+		pan = Input.get_vector("cam_left", "cam_right", "cam_up", "cam_down")
+	if edge_pan_enabled and DisplayServer.window_is_focused():
+		# The real window: next to a picture with black bars and outside of a small window the edge is still the edge.
+		pan += edge_push(Vector2(DisplayServer.mouse_get_position() - DisplayServer.window_get_position()), Vector2(DisplayServer.window_get_size()))
+		_pull()
+	_gliding = _gliding.lerp(pan.limit_length(1.0), 1.0 - exp(-delta * EDGE_START))
+	if _gliding.length_squared() > 0.0004:
+		var speed: float = edge_pan_speed * lerpf(0.4, 1.6, Settings.camera_speed) * distance / 28.0
+		focus += (screen_right() * _gliding.x - screen_up() * _gliding.y) * speed * delta
+
+
+## Which way the mouse pushes the camera. In the corners it goes both ways, and beyond the edge it goes on.
+static func edge_push(mouse: Vector2, size: Vector2) -> Vector2:
+	var strip: float = maxf(12.0, size.y * EDGE)
+	var push := Vector2.ZERO
+	push.x = float(mouse.x >= size.x - strip) - float(mouse.x < strip)
+	push.y = float(mouse.y >= size.y - strip) - float(mouse.y < strip)
+	return push.normalized()
+
+
+## The ground stays under the mouse while the middle button is down.
+func _pull() -> void:
+	var mouse: Vector2 = get_viewport().get_mouse_position()
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+		_dragged_from = Vector2.INF
+		return
+	if _dragged_from != Vector2.INF:
+		var way: Vector3 = screen_to_ground(_dragged_from) - screen_to_ground(mouse)
+		focus += Vector3(way.x, 0.0, way.z)
+	_dragged_from = mouse
+
+
+## Whoever writes does not steer.
+func _hears_keys() -> bool:
+	var owner_of_keys: Control = get_viewport().gui_get_focus_owner()
+	return not (owner_of_keys is LineEdit or owner_of_keys is TextEdit)
 
 
 func _apply(shake: Vector3) -> void:

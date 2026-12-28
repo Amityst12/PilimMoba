@@ -1114,17 +1114,22 @@ func cmd_move(point: Vector3) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func cmd_attack(target_id: int) -> void:
+func cmd_attack(target_id: int, at: Vector3 = Vector3.INF) -> void:
 	var champion: Champion = _commanding_champion()
-	if champion:
-		champion.order_attack(get_entity(target_id))
+	if champion == null:
+		return
+	var target: Entity = get_entity(target_id)
+	if at.is_finite() and (target == null or not target.is_targetable_by(champion.team)):
+		champion.order_attack_move(at)  # He has fallen or hidden while the order was on its way.
+	else:
+		champion.order_attack(target)
 
 
 @rpc("any_peer", "call_local", "reliable")
-func cmd_attack_move(point: Vector3) -> void:
+func cmd_attack_move(point: Vector3, wanted: int = -1) -> void:
 	var champion: Champion = _commanding_champion()
 	if champion and point.is_finite():
-		champion.order_attack_move(point)
+		champion.order_attack_move(point, wanted)
 
 
 @rpc("any_peer", "call_local", "reliable")

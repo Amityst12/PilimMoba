@@ -47,6 +47,7 @@ func _ready() -> void:
 		else:
 			NetworkManager.request_bot_champion(id, pick)
 	await _seconds(0.1)
+	await _lobby_talk()
 	NetworkManager.start_match()
 	while Game.current == null or Game.current.phase != Game.Phase.PLAYING:
 		await _seconds(0.1)
@@ -73,7 +74,7 @@ func _ready() -> void:
 		turn[0] += 1
 		return (turn[0] - 1) % parts == part if only.is_empty() else only.has(id)
 	var chapters: Dictionary = {"cards": _cards, "abilities": _abilities, "rain": _rain, "pilons": _pilons, "oran": _oran, "rotem": _rotem, "vote": _vote,
-			"effects": _effects_shown, "sight": _sight, "shop": _shop, "profile": _profile, "updates": _updates, "colours": _colours, "strikes": _strikes}
+			"effects": _effects_shown, "sight": _sight, "shop": _shop, "profile": _profile, "updates": _updates, "colours": _colours, "strikes": _strikes, "talk": _talk, "hunting": _hunting, "camera": _camera}
 	for id: String in chapters:
 		if mine.call(id):
 			@warning_ignore("redundant_await")
@@ -109,6 +110,158 @@ func _ready() -> void:
 		_check(false, "nobody tests " + ", ".join(missing))
 	print("PERKTEST %d checks, %d failed" % [_checks, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## One key goes down and up again, as from the keyboard.
+func _type(code: Key, letter: String = "") -> void:
+	for down: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.physical_keycode = code
+		key.unicode = letter.unicode_at(0) if down and not letter.is_empty() else 0
+		key.pressed = down
+		Input.parse_input_event(key)
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+
+## Two lines in a row, sent with Enter, without touching the mouse in between.
+func _lobby_talk() -> void:
+	_subject = "chat of the lobby"
+	var found: Array = get_tree().root.find_children("*", "Lobby", true, false)
+	if found.is_empty():
+		_check(false, "there is no lobby")
+		return
+	var heard: Array[String] = []
+	var listen := func(_sender: String, _team: int, text: String) -> void: heard.append(text)
+	NetworkManager.chat_received.connect(listen)
+	var line: LineEdit = (found[0] as Lobby)._chat_input
+	line.grab_focus()
+	for word: String in ["a", "b"]:
+		await _type(OS.find_keycode_from_string(word.to_upper()), word)
+		await _type(KEY_ENTER)
+	await _seconds(0.1)
+	_check(heard == ["a", "b"], "two lines without the mouse became %s" % [heard])
+	NetworkManager.chat_received.disconnect(listen)
+	line.release_focus()
+
+
+func _talk() -> void:
+	await _reset("chat of the match")
+	var chat: ChatBox = get_tree().root.find_children("*", "ChatBox", true, false)[0]
+	var heard: Array[String] = []
+	var listen := func(_sender: String, _team: int, text: String) -> void: heard.append(text)
+	NetworkManager.chat_received.connect(listen)
+	for word: String in ["a", "b", "c"]:
+		await _type(KEY_ENTER)
+		_check(chat._entry.visible and chat._entry.is_editing(), "Enter opens a line that cannot be written on, before %s" % word)
+		await _type(OS.find_keycode_from_string(word.to_upper()), word)
+		await _type(KEY_ENTER)
+		_check(not chat._entry.visible and get_viewport().gui_get_focus_owner() == null, "the keys still belong to the chat after %s" % word)
+	_check(heard == ["a", "b", "c"], "three lines without the mouse became %s" % [heard])
+	NetworkManager.chat_received.disconnect(listen)
+
+
+## Attack on the way (A): many clicks do not take back a blow, the enemy next to the click comes first, and whoever runs
+## away is not followed for ever.
+func _hunting() -> void:
+	await _reset("attack on the way")
+	for c: Champion in [hero, shooter]:  # Up close and from afar.
+		await _reset("attack on the way of " + c.champion_id)
+		_put(hero, Vector3(-20.0, 0.0, 6.0))
+		_put(c, Vector3.ZERO)
+		_put(rival, Vector3(c.attack_range + c.radius + rival.radius - 0.2, 0.0, 0.0))
+		_put(second, Vector3(30.0, 0.0, 6.0))
+		_causes.clear()
+		for click: int in range(30):
+			c.order_attack_move(Vector3(9.0, 0.0, 0.0))
+			await _seconds(0.05)
+		var blows: float = floorf(1.5 * c.get_attack_speed())
+		_check(_by(rival, &"") >= GameConst.mitigate(c.attack_damage, rival.armor) * maxf(1.0, blows) * 0.95, "thirty clicks leave %.0f damage" % _by(rival, &""))
+		c.order_stop()
+	await _reset("attack on the way")
+	var minion: Minion = game.spawn_minion(Minion.MinionType.MELEE, rival.team, 0.0, Vector3(1.6, 0.0, 1.0))
+	minion.set_physics_process(false)
+	minion.max_health = 1e6
+	minion.health = 1e6
+	_put(hero, Vector3.ZERO)
+	_put(rival, Vector3(4.6, 0.0, 0.0))
+	_put(second, Vector3(30.0, 0.0, 6.0))
+	await _seconds(0.05)
+	hero.order_attack_move(Vector3(4.5, 0.0, 1.5))
+	_check(hero.order_target_id == minion.net_id, "not the closest one at once")
+	hero.order_attack_move(Vector3(4.5, 0.0, 1.5), rival.net_id)
+	_check(hero.order_target_id == rival.net_id, "the one next to the click is not the first")
+	# He gets away: the next one, and when there is nobody, on to the place.
+	await _seconds(0.1)
+	_put(rival, Vector3(26.0, 0.0, 7.0))
+	await _seconds(0.7)
+	_check(hero.order_target_id == minion.net_id, "after him instead of the next one")
+	minion.free()
+	await _seconds(0.3)
+	_check(hero.order_target_id == -1 and hero.order == Champion.Order.ATTACK_MOVE or hero.order == Champion.Order.IDLE, "no way on without enemies")
+	await _seconds(1.5)
+	_check(hero.planar_distance_to_point(Vector3(4.5, 0.0, 1.5)) < 0.5, "he does not get there: %s" % hero.global_position)
+	# An attack on somebody who has just fallen becomes an attack on the way.
+	_put(hero, Vector3.ZERO)
+	rival.dead = true
+	game.cmd_attack(rival.net_id, Vector3(5.0, 0.0, 0.0))
+	_check(hero.order == Champion.Order.ATTACK_MOVE, "the click on a fallen one is lost")
+	hero.order_stop()
+	game.cmd_attack(rival.net_id)
+	_check(hero.order == Champion.Order.IDLE, "a right click on a fallen one leads there")
+	rival.dead = false
+	# What the mouse means: next to a hero it is the hero, though the minion is closer to the click.
+	var hands := game.get_node("PlayerController") as PlayerController
+	_put(rival, Vector3(4.0, 0.0, 0.0))
+	_put(second, Vector3(30.0, 0.0, 6.0))
+	minion = game.spawn_minion(Minion.MinionType.MELEE, rival.team, 0.0, Vector3(1.0, 0.0, 2.4))
+	minion.set_physics_process(false)
+	game.camera_rig.snap_to(Vector3.ZERO)
+	for place: Array in [[Vector3(2.2, 0.0, 1.2), rival], [Vector3(-0.4, 0.0, 2.6), minion], [Vector3(-7.0, 0.0, -3.0), null]]:
+		var motion := InputEventMouseMotion.new()
+		motion.position = get_viewport().get_screen_transform() * game.camera_rig.camera.unproject_position(place[0])
+		motion.global_position = motion.position
+		Input.parse_input_event(motion)
+		await get_tree().process_frame
+		game.camera_rig.snap_to(Vector3.ZERO)
+		var wanted: Entity = hands._enemy_next_to_click(hero.team)
+		_check(wanted == place[1], "a click at %s means %s" % [place[0], wanted])
+	minion.free()
+
+
+func _camera() -> void:
+	await _reset("camera")
+	var takers: PackedStringArray = []
+	for control: Control in get_tree().root.find_children("*", "Control", true, false):
+		if control.focus_mode == Control.FOCUS_ALL and not control is LineEdit:
+			takers.append("%s %s" % [control.get_class(), control.get_parent().name])
+	_check(takers.is_empty(), "a click on these keeps the camera and the keys: %s" % ", ".join(takers))
+	var size := Vector2(2560.0, 1440.0)
+	for place: Array in [[Vector2(1280.0, 720.0), Vector2.ZERO], [Vector2(0.0, 700.0), Vector2.LEFT], [Vector2(2559.0, 700.0), Vector2.RIGHT], [Vector2(900.0, 0.0), Vector2.UP],
+			[Vector2(900.0, 1439.0), Vector2.DOWN], [Vector2(2559.0, 0.0), Vector2(1.0, -1.0).normalized()], [Vector2(-300.0, 700.0), Vector2.LEFT], [Vector2(40.0, 700.0), Vector2.ZERO]]:
+		_check(CameraRig.edge_push(place[0], size).is_equal_approx(place[1]), "the mouse at %s pushes to %s" % [place[0], CameraRig.edge_push(place[0], size)])
+	var rig: CameraRig = game.camera_rig
+	rig.edge_pan_enabled = false
+	rig.locked = false
+	rig.cancel_minimap_peek()  # The start of the match still holds it.
+	_put(hero, Vector3(10.0, 0.0, 0.0))
+	rig.focus = Vector3(-15.0, 0.0, 0.0)
+	await _seconds(0.3)
+	_check(absf(rig.focus.x + 15.0) < 0.1, "the free camera runs after the hero")
+	rig.start_minimap_peek(Vector3(5.0, 0.0, 0.0))
+	rig.end_minimap_peek(0.1)
+	Input.action_press("cam_right")
+	await _seconds(0.5)
+	Input.action_release("cam_right")
+	_check(rig.focus.x > 9.0 and rig.focus.z > 4.0, "a click on the map holds the free camera: %s" % rig.focus)
+	hero.die(rival)
+	await _seconds(0.2)
+	hero.respawn()
+	await _seconds(0.1)
+	_check(Vector2(rig.focus.x - hero.global_position.x, rig.focus.z - hero.global_position.z).length() < 8.0, "the free camera is not at the base after a death: %s and %s" % [rig.focus, hero.global_position])
+	rig.locked = true
+	rig.edge_pan_enabled = true
 
 
 func _on_damaged(amount: float, _source: Entity, target: Champion) -> void:
@@ -395,7 +548,9 @@ func _rotem() -> void:
 	prowl.on_basic_attack(hero, rival)
 	_check(hero.is_charged() and hero.passive_stacks == prowl.max_stacks, "%d quills stand" % hero.passive_stacks)
 	var before: float = hero.health
-	_check(prowl.on_basic_attack(hero, rival) > prowl.bonus_damage, "no stronger blow")
+	_is(prowl.on_basic_attack(hero, rival), prowl.bonus_damage + prowl.bonus_per_level * hero.level + rival.max_health * prowl.target_health_ratio, "the strong blow")
+	_check(prowl._share_of(game.structures[0]) == 0.0, "a share of a building")
+	_check(("%d%% of the maximum health" % roundi(prowl.target_health_ratio * 100.0)) in prowl.description, "the text of the quills says something else")
 	_is(hero.health - before, prowl.health + prowl.health_per_level * hero.level + (hero.max_health - before) * prowl.missing_ratio, "the quills heal", 0.03)
 	_check(hero.passive_stacks == 0 and not hero.is_charged(), "the quills still stand")
 	# Lemon: only the first one, and the armor of that one.
@@ -796,6 +951,7 @@ func _reset(subject: String) -> void:
 		c._pending_cast = {}
 		c._early_cast = {}
 		c._queued_cast = {}
+		c._attack_ready_at = 0.0
 		c.critting = false
 		c.carried = false
 		c.rebuild_perks()

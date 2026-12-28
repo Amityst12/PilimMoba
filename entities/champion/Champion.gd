@@ -135,6 +135,7 @@ var fight_log: Array[Dictionary] = []
 var healing_done: float = 0.0
 
 var _auto_acquired: bool = false
+var _wanted_id: int = -1  # Whom the player means with an attack on the way.
 var _pending_cast: Dictionary = {}
 var _queued_cast: Dictionary = {}
 var _early_cast: Dictionary = {}
@@ -388,14 +389,34 @@ func order_attack(target: Entity) -> void:
 	_repath_timer = 0.0
 
 
-func order_attack_move(point: Vector3) -> void:
+## `wanted`: the enemy next to the click. He comes before the others as soon as he is close enough.
+func order_attack_move(point: Vector3, wanted: int = -1) -> void:
 	if dead:
 		return
-	_clear_actions()
+	_wanted_id = wanted
+	var first: Entity = _next_on_the_way()
+	var struck: Entity = Game.current.get_entity(_windup_target_id) if is_winding_up() else null
+	if struck != null and struck.is_targetable_by(team) and (first == struck or first == null or first.net_id != wanted):
+		first = struck  # Clicking once more does not take back a blow that has begun.
+		cancel_recall()
+		_queued_cast = {}
+	else:
+		_clear_actions()
 	order = Order.ATTACK_MOVE
 	order_point = Game.current.clamp_to_navmesh(point) if Game.current else point
-	order_target_id = -1
+	order_target_id = first.net_id if first else -1
+	_acquire_timer = 0.15
+	_repath_timer = 0.0
 	head_for(order_point)
+
+
+## Whom an attack on the way strikes next: the wanted one if he is close enough, else the closest.
+func _next_on_the_way() -> Entity:
+	var reach: float = attack_range + ATTACK_MOVE_ACQUIRE_BONUS
+	var wanted: Entity = Game.current.get_entity(_wanted_id)
+	if wanted != null and wanted.is_targetable_by(team) and edge_distance_to(wanted) <= reach:
+		return wanted
+	return _find_attack_target(reach)
 
 
 func order_stop() -> void:
@@ -495,17 +516,18 @@ func _server_tick(delta: float, now: float) -> void:
 				_attack_target_step(target, delta, now)
 		Order.ATTACK_MOVE:
 			var target: Entity = Game.current.get_entity(order_target_id)
-			if target == null or not target.is_targetable_by(team):
-				order_target_id = -1
+			if target != null and not target.is_targetable_by(team):
+				target = null
+			# Whoever gets out of reach is let go for somebody closer, and nobody is followed for ever.
+			if target == null or (not is_winding_up() and not in_attack_range(target)):
 				_acquire_timer -= delta
 				if _acquire_timer <= 0.0:
 					_acquire_timer = 0.15
-					target = _find_attack_target(attack_range + ATTACK_MOVE_ACQUIRE_BONUS)
-					if target:
-						order_target_id = target.net_id
-					else:
+					target = _next_on_the_way()
+					if target == null:
 						head_for(order_point)
-			if target and target.is_targetable_by(team):
+				order_target_id = target.net_id if target else -1
+			if target:
 				_attack_target_step(target, delta, now)
 			elif _move_along_path(delta):
 				order = Order.IDLE

@@ -282,7 +282,7 @@ func _pick_entity() -> Entity:
 	for entity: Entity in _game.entities.values():
 		if entity.dead or (entity is Champion and (entity as Champion).is_local()):
 			continue
-		var center: Vector3 = entity.global_position + Vector3(0.0, entity.bar_height * 0.4, 0.0)
+		var center: Vector3 = entity.display_position() + Vector3(0.0, entity.bar_height * 0.4, 0.0)
 		if camera.is_position_behind(center):
 			continue
 		var screen: Vector2 = camera.unproject_position(center)
@@ -312,11 +312,18 @@ func _nearest_enemy_to_cursor(team: int, max_distance: float, heroes_only: bool 
 	for entity: Entity in _game.entities.values():
 		if entity.is_structure() or not entity.is_targetable_by(team) or (heroes_only and not entity is Champion):
 			continue
-		var d: float = entity.planar_distance_to_point(ground) - entity.radius
+		var seen: Vector3 = entity.display_position()
+		var d: float = Vector2(seen.x - ground.x, seen.z - ground.z).length() - entity.radius
 		if d < best_distance:
 			best_distance = d
 			best = entity
 	return best
+
+
+## Whom an attack on the way is meant for when the click has missed him: a hero sooner than a minion.
+func _enemy_next_to_click(team: int) -> Entity:
+	var foe: Entity = _nearest_enemy_to_cursor(team, 2.5, true)
+	return foe if foe else _nearest_enemy_to_cursor(team, 1.5)
 
 
 # --- Input ------------------------------------------------------------------------------------------
@@ -332,7 +339,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("camera_lock"):
 		_rig.toggle_lock()
-		_game.announcement.emit("Camera %s" % ("locked" if _rig.locked else "unlocked"), Color(0.8, 0.85, 0.9), false)
+		_game.announcement.emit("Camera locked" if _rig.locked else "Free camera: push the edge of the screen, %s goes back to your hero" % Keys.label("camera_center"),
+				Color(0.8, 0.85, 0.9), false)
 		return
 	var champion: Champion = _game.local_champion
 	if champion == null:
@@ -375,11 +383,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif mode == Mode.ATTACK_MOVE:
 				get_viewport().set_input_as_handled()
 				mode = Mode.NORMAL
+				_right_held = false  # A right button that is still down would lead him away again.
+				hovered = _pick_entity()
+				var point: Vector3 = _rig.mouse_ground_position()
 				if hovered and hovered.is_targetable_by(champion.team):
-					_game.cmd_attack.rpc_id(1, hovered.net_id)
+					_game.cmd_attack.rpc_id(1, hovered.net_id, point)
+					Fx.click_marker(_game.local_fx, hovered.display_position(), Color(1.0, 0.3, 0.25, 0.95))
 				else:
-					var point: Vector3 = _rig.mouse_ground_position()
-					_game.cmd_attack_move.rpc_id(1, point)
+					var wanted: Entity = _enemy_next_to_click(champion.team)
+					_game.cmd_attack_move.rpc_id(1, point, wanted.net_id if wanted else -1)
 					Fx.click_marker(_game.local_fx, point, Color(1.0, 0.35, 0.3, 0.9))
 		return
 
@@ -421,7 +433,7 @@ func _issue_smart_click(champion: Champion) -> bool:
 	hovered = _pick_entity()  # The mouse may have moved since the last frame.
 	if hovered and hovered.is_targetable_by(champion.team):
 		_game.cmd_attack.rpc_id(1, hovered.net_id)
-		Fx.click_marker(_game.local_fx, hovered.global_position, Color(1.0, 0.3, 0.25, 0.95))
+		Fx.click_marker(_game.local_fx, hovered.display_position(), Color(1.0, 0.3, 0.25, 0.95))
 		return true
 	var point: Vector3 = _rig.mouse_ground_position()
 	_game.cmd_move.rpc_id(1, point)

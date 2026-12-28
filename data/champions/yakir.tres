@@ -32,8 +32,8 @@ color = Color(0.2, 0.9, 0.4, 1)
 cast_range = 9.4
 cooldown = PackedFloat32Array(6.5, 6, 5.5, 5, 4.5)
 mana_cost = PackedFloat32Array(45, 50, 55, 60, 65)
-base_damage = PackedFloat32Array(112, 150, 188, 226, 264)
-ap_ratio = 0.8
+base_damage = PackedFloat32Array(100, 134, 168, 202, 236)
+ap_ratio = 0.72
 target_effects = Array[ExtResource("4_hsg44")]([SubResource("Resource_xaxxl")])
 
 [sub_resource type="Resource" id="Resource_cqs4o"]
@@ -82,8 +82,8 @@ targeting = 2
 cast_range = 7.2
 cooldown = PackedFloat32Array(10, 9.5, 9, 8.5, 8)
 mana_cost = PackedFloat32Array(50, 55, 60, 65, 70)
-base_damage = PackedFloat32Array(65, 86, 107, 128, 149)
-ap_ratio = 0.36
+base_damage = PackedFloat32Array(58, 77, 96, 115, 134)
+ap_ratio = 0.32
 target_effects = Array[ExtResource("4_hsg44")]([SubResource("Resource_ljbdt")])
 
 [sub_resource type="Resource" id="Resource_blgdd"]
@@ -111,8 +111,8 @@ max_rank = 3
 is_ultimate = true
 cooldown = PackedFloat32Array(90, 75, 60)
 mana_cost = PackedFloat32Array(100, 100, 100)
-base_damage = PackedFloat32Array(300, 430, 560)
-ap_ratio = 0.95
+base_damage = PackedFloat32Array(280, 400, 520)
+ap_ratio = 0.88
 target_effects = Array[ExtResource("4_hsg44")]([SubResource("Resource_blgdd")])
 
 [sub_resource type="Resource" id="Resource_ngccv"]

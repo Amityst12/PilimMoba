@@ -7,6 +7,9 @@ extends PassiveData
 @export var quills_per_attack: int = 3
 @export var bonus_damage: float = 20.0
 @export var bonus_per_level: float = 4.0
+## Share of what the target has when it is healthy, so that big ones feel it too. Of anybody but a hero at most `share_limit`.
+@export var target_health_ratio: float = 0.04
+@export var share_limit: float = 120.0
 @export var health: float = 34.0
 @export var health_per_level: float = 5.0
 ## Share of what he has lost.
@@ -26,7 +29,7 @@ func on_tick(caster: Champion, delta: float) -> void:
 		_raise(caster, 1)
 
 
-func on_basic_attack(caster: Champion, _target: Entity) -> float:
+func on_basic_attack(caster: Champion, target: Entity) -> float:
 	if caster.passive_stacks < max_stacks:
 		_raise(caster, quills_per_attack)
 		return 0.0
@@ -36,7 +39,14 @@ func on_basic_attack(caster: Champion, _target: Entity) -> float:
 	caster.heal(amount * (1.0 + caster.heal_power), caster)
 	if Game.current:
 		Game.current.play_fx("aid", caster.global_position, {"color": color, "from": caster.global_position})
-	return bonus_damage + bonus_per_level * float(caster.level)
+	return bonus_damage + bonus_per_level * float(caster.level) + _share_of(target)
+
+
+func _share_of(target: Entity) -> float:
+	if target == null or target.is_structure():
+		return 0.0
+	var share: float = target.max_health * target_health_ratio
+	return share if target is Champion else minf(share, share_limit)
 
 
 func _raise(caster: Champion, count: int) -> void:

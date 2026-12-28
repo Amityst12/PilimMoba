@@ -189,6 +189,7 @@ func _build_chat() -> void:
 	_chat_input.placeholder_text = "Write to everyone"
 	_chat_input.add_theme_font_size_override("font_size", 13)
 	_chat_input.text_submitted.connect(_on_send_chat)
+	_chat_input.keep_editing_on_text_submit = true  # The next line follows without the mouse.
 	box.add_child(_chat_input)
 
 
@@ -672,6 +673,16 @@ func _on_chat(sender: String, team: int, text: String) -> void:
 		_chat_log.append_text("[color=%s][i]%s[/i][/color]\n" % [color_tag, text])
 	else:
 		_chat_log.append_text("[color=%s][b]%s[/b]:[/color] %s\n" % [color_tag, sender, text])
+
+
+## Enter leads to the chat from everywhere in the lobby, as in the match, and Escape leads out of it.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_action_pressed("chat") and _chat_input.is_visible_in_tree() and get_viewport().gui_get_focus_owner() == null:
+		_chat_input.grab_focus()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_cancel") and _chat_input.has_focus():
+		_chat_input.release_focus()
+		get_viewport().set_input_as_handled()
 
 
 func _on_send_chat(text: String) -> void:
