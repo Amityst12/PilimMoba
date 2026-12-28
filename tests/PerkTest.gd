@@ -543,14 +543,16 @@ func _rotem() -> void:
 	prowl.on_tick(hero, 1.0)
 	_check(hero.passive_stacks == int(5.0 / prowl.metres_per_quill), "%d quills after 5 m" % hero.passive_stacks)
 	hero.velocity = Vector3.ZERO
-	_check(prowl.on_basic_attack(hero, rival) == 0.0 and not hero.is_charged(), "a shot with lying quills is something special")
+	_is(prowl.on_basic_attack(hero, rival), rival.max_health * prowl.target_health_ratio, "a shot with lying quills")
+	_check(not hero.is_charged(), "charged after one shot")
 	hero.passive_stacks = prowl.max_stacks - 1
 	prowl.on_basic_attack(hero, rival)
 	_check(hero.is_charged() and hero.passive_stacks == prowl.max_stacks, "%d quills stand" % hero.passive_stacks)
 	var before: float = hero.health
-	_is(prowl.on_basic_attack(hero, rival), prowl.bonus_damage + prowl.bonus_per_level * hero.level + rival.max_health * prowl.target_health_ratio, "the strong blow")
-	_check(prowl._share_of(game.structures[0]) == 0.0, "a share of a building")
-	_check(("%d%% of the maximum health" % roundi(prowl.target_health_ratio * 100.0)) in prowl.description, "the text of the quills says something else")
+	_is(prowl.on_basic_attack(hero, rival), prowl.bonus_damage + prowl.bonus_per_level * hero.level + rival.max_health * prowl.strong_health_ratio, "the strong blow")
+	_check(prowl._share_of(game.structures[0], 0.01) == 0.0, "a share of a building")
+	for ratio: float in [prowl.target_health_ratio, prowl.strong_health_ratio]:
+		_check((String.num(ratio * 100.0, 1).trim_suffix(".0") + "%") in prowl.description, "the text of the quills does not say %s" % ratio)
 	_is(hero.health - before, prowl.health + prowl.health_per_level * hero.level + (hero.max_health - before) * prowl.missing_ratio, "the quills heal", 0.03)
 	_check(hero.passive_stacks == 0 and not hero.is_charged(), "the quills still stand")
 	# Lemon: only the first one, and the armor of that one.
