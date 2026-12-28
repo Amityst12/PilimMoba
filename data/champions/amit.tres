@@ -106,7 +106,7 @@ target_effects = Array[ExtResource("4_jbiuo")]([SubResource("Resource_0mb1q")])
 
 [sub_resource type="Resource" id="Resource_pwehe"]
 script = ExtResource("12_nhlcu")
-attack_speed_per_stack = 0.08
+attack_speed_per_stack = 0.06
 stack_duration = 4.0
 full_stack_haste = 0.15
 id = &"rhythmic_flow"
@@ -128,12 +128,12 @@ difficulty = 2
 mana_per_level = 44.0
 mana_regen_per_level = 0.17
 max_health = 690.0
-attack_damage_per_level = 2.72
+attack_damage_per_level = 2.4
 health_per_level = 105.0
 health_regen = 2.5
 max_mana = 425.0
 mana_regen = 2.25
-attack_damage = 56.0
+attack_damage = 50.0
 attack_speed = 0.79
 attack_range = 4.8
 attack_projectile_style = &"amit_attack"
