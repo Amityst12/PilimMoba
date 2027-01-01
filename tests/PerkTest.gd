@@ -73,7 +73,7 @@ func _ready() -> void:
 	var mine := func(id: String) -> bool:
 		turn[0] += 1
 		return (turn[0] - 1) % parts == part if only.is_empty() else only.has(id)
-	var chapters: Dictionary = {"cards": _cards, "gold": _gold, "rogo": _rogo, "abilities": _abilities, "rain": _rain, "pilons": _pilons, "oran": _oran, "rotem": _rotem, "vote": _vote,
+	var chapters: Dictionary = {"cards": _cards, "gold": _gold, "rogo": _rogo, "abilities": _abilities, "rain": _rain, "pilons": _pilons, "oran": _oran, "rotem": _rotem, "luria": _luria, "vote": _vote,
 			"effects": _effects_shown, "sight": _sight, "shop": _shop, "profile": _profile, "updates": _updates, "colours": _colours, "strikes": _strikes, "talk": _talk, "hunting": _hunting, "camera": _camera}
 	for id: String in chapters:
 		if mine.call(id):
@@ -578,6 +578,228 @@ func _rotem() -> void:
 	_check(_by(rival, &"roll_up") > 50.0 and rival.statuses.slow_amount > 0.3 and _by(second, &"roll_up") == 0.0, "the roll: %.0f and %.0f" % [_by(rival, &"roll_up"), _by(second, &"roll_up")])
 	_check(hero.planar_distance_to_point(Vector3.ZERO) > 3.0, "he stays: %.1f" % hero.planar_distance_to_point(Vector3.ZERO))
 	await _flies(kit)
+
+
+func _luria() -> void:
+	await _reset("luria")
+	_play_as("luria")
+	hero.ability_ranks = PackedInt32Array([5, 5, 5, 3])
+	for other: Champion in game.champions:
+		_put(other, Vector3(-30.0, 0.0, 8.0) if other != hero else Vector3.ZERO)
+	await _chair()
+	await _knife()
+	await _faith()
+	await _rounds()
+	await _scent()
+
+
+func _again(at: Vector3, first: Vector3, other: Vector3) -> void:
+	for c: Champion in [hero, rival, second]:
+		if c.dead:
+			c.respawn()
+		c.statuses.clear()
+		c._burns.clear()
+		c._losses.clear()
+		c.health = c.max_health
+		c.mana = c.max_mana
+	hero.cooldown_ends = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	_put(hero, at)
+	_put(rival, first)
+	_put(second, other)
+	await _seconds(0.05)
+	_causes.clear()
+
+
+func _chair() -> void:
+	var chair := hero.get_ability(0) as ChairAbility
+	var away := Vector3(-25.0, 0.0, 6.0)
+	await _again(Vector3.ZERO, Vector3(4.5, 0.0, 0.0), away)
+	hero.try_cast(0, Vector3(9.0, 0.0, 0.0), -1)
+	await _seconds(chair.charge_time - 0.1)
+	_check(_all(rival) == 0.0, "the chair comes down too soon")
+	await _seconds(0.25)
+	_is(_by(rival, &"plastic_chair"), _blow(0, rival, 1.0 + chair.lone_bonus), "the chair on one", 0.03)
+	await _again(Vector3.ZERO, Vector3(4.5, 0.0, 0.0), Vector3(2.5, 0.0, 0.4))
+	hero.try_cast(0, Vector3(9.0, 0.0, 0.0), -1)
+	await _seconds(0.7)
+	_is(_by(rival, &"plastic_chair"), _blow(0, rival), "the chair on two", 0.03)
+	_is(_by(second, &"plastic_chair"), _blow(0, second), "the chair on the other one", 0.03)
+	await _again(Vector3.ZERO, Vector3(chair.beam_length + 1.2, 0.0, 0.0), Vector3(3.0, 0.0, 2.2))
+	hero.try_cast(0, Vector3(9.0, 0.0, 0.0), -1)
+	await _seconds(0.7)
+	_check(_all(rival) == 0.0 and _all(second) == 0.0, "the chair reaches too far: %.0f, %.0f" % [_all(rival), _all(second)])
+
+
+func _knife() -> void:
+	var knife := hero.get_ability(1) as KnifeAbility
+	var away := Vector3(-25.0, 0.0, 6.0)
+	await _again(Vector3.ZERO, Vector3(5.0, 0.0, 0.0), away)
+	var wound: float = GameConst.mitigate(knife.bleeding(hero, 5), rival.armor)
+	_check(hero.try_cast(1, rival.global_position, rival.net_id) == "", "the knife does nothing")
+	var highest: float = 0.0
+	for i: int in range(30):
+		await get_tree().physics_frame
+		highest = maxf(highest, hero.global_position.y)
+	hero.order_stop()
+	_check(highest > 0.4 and hero.global_position.y == 0.0, "the jump: %.2f m high, ends at %.2f" % [highest, hero.global_position.y])
+	_check(hero.edge_distance_to(rival) < 0.8, "he stands %.1f m away" % hero.edge_distance_to(rival))
+	_check(rival.is_bleeding() and rival.status_flags & GameConst.FLAG_BLEEDING and not (rival.status_flags & GameConst.FLAG_BURNING), "no blood, or fire")
+	_is(_by(rival, &"pocket_knife"), _blow(1, rival), "the stab after a jump", 0.1)
+	await _seconds(3.3)
+	_is(_by(rival, &"pocket_knife"), _blow(1, rival) + wound, "stab and blood", 0.03)
+	_check(not rival.is_bleeding(), "it bleeds for ever")
+	await _again(Vector3.ZERO, Vector3(1.9, 0.0, 0.0), away)
+	hero.try_cast(1, rival.global_position, rival.net_id)
+	_check(hero._dash.is_empty(), "he jumps at somebody in front of him")
+	_is(_by(rival, &"pocket_knife"), _blow(1, rival, knife.close_part), "the stab without a jump", 0.03)
+	hero.order_stop()
+	# Whoever falls while he is in the air leaves him on the ground.
+	await _again(Vector3.ZERO, Vector3(5.0, 0.0, 0.0), away)
+	hero.try_cast(1, rival.global_position, rival.net_id)
+	await _seconds(0.08)
+	rival.die(null)
+	await _seconds(0.1)
+	_check(hero.global_position.y == 0.0 and hero._dash.is_empty(), "he hangs in the air")
+
+
+func _faith() -> void:
+	var faith := hero.get_ability(2) as ReturnAbility
+	var away := Vector3(-25.0, 0.0, 6.0)
+	var held: Dictionary = {"stun": GameConst.Status.STUN, "root": GameConst.Status.ROOT, "silence": GameConst.Status.SILENCE, "slow": GameConst.Status.SLOW}
+	for kind: String in held:
+		await _again(Vector3.ZERO, Vector3(3.0, 0.0, 0.0), away)
+		hero.apply_status(held[kind], 0.4, 3.0, rival)
+		_check(hero.is_held(), "%s does not hold him" % kind)
+		_check(hero.try_cast(2, Vector3.ZERO, -1) == "", "cannot be used against a %s" % kind)
+		_check(not hero.is_held() and not hero.is_controlled(), "the %s stays" % kind)
+		_check(is_equal_approx(hero.statuses.strength, faith.strength[4]) and hero.statuses.haste_amount > 0.2, "no stronger after a %s" % kind)
+		await get_tree().physics_frame
+		_check(hero.status_flags & GameConst.FLAG_STRONG, "nobody sees it")
+	# More damage while it lasts, and not for ever.
+	_is(rival.take_damage(100.0, TRUE, hero), 100.0 * (1.0 + faith.strength[4]), "a stronger blow")
+	await _seconds(faith.strength_time + 0.1)
+	_is(rival.take_damage(100.0, TRUE, hero), 100.0, "a blow afterwards")
+	# Nothing held him: no strength. What he does to himself does not count.
+	await _again(Vector3.ZERO, Vector3(3.0, 0.0, 0.0), away)
+	hero.try_cast(0, rival.global_position, -1)
+	hero.try_cast(2, Vector3.ZERO, -1)
+	_check(hero.cooldown_ends[2] > game.game_time and hero.statuses.strength == 0.0, "stronger without a reason")
+	# Half of what he has really lost in three seconds.
+	await _again(Vector3.ZERO, Vector3(3.0, 0.0, 0.0), away)
+	hero.health_regen = 0.0
+	hero.take_damage(150.0, TRUE, rival)
+	await _seconds(2.0)
+	hero.apply_status(GameConst.Status.SHIELD, 60.0, 5.0, hero)
+	hero.take_damage(200.0, TRUE, rival)
+	_is(hero.lost_within(3.0), 290.0, "the loss without the shield")
+	await _seconds(1.2)
+	_is(hero.lost_within(3.0), 140.0, "the loss of the last three seconds")
+	var before: float = hero.health
+	hero.try_cast(2, Vector3.ZERO, -1)
+	_is(hero.health - before, 140.0 * faith.share, "he gets back", 0.03)
+	# Out of time and in the air it has to wait. Another ability stays locked.
+	await _again(Vector3.ZERO, Vector3(3.0, 0.0, 0.0), away)
+	hero.apply_status(GameConst.Status.STUN, 0.0, 2.0, rival)
+	_check(hero.try_cast(0, rival.global_position, -1) == "stunned", "the chair works while stunned")
+	hero._early_cast = {}
+	hero.freeze(0.3)
+	_check(hero.try_cast(2, Vector3.ZERO, -1) == "stunned", "works out of time")
+	hero._early_cast = {}
+	await _again(Vector3.ZERO, Vector3(3.0, 0.0, 0.0), away)
+	hero.displace(Vector3(-4.0, 0.0, 0.0), 0.6, rival, 1.0)
+	_check(hero.try_cast(2, Vector3.ZERO, -1) == "stunned" and not hero._dash.is_empty(), "works in the air")
+	hero._early_cast = {}
+	await _seconds(0.7)
+	hero.take_damage(100.0, TRUE, rival)
+	hero.die(rival)
+	_check(hero.lost_within(3.0) == 0.0, "remembers his last life")
+	hero.respawn()
+	hero.rebuild_perks()
+
+
+func _rounds() -> void:
+	var rounds := hero.get_ability(3) as RoundsAbility
+	var away := Vector3(-25.0, 0.0, 6.0)
+	# One enemy takes all three.
+	await _again(Vector3.ZERO, Vector3(4.0, 0.0, 0.0), away)
+	rival.max_health = 9000.0
+	rival.health = 9000.0
+	_check(hero.try_cast(3, rival.global_position, rival.net_id) == "", "does nothing")
+	await _seconds(0.1)
+	_check(not hero.is_targetable_by(rival.team) and hero.take_damage(0.0, TRUE, rival) == 0.0, "somebody can touch him")
+	await _seconds(1.4)
+	_is(_by(rival, rounds.id), _blow(3, rival, 1.0 + 2.0 * rounds.repeat_part), "three blows on one", 0.03)
+	_check(hero.is_targetable_by(rival.team) and hero._dash.is_empty() and hero.global_position.y == 0.0, "it never ends")
+	hero.order_stop()
+	# Two enemies: both, and the first one again.
+	await _again(Vector3.ZERO, Vector3(4.0, 0.0, 0.0), Vector3(6.0, 0.0, 2.0))
+	rival.health = 9000.0
+	second.max_health = 9000.0
+	second.health = 9000.0
+	hero.try_cast(3, rival.global_position, rival.net_id)
+	await _seconds(1.5)
+	hero.order_stop()
+	var blows: float = _by(rival, rounds.id) / _blow(3, rival) + _by(second, rounds.id) / _blow(3, second)
+	_is(blows, 2.0 + rounds.repeat_part, "blows on two", 0.03)
+	_check(_by(second, rounds.id) > 0.0 and _by(rival, rounds.id) > 0.0, "one of two is left out")
+	# The first one falls at once: the next one is next. Nobody left: it is over.
+	await _again(Vector3.ZERO, Vector3(4.0, 0.0, 0.0), Vector3(6.0, 0.0, 2.0))
+	rival.health = 1.0
+	second.health = 9000.0
+	hero.try_cast(3, rival.global_position, rival.net_id)
+	await _seconds(1.5)
+	hero.order_stop()
+	_check(rival.dead, "the first one stands")
+	_is(_by(second, rounds.id), _blow(3, second, 1.0 + rounds.repeat_part), "two blows on the next one", 0.03)
+	await _again(Vector3.ZERO, Vector3(4.0, 0.0, 0.0), away)
+	rival.health = 1.0
+	hero.try_cast(3, rival.global_position, rival.net_id)
+	await _seconds(0.6)
+	_check(rival.dead and hero._dash.is_empty() and hero.is_targetable_by(rival.team), "he goes on alone")
+	# At the edge of the bridge he stays on it, and nobody but a hero will do.
+	await _again(Vector3(0.0, 0.0, 6.0), game.clamp_to_navmesh(Vector3(0.0, 0.0, 30.0)), away)
+	rival.health = 9000.0
+	hero.blink_to(rival.flat_position() + Vector3(0.0, 0.0, -3.0))
+	hero.try_cast(3, rival.global_position, rival.net_id)
+	await _seconds(1.5)
+	_check(hero.flat_position().distance_to(game.clamp_to_navmesh(hero.flat_position())) < 0.3, "he ends beside the bridge")
+	hero.order_stop()
+	var minion: Minion = game.spawn_minion(Minion.MinionType.MELEE, rival.team, 0.0, Vector3(2.0, 0.0, 0.0))
+	hero.cooldown_ends = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	_check(hero.try_cast(3, minion.global_position, minion.net_id) == "invalid_target", "an elephant is no hero")
+	minion.free()
+	# He falls in the middle of it.
+	await _again(Vector3.ZERO, Vector3(4.0, 0.0, 0.0), away)
+	hero.try_cast(3, rival.global_position, rival.net_id)
+	await _seconds(0.25)
+	hero.die(rival)
+	_causes.clear()
+	await _seconds(1.0)
+	_check(_all(rival) == 0.0, "a dead man strikes")
+	hero.respawn()
+	hero.rebuild_perks()
+	rival.rebuild_perks()
+	second.rebuild_perks()
+
+
+func _scent() -> void:
+	var scent := hero.data.passive as BloodScentPassive
+	await _again(Vector3.ZERO, Vector3(6.0, 0.0, 0.0), Vector3(-25.0, 0.0, 6.0))
+	await _seconds(0.6)
+	_check(hero.statuses.haste_amount == 0.0 and scent.on_basic_attack(hero, rival) == 0.0, "smells somebody healthy")
+	rival.health = rival.max_health * 0.3
+	await _seconds(0.5)
+	_is(hero.statuses.haste_amount, scent.haste, "the haste")
+	_is(scent.on_basic_attack(hero, rival), scent.bonus_damage + scent.bonus_per_level * hero.level, "the blow")
+	rival.health = rival.max_health
+	rival.burn(hero, 50.0, 2.0, PHYSICAL, &"test")
+	await _seconds(0.5)
+	_check(hero.statuses.haste_amount > 0.0, "does not smell blood")
+	_put(rival, Vector3(scent.reach + 4.0, 0.0, 0.0))
+	await _seconds(1.0)
+	_check(hero.statuses.haste_amount == 0.0, "smells across the whole bridge")
+	for number: float in [scent.haste * 100.0, scent.low_health * 100.0, scent.bonus_damage, scent.bonus_per_level]:
+		_check(str(roundi(number)) in scent.description, "the text does not say %s" % number)
 
 
 func _hunts(kit: ChampionData) -> void:

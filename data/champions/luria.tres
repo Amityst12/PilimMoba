@@ -1,0 +1,147 @@
+[gd_resource type="Resource" script_class="ChampionData" format=3]
+
+[ext_resource type="Script" path="res://core/abilities/AbilityData.gd" id="1_base"]
+[ext_resource type="Script" path="res://core/abilities/ChairAbility.gd" id="3_chair"]
+[ext_resource type="Script" path="res://core/abilities/KnifeAbility.gd" id="4_knife"]
+[ext_resource type="Script" path="res://core/abilities/ReturnAbility.gd" id="5_return"]
+[ext_resource type="Script" path="res://core/abilities/RoundsAbility.gd" id="6_rounds"]
+[ext_resource type="Script" path="res://core/abilities/BloodScentPassive.gd" id="7_scent"]
+[ext_resource type="Script" path="res://core/champions/ChampionData.gd" id="8_hero"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/luria_p.png" id="10_p"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/luria_q.png" id="11_q"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/luria_w.png" id="12_w"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/luria_e.png" id="13_e"]
+[ext_resource type="Texture2D" path="res://assets/icons/abilities/luria_r.png" id="14_r"]
+[ext_resource type="Texture2D" path="res://assets/icons/champions/luria.png" id="15_face"]
+[ext_resource type="PackedScene" path="res://entities/champion/models/LuriaModel.tscn" id="16_model"]
+
+[sub_resource type="Resource" id="ability_q"]
+script = ExtResource("3_chair")
+lone_bonus = 0.35
+beam_length = 6.2
+beam_width = 2.0
+charge_time = 0.45
+id = &"plastic_chair"
+display_name = "Plastic Chair"
+description = "Swings a white plastic garden chair and brings it down on everybody in front of him. Whoever it hits alone gets all of it."
+icon = ExtResource("11_q")
+color = Color(0.92, 0.95, 1, 1)
+cast_range = 6.2
+cooldown = PackedFloat32Array(7, 6.5, 6, 5.5, 5)
+mana_cost = PackedFloat32Array(35, 38, 41, 44, 47)
+indicator_size = 2.0
+base_damage = PackedFloat32Array(70, 105, 140, 175, 210)
+ad_ratio = 0.65
+damage_type = 0
+
+[sub_resource type="Resource" id="ability_w"]
+script = ExtResource("4_knife")
+close_part = 1.4
+close_reach = 1.6
+bleed = PackedFloat32Array(20, 32, 44, 56, 68)
+bleed_ad_ratio = 0.2
+bleed_time = 3.0
+mode = 3
+travel_speed = 21.0
+id = &"pocket_knife"
+display_name = "Pocket Knife"
+description = "Pulls out a knife and jumps at an enemy, who bleeds for a while."
+icon = ExtResource("12_w")
+color = Color(0.95, 0.22, 0.25, 1)
+targeting = 3
+cast_range = 5.4
+cooldown = PackedFloat32Array(9, 8.25, 7.5, 6.75, 6)
+mana_cost = PackedFloat32Array(40, 43, 46, 49, 52)
+blocked_by_root = true
+base_damage = PackedFloat32Array(60, 90, 120, 150, 180)
+ad_ratio = 0.6
+damage_type = 0
+
+[sub_resource type="Resource" id="ability_e"]
+script = ExtResource("5_return")
+share = 0.5
+seconds = 3.0
+strength = PackedFloat32Array(0.1, 0.13, 0.16, 0.19, 0.22)
+strength_haste = 0.25
+strength_time = 5.0
+id = &"tefillin"
+display_name = "Tefillin"
+description = "Puts on tefillin. He shakes off everything that holds him and gets back half of the health he has lost in the last 3 seconds. If he was really stunned, rooted, silenced or slowed, he returns to the faith and comes back stronger."
+icon = ExtResource("13_e")
+color = Color(1, 0.86, 0.45, 1)
+targeting = 0
+cooldown = PackedFloat32Array(16, 15, 14, 13, 12)
+mana_cost = PackedFloat32Array(50, 50, 50, 50, 50)
+frees = true
+
+[sub_resource type="Resource" id="ability_r"]
+script = ExtResource("6_rounds")
+strikes = 3
+reach = 6.0
+repeat_part = 0.5
+pause = 0.3
+travel_speed = 30.0
+id = &"what_are_you_looking_at"
+display_name = "What Are You Looking At?"
+description = "Goes for an enemy hero, and then for the next one who looked at him. Three blows, and nobody can touch him until the last."
+icon = ExtResource("14_r")
+color = Color(1, 0.3, 0.16, 1)
+targeting = 3
+cast_range = 5.0
+max_rank = 3
+is_ultimate = true
+cooldown = PackedFloat32Array(90, 75, 60)
+mana_cost = PackedFloat32Array(100, 100, 100)
+blocked_by_root = true
+heroes_only = true
+base_damage = PackedFloat32Array(130, 190, 250)
+ad_ratio = 0.5
+damage_type = 0
+
+[sub_resource type="Resource" id="passive"]
+script = ExtResource("7_scent")
+reach = 11.0
+low_health = 0.4
+haste = 0.18
+bonus_damage = 12.0
+bonus_per_level = 4.0
+id = &"smells_trouble"
+display_name = "Smells Trouble"
+description = "Runs 18% faster while an enemy hero close by is bleeding or below 40% health. His basic attacks deal 12 more damage to such a hero, and 4 more with every level."
+icon = ExtResource("10_p")
+color = Color(0.95, 0.35, 0.3, 1)
+
+[resource]
+script = ExtResource("8_hero")
+id = &"luria"
+display_name = "Luria"
+title = "The Plastic Chair"
+role = "Assassin"
+lore = "His tracksuit is an original, he says, and so is the cap. He never goes anywhere without a chair: you never know whether you will have to sit for a while or leave in a hurry. He has returned to the faith four times already, and always in the middle of a fight."
+color = Color(0.72, 0.78, 0.86, 1)
+model_scene = ExtResource("16_model")
+portrait = ExtResource("15_face")
+difficulty = 2
+mana_regen_per_level = 0.12
+max_health = 650.0
+health_per_level = 102.0
+health_regen = 2.8
+max_mana = 320.0
+mana_per_level = 38.0
+mana_regen = 2.6
+attack_damage = 59.0
+attack_damage_per_level = 3.2
+attack_speed = 0.8
+attack_speed_per_level = 0.02
+attack_range = 1.3
+attack_windup = 0.19
+armor = 26.0
+armor_per_level = 2.9
+magic_resist = 27.0
+magic_resist_per_level = 1.1
+move_speed = 4.95
+passive = SubResource("passive")
+abilities = Array[ExtResource("1_base")]([SubResource("ability_q"), SubResource("ability_w"), SubResource("ability_e"), SubResource("ability_r")])
+bot_skill_priority = PackedInt32Array(0, 1, 2)
+bot_item_build = PackedStringArray("guardian_hammer", "iron_boots", "black_axe", "elephant_cleaver", "blade_of_ruin", "last_stand", "golden_egg")
+bot_preferred_range = 1.7

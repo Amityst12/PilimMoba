@@ -32,6 +32,10 @@ var fx_color: Color = Color.BLACK
 @export var mana_cost: PackedFloat32Array = PackedFloat32Array([50.0])
 ## Movement abilities cannot be used while rooted.
 @export var blocked_by_root: bool = false
+## Can be used while stunned.
+@export var frees: bool = false
+## UNIT: only an enemy hero will do.
+@export var heroes_only: bool = false
 ## Width of the skillshot indicator (DIRECTION) or radius of the area indicator (POINT / NONE).
 @export var indicator_size: float = 1.0
 

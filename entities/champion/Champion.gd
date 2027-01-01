@@ -143,6 +143,8 @@ var _dash: Dictionary = {}
 var _repath_timer: float = 0.0
 var _acquire_timer: float = 0.0
 var _stat_timer: float = 0.0
+const MEMORY: float = 4.0
+var _losses: Array[Vector2] = []  # Server: when he lost health, and how much (see lost_within).
 var _strike: Dictionary = {}  # Server: the ability in the next basic attack (StrikeAbility) and its rank.
 var _gold_accumulator: float = 0.0
 
@@ -626,7 +628,7 @@ func try_cast(slot: int, target_pos: Vector3, target_id: int) -> String:
 	var wait: float = cooldown_ends[slot] - now
 	if wait > EARLY:
 		return "cooldown"
-	if statuses.stunned:
+	if _is_out(ability):
 		_early_cast = {"slot": slot, "pos": target_pos, "target_id": target_id, "until": now + EARLY}
 		return "stunned"
 	if wait > 0.05 or carried or not _pending_cast.is_empty() or not _dash.is_empty():
@@ -640,7 +642,7 @@ func try_cast(slot: int, target_pos: Vector3, target_id: int) -> String:
 	var target: Entity = null
 	if ability.targeting == AbilityData.Targeting.UNIT:
 		target = Game.current.get_entity(target_id)
-		if target == null or not target.is_targetable_by(team) or target.is_structure():
+		if target == null or not target.is_targetable_by(team) or target.is_structure() or (ability.heroes_only and not target is Champion):
 			return "invalid_target"
 		if edge_distance_to(target) > ability.cast_range:
 			# Walk into range, then cast automatically.
@@ -653,10 +655,16 @@ func try_cast(slot: int, target_pos: Vector3, target_id: int) -> String:
 	return ""
 
 
+## Stunned, and this ability does not help. In the air nothing helps: whoever throws him lets him land first.
+func _is_out(ability: AbilityData) -> bool:
+	return statuses.stunned and (ability == null or not ability.frees or statuses.stasis or not _dash.is_empty())
+
+
 func _try_early_cast(now: float) -> void:
 	if now > float(_early_cast["until"]):
 		_early_cast = {}
-	elif not statuses.stunned and _pending_cast.is_empty() and _dash.is_empty() and castable_wait(int(_early_cast["slot"])) <= 0.05:
+	elif not _is_out(get_castable(int(_early_cast["slot"]))) and _pending_cast.is_empty() and _dash.is_empty() \
+			and castable_wait(int(_early_cast["slot"])) <= 0.05:
 		var kept: Dictionary = _early_cast
 		_early_cast = {}
 		try_cast(int(kept["slot"]), kept["pos"], int(kept["target_id"]))
@@ -726,6 +734,20 @@ func shake_off() -> void:
 	for kind: int in CONTROL + [GameConst.Status.WEAKEN, GameConst.Status.WOUND]:
 		statuses.remove_kind(kind)
 	_burns.clear()
+
+
+## Held or slowed by somebody else. What he does to himself while he aims does not count.
+func is_held() -> bool:
+	return statuses.held_by_others(net_id)
+
+
+## Health he has really lost in the last `seconds`, at most MEMORY of them.
+func lost_within(seconds: float) -> float:
+	var sum: float = 0.0
+	for loss: Vector2 in _losses:
+		if Game.current.game_time - loss.x <= seconds:
+			sum += loss.y
+	return sum
 
 
 ## Frozen in time: nothing can touch the hero, and it cannot do anything.
@@ -879,7 +901,8 @@ func level_ability(slot: int) -> bool:
 # --- Movement abilities (server) ------------------------------------------------------------
 
 ## params: mode ("dash" | "leap" | "target"), to, speed, duration, arc, target_id, max_time,
-##         untargetable, on_arrive (Callable)
+##         untargetable, tag (of the status that makes him so), hop (height of a jump at a target), on_arrive (Callable)
+## mode "own": on_step(delta) moves him and returns whether he is there.
 func start_dash(params: Dictionary) -> void:
 	_dash = params.duplicate()
 	_dash["elapsed"] = 0.0
@@ -893,7 +916,7 @@ func start_dash(params: Dictionary) -> void:
 	velocity = Vector3.ZERO
 	order = Order.IDLE
 	if bool(_dash.get("untargetable", false)):
-		apply_status(GameConst.Status.UNTARGETABLE, 0.0, float(_dash.get("duration", 0.5)) + 0.05, self)
+		apply_status(GameConst.Status.UNTARGETABLE, 0.0, float(_dash.get("duration", 0.5)) + 0.05, self, StringName(_dash.get("tag", &"")))
 	head_for(global_position)
 
 
@@ -937,6 +960,7 @@ func _process_dash(delta: float) -> void:
 			var target: Entity = Game.current.get_entity(int(_dash.get("target_id", -1)))
 			if target == null or not target.is_targetable_by(team) or elapsed > float(_dash.get("max_time", 1.0)):
 				_dash = {}
+				global_position.y = 0.0
 				velocity = Vector3.ZERO
 				return
 			var step: float = float(_dash.get("speed", 20.0)) * delta
@@ -946,6 +970,14 @@ func _process_dash(delta: float) -> void:
 			else:
 				var offset := Vector3(target.global_position.x - global_position.x, 0.0, target.global_position.z - global_position.z)
 				global_position += offset.normalized() * step
+				if _dash.has("hop"):
+					var from: Vector3 = _dash["from"]
+					var done: float = flat_position().distance_to(from)
+					var part: float = done / maxf(0.1, done + edge_distance_to(target))
+					global_position.y = float(_dash["hop"]) * 4.0 * part * (1.0 - part)
+		"own":
+			if (_dash["on_step"] as Callable).call(delta):
+				_finish_dash()
 		_:
 			_dash = {}
 	global_position.y = maxf(global_position.y, 0.0)
@@ -954,7 +986,8 @@ func _process_dash(delta: float) -> void:
 func _finish_dash() -> void:
 	global_position.y = 0.0
 	velocity = Vector3.ZERO
-	var callback: Callable = _dash.get("on_arrive", Callable())
+	var ended: Dictionary = _dash  # Keeps whatever moved him until he has been told.
+	var callback: Callable = ended.get("on_arrive", Callable())
 	_dash = {}
 	# A click in the middle of the dash counts: carry on to that point.
 	head_for(order_point if order in [Order.MOVE, Order.ATTACK_MOVE] else global_position)
@@ -1395,6 +1428,8 @@ func _on_took_damage(_amount: float, source: Entity, _damage_type: int, _is_abil
 		return
 	var now: float = Game.current.game_time
 	last_damaged_time = now
+	_losses = _losses.filter(func(loss: Vector2) -> bool: return now - loss.x < MEMORY)
+	_losses.append(Vector2(now, lost))
 	if source != null:
 		cancel_recall()
 	if source is Champion:
@@ -1431,6 +1466,7 @@ func _on_death(_killer: Entity) -> void:
 		wait *= perk.respawn_factor(self)
 	respawn_at = Game.current.game_time + wait if Game.current else 0.0
 	spell_mark = -1
+	_losses.clear()
 	_pending_cast = {}
 	_queued_cast = {}
 	_dash = {}

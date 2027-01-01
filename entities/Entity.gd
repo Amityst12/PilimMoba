@@ -166,7 +166,7 @@ func _simulate(delta: float) -> void:
 	else:
 		_dead_tick(delta)
 	shield = statuses.shield
-	status_flags = statuses.flags() | _extra_status_flags() | (0 if _burns.is_empty() else GameConst.FLAG_BURNING)
+	status_flags = statuses.flags() | _extra_status_flags() | _burn_flags()
 	if statuses.dirty:
 		statuses.dirty = false
 		_on_effects_changed()
@@ -406,6 +406,8 @@ func take_damage(amount: float, damage_type: int, source: Entity, is_ability: bo
 	var dealt: float = hero.boost_damage(self, amount, damage_type, is_ability, proc) if hero else amount
 	if is_instance_valid(source) and source.statuses.weaken > 0.0:
 		dealt *= 1.0 - source.statuses.weaken
+	if is_instance_valid(source) and source.statuses.strength > 0.0:
+		dealt *= 1.0 + source.statuses.strength
 	match damage_type:
 		GameConst.DamageType.PHYSICAL:
 			var plate: float = armor * (1.0 - statuses.sunder)
@@ -421,6 +423,7 @@ func take_damage(amount: float, damage_type: int, source: Entity, is_ability: bo
 	var through: float = statuses.absorb_damage(dealt)
 	shield = statuses.shield
 	overkill = maxf(0.0, through - health)
+	lost = minf(health, through)
 	health = maxf(0.0, health - through)
 	_on_took_damage(dealt, source, damage_type, is_ability)
 	damaged.emit(dealt, source)
@@ -447,6 +450,18 @@ func burn(source: Entity, total: float, duration: float, damage_type: int, cause
 			_burns[i] = fire
 			return
 	_burns.append(fire)
+
+
+## A bleeding is a burn that does physical damage.
+func is_bleeding() -> bool:
+	return _burn_flags() & GameConst.FLAG_BLEEDING != 0
+
+
+func _burn_flags() -> int:
+	var flags: int = 0
+	for fire: Dictionary in _burns:
+		flags |= GameConst.FLAG_BLEEDING if int(fire["type"]) == GameConst.DamageType.PHYSICAL else GameConst.FLAG_BURNING
+	return flags
 
 
 func _tick_burns(delta: float) -> void:
@@ -485,6 +500,8 @@ var hit_by_ability: bool = false
 var hit_by_proc: bool = false  ## The blow comes from an item or augment, not from the hand of a hero.
 ## The part of it that was more than the health left.
 var overkill: float = 0.0
+## The health it really cost, without what shields took.
+var lost: float = 0.0
 
 
 func _on_healed(_amount: float, _over: float, _healer: Champion) -> void:

@@ -44,7 +44,7 @@ static func _change(id: String, ability: AbilityData, v: Dictionary) -> void:
 			beam.beam_length *= 1.0 + float(v["further"])
 			beam.cast_range *= 1.0 + float(v["further"])
 			beam.friend_heal = _times(beam.friend_heal, 1.0 + float(v["more"]))
-		"checkmate":
+		"checkmate", "garden_set":
 			var beam := ability as BeamAbility
 			beam.beam_count = int(v["count"])
 			beam.beam_spread = v["spread"]
@@ -65,6 +65,11 @@ static func _change(id: String, ability: AbilityData, v: Dictionary) -> void:
 			area.pull = v["pull"]
 		"moulting_season":
 			(ability as FlyoverAbility).ways = int(v["ways"])
+		"and_your_friends":
+			var rounds := ability as RoundsAbility
+			rounds.strikes = int(v["count"])
+			rounds.repeat_part = v["part"]
+			rounds.reach *= 1.0 + float(v["further"])
 		"everybody_is_invited":
 			var tent := ability as SelfBuffAbility
 			tent.friend_reach = v["reach"]

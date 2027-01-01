@@ -179,6 +179,10 @@ const AUGMENTS: Dictionary = {
 		"text": "Lemon Quill ({key}) throws {count} quills in a fan. Each enemy is hit once."},
 	"moulting_season": {"name": "Moulting Season", "tier": Tier.PRISMATIC, "hero": "rotem", "slot": 3, "ways": 2.0,
 		"text": "The Great Aria ({key}) turns around at the end and flies back: she hits and stuns once more, and sheds as many balls again."},
+	"garden_set": {"name": "The Whole Garden Set", "tier": Tier.GOLD, "hero": "luria", "slot": 0, "count": 3.0, "spread": 56.0,
+		"text": "Plastic Chair ({key}) brings {count} chairs down in a fan. Each enemy is hit once."},
+	"and_your_friends": {"name": "And Your Friends Too", "tier": Tier.PRISMATIC, "hero": "luria", "slot": 3, "count": 6.0, "part": 0.4, "further": 0.3,
+		"text": "What Are You Looking At? ({key}) strikes {count} times instead of 3 and reaches {further%} further from one hero to the next. Further blows to the same hero deal {part%}."},
 
 	# --- Quests ---------------------------------------------------------------------------------
 	"long_migration": {"name": "The Long Migration", "tier": Tier.SILVER, "goal": 600.0, "stats": {"hp": 60}, "prize": {"ms_pct": 0.15, "hp": 340},

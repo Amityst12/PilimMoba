@@ -378,6 +378,11 @@ func _try_ability(slot: int, target: Entity, enemies: Array, now: float, committ
 				# Gap close only when the target is just out of attack range and low.
 				if not committed or target_hp > 0.5 or distance < champion.attack_range + 1.0 or distance > champion.attack_range + 6.0:
 					return false
+	elif ability is RoundsAbility:
+		if distance > ability.cast_range + target.radius or not target is Champion:
+			return false
+	elif ability is ReturnAbility:
+		return false  # Only for himself (see _return).
 	elif ability is StrikeAbility:
 		if champion.edge_distance_to(target) > champion.attack_range + 0.8:
 			return false
@@ -415,8 +420,21 @@ func _cast_spell(id: String, now: float, point: Vector3, target_id: int = -1) ->
 	return true
 
 
+## Shakes off what holds it, or gets back what it has just lost (ReturnAbility).
+func _return(now: float) -> void:
+	for slot: int in range(4):
+		var ability := champion.get_ability(slot) as ReturnAbility
+		if ability == null or champion.ability_ranks[slot] <= 0 or champion.cooldown_ends[slot] > now or champion.mana < champion.mana_cost(slot):
+			continue
+		var hit: bool = now - champion.last_damaged_time < 1.5
+		if (hit and champion.is_held() and champion.health_fraction() < 0.9) or champion.lost_within(ability.seconds) > champion.max_health * 0.25:
+			if _hesitates(0.4):
+				champion.try_cast(slot, champion.global_position, -1)
+
+
 ## Shields, healing and everything else that keeps the bot or a friend on their feet.
 func _save_lives(enemies: Array[Champion], now: float) -> void:
+	_return(now)
 	if enemies.is_empty() or now < _spell_time or not _hesitates(0.45):
 		return
 	var at: Vector3 = champion.global_position

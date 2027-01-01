@@ -450,7 +450,8 @@ func local_cast_error(champion: Champion, slot: int) -> String:
 		return "cooldown"
 	if slot < 4 and champion.mana < champion.mana_cost(slot):
 		return "mana"
-	if champion.status_flags & GameConst.FLAG_STUNNED and ability.id != &"cleanse" and slot < Champion.ITEM_SLOT:
+	if champion.status_flags & GameConst.FLAG_STUNNED and ability.id != &"cleanse" and slot < Champion.ITEM_SLOT \
+			and (not ability.frees or champion.status_flags & GameConst.FLAG_STASIS):
 		return "stunned"
 	return ""
 
@@ -493,7 +494,7 @@ func _cast_aimed(champion: Champion) -> void:
 	var point: Vector3 = _rig.mouse_ground_position()
 	var target_id: int = -1
 	if ability.targeting == AbilityData.Targeting.UNIT:
-		var heroes_only: bool = slot >= Champion.SPELL_SLOT
+		var heroes_only: bool = slot >= Champion.SPELL_SLOT or ability.heroes_only
 		var target: Entity = hovered
 		if target == null or target.is_structure() or not target.is_targetable_by(champion.team) or (heroes_only and not target is Champion):
 			target = _nearest_enemy_to_cursor(champion.team, 4.0 if heroes_only else 2.5, heroes_only)

@@ -8,6 +8,7 @@ const COLUMNS: int = 7  # What does not fit stands in a second row above.
 const HELPS := Color(0.98, 0.80, 0.40)
 const HURTS := Color(1.0, 0.30, 0.26)
 const BURNING: int = 100  # Not a status of its own: only the flag is known, not how long it lasts.
+const BLEEDING: int = 101
 ## kind -> [picture, name, what it does, helps]
 const LOOKS: Dictionary = {
 	GameConst.Status.BOSS_BUFF: ["boss_buff", "Might of the Mammoth", "+15% attack damage and +20% ability power.", true],
@@ -16,6 +17,7 @@ const LOOKS: Dictionary = {
 	GameConst.Status.STASIS: ["stasis", "Out of Time", "Nothing can hurt you, and you cannot act.", true],
 	GameConst.Status.UNTARGETABLE: ["untargetable", "Untouchable", "Nothing can hit you.", true],
 	GameConst.Status.STEADY: ["steady", "Unstoppable", "Nothing can stop you or slow you down.", true],
+	GameConst.Status.STRENGTH: ["strength", "Back in the Faith", "You deal %d%% more damage.", true],
 	GameConst.Status.SHIELD: ["shield", "Shield", "It takes the next %d damage.", true],
 	GameConst.Status.HASTE: ["haste", "Haste", "You move %d%% faster.", true],
 	GameConst.Status.ATTACK_SPEED: ["attack_speed", "Frenzy", "You strike %d%% faster.", true],
@@ -28,6 +30,7 @@ const LOOKS: Dictionary = {
 	GameConst.Status.WOUND: ["wound", "Wounded", "You are healed %d%% less.", false],
 	GameConst.Status.SUNDER: ["sunder", "Cracked Armor", "Your armor is %d%% weaker.", false],
 	BURNING: ["burn", "Burning", "You lose health for as long as it burns.", false],
+	BLEEDING: ["bleed", "Bleeding", "You lose health until the wound closes.", false],
 }
 const PLAIN: Array = [GameConst.Status.SHIELD, GameConst.Status.EMPOWER]  # Their strength is no share.
 
@@ -58,6 +61,8 @@ func refresh(numbers: PackedFloat32Array, flags: int, now: float) -> void:
 				_rows.append([kind, numbers[i + 1], numbers[i + 2] - now, numbers[i + 3]])
 	if flags & GameConst.FLAG_BURNING:
 		_rows.append([BURNING, 0.0, 0.0, 0.0])
+	if flags & GameConst.FLAG_BLEEDING:
+		_rows.append([BLEEDING, 0.0, 0.0, 0.0])
 	var time: float = Time.get_ticks_msec() * 0.001
 	var seen: Dictionary = {}
 	for row: Array in _rows:

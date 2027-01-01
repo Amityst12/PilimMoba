@@ -33,6 +33,7 @@ var steady: bool = false
 var weaken: float = 0.0
 var wound: float = 0.0
 var sunder: float = 0.0
+var strength: float = 0.0
 var shield: float = 0.0
 var empower: float = 0.0
 var slow_amount: float = 0.0
@@ -121,6 +122,11 @@ func consume_empower() -> float:
 	return 0.0
 
 
+## Whether somebody else than `own_id` holds or slows the unit.
+func held_by_others(own_id: int) -> bool:
+	return _effects.any(func(effect: ActiveEffect) -> bool: return effect.kind in Entity.CONTROL and effect.source_id != own_id)
+
+
 func count_tag(tag: StringName) -> int:
 	var n: int = 0
 	for effect: ActiveEffect in _effects:
@@ -196,6 +202,8 @@ func flags() -> int:
 		f |= GameConst.FLAG_STASIS
 	if steady:
 		f |= GameConst.FLAG_STEADY
+	if strength > 0.0:
+		f |= GameConst.FLAG_STRONG
 	return f
 
 
@@ -236,6 +244,7 @@ func _recompute() -> void:
 	weaken = 0.0
 	wound = 0.0
 	sunder = 0.0
+	strength = 0.0
 	for effect: ActiveEffect in _effects:
 		match effect.kind:
 			GameConst.Status.SLOW:
@@ -268,6 +277,8 @@ func _recompute() -> void:
 				wound = maxf(wound, effect.value)
 			GameConst.Status.SUNDER:
 				sunder = maxf(sunder, effect.value)
+			GameConst.Status.STRENGTH:
+				strength = maxf(strength, effect.value)
 			GameConst.Status.STASIS:
 				stasis = true
 			GameConst.Status.STEADY:

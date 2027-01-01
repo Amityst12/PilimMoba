@@ -47,6 +47,7 @@ enum Status {
 	STASIS,        ## frozen in time: cannot act and cannot be touched
 	STEADY,        ## immune to slows, roots, stuns and silences
 	SUNDER,        ## value = fraction of armor broken
+	STRENGTH,      ## value = fraction of dealt damage added
 }
 
 # Replicated bitmask so clients can render status visuals.
@@ -69,6 +70,8 @@ const FLAG_STASIS: int = 32768
 const FLAG_STEADY: int = 65536
 const FLAG_WOUNDED: int = 131072
 const FLAG_PROMOTED: int = 262144  ## An elephant of the lane that has grown.
+const FLAG_BLEEDING: int = 524288
+const FLAG_STRONG: int = 1048576
 
 # --- Smart Pings -------------------------------------------------------------
 ## The ways to play, chosen by the host in the lobby.
