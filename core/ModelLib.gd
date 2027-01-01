@@ -99,11 +99,29 @@ static func apply_character_materials(root: Node, team: int = 0) -> void:
 			mesh_node.set_surface_override_material(i, character_material(key, team))
 
 
-## A hero in other colours (SkinDB). Heroes with the same look share one material.
-static func dyed_material(id: String, rules: Array) -> Material:
-	id = "look_" + id
+## A hero with a painting of its own (tools/paint_hero.py) wears it instead of the common brush strokes.
+static func apply_own_painting(root: Node, hero: String) -> void:
+	var file: String = "res://assets/textures/own_%s.webp" % hero
+	if not ResourceLoader.exists(file):
+		return
+	var id: String = "own_" + hero
 	if not _materials.has(id):
 		var m := character_material("body").duplicate() as ShaderMaterial
+		m.set_shader_parameter("own_tex", load(file))
+		m.set_shader_parameter("own", 1.0)
+		_materials[id] = m
+	for node: Node in root.find_children("*", "MeshInstance3D", true, false):
+		var body := node as MeshInstance3D
+		for i: int in range(body.mesh.get_surface_count()):
+			if body.get_surface_override_material(i) == character_material("body"):
+				body.set_surface_override_material(i, _materials[id])
+
+
+## A hero in other colours (SkinDB). Heroes with the same look share one material.
+static func dyed_material(id: String, rules: Array, plain: ShaderMaterial) -> Material:
+	id = "look_" + id
+	if not _materials.has(id):
+		var m := plain.duplicate() as ShaderMaterial
 		var from: PackedVector4Array = []
 		var to: PackedVector4Array = []
 		var most: PackedFloat32Array = []

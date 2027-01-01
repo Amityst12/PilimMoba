@@ -47,6 +47,7 @@ func _ready() -> void:
 	var scene: Node3D = (load("res://assets/models/%s.glb" % model_file) as PackedScene).instantiate() as Node3D
 	add_child(scene)
 	ModelLib.apply_character_materials(scene)
+	ModelLib.apply_own_painting(scene, model_file.trim_prefix("champ_"))
 	SkinDB.dress(scene, wears_looks_of if wears_looks_of != "" else model_file.trim_prefix("champ_"), look)
 	anim = scene.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	anim.playback_default_blend_time = 0.14

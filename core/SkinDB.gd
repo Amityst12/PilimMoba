@@ -98,4 +98,4 @@ static func dress(root: Node, hero: String, look: int) -> void:
 		for i: int in range(mesh.mesh.get_surface_count()):
 			var paint := mesh.get_surface_override_material(i) as ShaderMaterial
 			if paint and paint.shader == ModelLib.HERO_SHADER:
-				mesh.set_surface_override_material(i, ModelLib.dyed_material("%s_%d" % [hero, look], LOOKS[hero][look - 1][1]))
+				mesh.set_surface_override_material(i, ModelLib.dyed_material("%s_%d" % [hero, look], LOOKS[hero][look - 1][1], paint))

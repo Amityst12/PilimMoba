@@ -9,6 +9,11 @@ shader_type spatial;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D paint_tex : filter_linear_mipmap, repeat_enable;  // Brush strokes: cloth, leather, metal, hair (tools/make_surface_art.py).
 uniform float paint = 1.0;
+// A painting of its own for one hero (tools/paint_hero.py): how much brighter or darker each spot is than its plain colour, so other looks
+// keep the painting. Half grey changes nothing, alpha 0 = not painted. CUSTOM0 says where on the painting a spot lies.
+uniform sampler2D own_tex : filter_linear_mipmap_anisotropic, repeat_disable, hint_default_white;
+uniform float own = 0.0;
+varying vec2 own_uv;
 uniform vec3 rim_color : source_color = vec3(0.50, 0.72, 1.0);
 uniform vec3 rim_from = vec3(0.80, 0.45, -0.10);  // The cold light from the sky opposite the sun.
 uniform float rim = 1.0;
@@ -51,6 +56,7 @@ void vertex() {
 	}
 	world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	height = VERTEX.y;
+	own_uv = CUSTOM0.xy;
 }
 
 // How high the threads, pores, wrinkles and dents stand, in metres.
@@ -73,7 +79,15 @@ void fragment() {
 	float light = step(0.95, kind);
 	float hidden = clamp(UV2.x, 0.0, 1.0) * (1.0 - light) * (1.0 - 0.35 * skin);
 
-	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
+	vec3 plain = COLOR.rgb;
+	float painted = 0.0;
+	if (own > 0.0) {
+		vec4 painting = texture(own_tex, own_uv);
+		painted = own * painting.a;
+		plain = mix(plain, (plain + 0.06) * 2.0 * painting.rgb - 0.06, painted);
+	}
+	vec3 c = pow(max(plain, vec3(0.0)), vec3(2.2));
+	float grain = 1.0 - 0.7 * painted;  // The painting already shows what a thing is made of.
 
 	// Weave, grain and scratches. The weave fades out before its threads get smaller than two pixels.
 	vec4 n = vec4(0.5);
@@ -81,7 +95,7 @@ void fragment() {
 	float stroke = 0.0;
 	// Folds, dents and locks as broad as a hand: what is left of the surface when the hero is small on the screen.
 	vec4 strokes = texture(paint_tex, UV * mix(vec2(1.05), vec2(0.80), armor)) - 0.5;
-	stroke = dot(strokes, vec4(cloth, leather, armor, hair)) * paint;
+	stroke = dot(strokes, vec4(cloth, leather, armor, hair)) * paint * (1.0 - painted);
 	c *= max(vec3(0.15), vec3(1.0 + stroke * (2.0 * cloth + 2.3 * leather + 2.6 * armor + 2.0 * hair)));
 	// Worn spots shine even on black iron and dark leather, where a mere change of brightness would drown.
 	c += max(stroke, 0.0) * (0.20 * armor * (vec3(0.62, 0.74, 1.0) + c) + 0.10 * leather * (vec3(0.9, 0.7, 0.5) + c) + 0.07 * (cloth + hair) * (vec3(0.7, 0.75, 0.9) + c));
@@ -91,13 +105,13 @@ void fragment() {
 		float weave = smoothstep(0.0055, 0.0020, px);
 		float twill = sin((UV.x + UV.y) * 380.0) * 0.6 + sin((UV.x - UV.y) * 380.0) * 0.4;
 		scratch = smoothstep(0.66, 0.80, n.b) * armor;
-		c *= 1.0 + 0.10 * twill * cloth * weave + 0.35 * scratch
-				+ (n.g - 0.5) * (0.30 * cloth + 0.42 * leather + 0.16 * armor + 0.05 * skin + 0.22 * hair);
+		c *= 1.0 + grain * (0.10 * twill * cloth * weave + 0.35 * scratch
+				+ (n.g - 0.5) * (0.30 * cloth + 0.42 * leather + 0.16 * armor + 0.05 * skin + 0.22 * hair));
 		if (hair + light < 0.5) {
 			float here = bump_at(UV, cloth, leather, armor, skin, weave);
 			float right = bump_at(UV + dFdx(UV), cloth, leather, armor, skin, weave);
 			float below = bump_at(UV + dFdy(UV), cloth, leather, armor, skin, weave);
-			NORMAL = bumped(NORMAL, VERTEX, right - here, below - here, relief * smoothstep(0.03, 0.012, px));
+			NORMAL = bumped(NORMAL, VERTEX, right - here, below - here, relief * grain * smoothstep(0.03, 0.012, px));
 		}
 	}
 	float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
