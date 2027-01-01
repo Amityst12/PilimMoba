@@ -115,6 +115,27 @@ func _run() -> void:
 		await _wait(0.3)
 		await _save("lobby_spells")
 		lobby._spell_book.visible = false
+		if "ready" in shot_list:  # A friend is here, and then the friend leads. The wish for a random hero.
+			var own: int = NetworkManager.local_id()
+			for spec: Array in [[77, "Dana", "yakir", false], [78, "Noam", NetworkManager.RANDOM, true]]:
+				NetworkManager.players[spec[0]] = NetworkManager._make_player(spec[0], spec[1], GameConst.TEAM_BLUE if spec[0] == 77 else GameConst.TEAM_RED, spec[2], false)
+				NetworkManager.players[spec[0]]["ready"] = spec[3]
+			var step := func(title: String) -> void:
+				NetworkManager.lobby_changed.emit()
+				await _wait(1.0)
+				await _save("ready_" + title)
+			await step.call("host_waits")
+			NetworkManager.players[77]["ready"] = true
+			await step.call("host_starts")
+			NetworkManager.leader = 77
+			NetworkManager.players[own]["champion"] = NetworkManager.RANDOM
+			lobby._select_preview(StringName(NetworkManager.RANDOM))
+			await step.call("guest_random")
+			NetworkManager.players[own]["ready"] = true
+			await step.call("guest_ready")
+			NetworkManager.leader = own
+			NetworkManager.players.erase(77)
+			NetworkManager.players.erase(78)
 		if "switch" in shot_list:  # Somebody runs through all heroes: what it costs, what lies on the screen, what is left.
 			for turn: int in range(2):
 				var costs: Array[String] = []
@@ -437,6 +458,8 @@ func _run() -> void:
 				await _charge(game, rig)
 			"angles":
 				await _angles(game, rig)
+			"strike":
+				await _charged_blow(game, rig)
 			"light":
 				await _light(game, rig)
 			"sides":
@@ -620,7 +643,7 @@ func _observe() -> void:
 			await _wait(0.1)
 		await _wait(1.6)
 		await _save("client_lobby")
-		(get_tree().current_scene as Lobby)._on_lock_in_pressed()
+		(get_tree().current_scene as Lobby)._on_start_pressed()
 		await _wait(0.5)
 		await _save("client_locked")
 		await _match_open()
@@ -2370,6 +2393,36 @@ func _charge(game: Game, rig: CameraRig) -> void:
 	print("CHARGE from %.2f" % (float(Engine.get_process_frames()) / 60.0))
 	await _wait(13.0)
 	print("CHARGE to %.2f" % (float(Engine.get_process_frames()) / 60.0))
+
+
+## The key that charges the next basic attack, and the blow (--hero=rogo).
+func _charged_blow(game: Game, rig: CameraRig) -> void:
+	game._spawn_queue.clear()
+	game._next_wave_time = 1e9
+	var hero: Champion = game.local_champion
+	var foe: Champion = game.champions.filter(func(c: Champion) -> bool: return c.team != hero.team)[0]
+	for c: Champion in game.champions:
+		c.brain = null
+		c.order_stop()
+		c.blink_to(Vector3(40.0 * Arena.team_sign(c.team), 0.0, float(c.net_id % 5)))
+	for c: Champion in [hero, foe]:
+		if c.dead:
+			c.respawn()
+	hero.ability_ranks = PackedInt32Array([3, 1, 1, 1])
+	hero.blink_to(Vector3(-0.9, 0.0, 0.0))
+	foe.blink_to(Vector3(1.0, 0.0, 0.0))
+	await _look(rig, Vector3.ZERO, 13.0)
+	await _wait(0.2)
+	hero._acquire_timer = INF
+	hero.try_cast(0, Vector3.ZERO, -1)
+	await _wait(0.5)
+	await _save("strike_ready")
+	hero.order_attack(foe)
+	while hero.status_flags & GameConst.FLAG_EMPOWERED:
+		await get_tree().process_frame
+	for i: int in range(3):
+		await _wait(0.05 if i == 0 else 0.12)
+		await _save("strike_%d" % i)
 
 
 ## One frozen moment of the same fight through several cameras: --cameras=yaw/pitch/fov/distance,...

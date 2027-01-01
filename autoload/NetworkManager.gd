@@ -22,6 +22,8 @@ const CONNECT_TIMEOUT: float = 8.0
 const COMEBACK_TRIES: int = 5
 const HOME: String = "In the same network"
 const COMEBACK_PAUSE: float = 2.0
+## Instead of the name of a hero: the host draws one when the match starts.
+const RANDOM: String = "random"
 const BOT_NAMES: Array[String] = ["Alma", "Bram", "Cora", "Dax", "Elin", "Finn", "Gwen", "Hugo", "Iris", "Juno"]
 
 var mode: Mode = Mode.NONE
@@ -58,6 +60,7 @@ var _host_said_bye: bool = false
 var _host_address: Array = ["", 0]
 var _keys: Dictionary = {}  # Host only: peer id -> secret number of that player's copy.
 var _away: Dictionary = {}  # Host only: secret number -> the entry of a player who left during this match.
+var _wardrobes: Dictionary = {}  # Host only: peer id -> {hero: [look, mastery]} of somebody who takes a random hero.
 var _next_bot_id: int = -1
 var _quit_after: float = -1.0
 var _screenshot_times: Array[float] = []
@@ -167,6 +170,7 @@ func close_connection() -> void:
 		OS.delay_msec(40)
 	mode = Mode.NONE
 	_keys.clear()
+	_wardrobes.clear()
 	_away.clear()
 	if peer != null and not (peer is OfflineMultiplayerPeer):
 		peer.close()
@@ -282,7 +286,36 @@ func request_team(team: int) -> void:
 func request_champion(champion_id: String) -> void:
 	Settings.last_champion = champion_id
 	Settings.save_settings()
-	_rpc_request_champion.rpc_id(1, champion_id, Settings.look_of(StringName(champion_id)), Profile.level(champion_id))
+	_send_champion()
+
+
+func _send_champion() -> void:
+	var wanted: String = Settings.last_champion
+	if wanted == RANDOM:
+		_rpc_request_champion.rpc_id(1, wanted, 0, 0, _wardrobe())
+	else:
+		_rpc_request_champion.rpc_id(1, wanted, Settings.look_of(StringName(wanted)), Profile.level(wanted))
+
+
+## The look and the mastery of this player for every hero.
+func _wardrobe() -> Dictionary:
+	var all: Dictionary = {}
+	for hero: StringName in ChampionDB.IDS:
+		all[String(hero)] = [Settings.look_of(hero), Profile.level(String(hero))]
+	return all
+
+
+func say_ready(ready_now: bool) -> void:
+	_rpc_say_ready.rpc_id(1, ready_now)
+
+
+## Who keeps the match from starting: everybody but the bots and the one who starts it.
+func not_ready() -> Array[String]:
+	var names: Array[String] = []
+	for id: int in players:
+		if id != leader and not bool(players[id]["bot"]) and not bool(players[id].get("ready", false)):
+			names.append(String(players[id]["name"]))
+	return names
 
 
 func request_spells(spells: PackedStringArray) -> void:
@@ -333,8 +366,39 @@ func start_match() -> void:
 	loaded_peers.clear()
 	_away.clear()
 	in_match = true
+	_draw_heroes()
 	_broadcast_lobby()
 	_rpc_load_game.rpc()
+
+
+## Whoever wants a random hero gets one now, if possible one whom nobody else has.
+func _draw_heroes() -> void:
+	var taken: Array = players.values().map(func(info: Dictionary) -> String: return String(info["champion"]))
+	for id: int in players:
+		if String(players[id]["champion"]) != RANDOM:
+			continue
+		var all: Array = ChampionDB.IDS.map(func(hero: StringName) -> String: return String(hero))
+		var free: Array = all.filter(func(hero: String) -> bool: return not taken.has(hero))
+		var hero: String = (free if not free.is_empty() else all).pick_random()
+		taken.append(hero)
+		var clothes: Dictionary = _wardrobe() if id == 1 and not dedicated else _wardrobes.get(id, {})
+		var own: Variant = clothes.get(hero)
+		var fits: bool = own is Array and (own as Array).size() == 2 and own[0] is int and own[1] is int
+		players[id]["champion"] = hero
+		players[id]["look"] = SkinDB.checked(hero, own[0]) if fits else 0
+		players[id]["mastery"] = clampi(own[1], 0, Profile.STEPS.size()) if fits else 0
+		players[id]["random"] = true
+
+
+## After a match everybody says again when they are ready, and a random hero is random again.
+func _tidy_lobby() -> void:
+	for info: Dictionary in players.values():
+		info["ready"] = false
+		if info.has("random"):
+			info.erase("random")
+			info["champion"] = RANDOM
+			info["look"] = 0
+			info["mastery"] = 0
 
 
 func return_to_lobby() -> void:
@@ -344,6 +408,7 @@ func return_to_lobby() -> void:
 		Game.current.cleanup_networked_entities()
 	await get_tree().create_timer(0.4).timeout
 	in_match = false
+	_tidy_lobby()
 	_broadcast_lobby()
 	_rpc_return_to_lobby.rpc()
 
@@ -361,6 +426,7 @@ func _on_peer_disconnected(id: int) -> void:
 	if in_match and _keys.has(id):
 		_away[_keys[id]] = players[id]
 	_keys.erase(id)
+	_wardrobes.erase(id)
 	players.erase(id)
 	if in_match:
 		peer_left.emit(id, player_name)
@@ -544,6 +610,7 @@ func _seat_latecomer(id: int, player_name: String, key: String) -> bool:
 		elif not _away.is_empty():
 			var gone: String = _away.keys()[0]
 			seat = _away[gone]
+			seat.erase("random")  # That was the wish of the one who left.
 			_away.erase(gone)
 	if seat.is_empty():
 		return false
@@ -583,7 +650,7 @@ func _rpc_lobby_state(state: Dictionary, match_running: bool, new_mode: String, 
 	in_match = match_running
 	if was_empty and not in_match:
 		_change_scene(LOBBY_SCENE)
-		_rpc_request_champion.rpc_id(1, Settings.last_champion, Settings.look_of(StringName(Settings.last_champion)), Profile.level(Settings.last_champion))
+		_send_champion()
 		_rpc_request_spells.rpc_id(1, Settings.last_spells)
 	lobby_changed.emit()
 
@@ -602,9 +669,14 @@ func _rpc_request_team(team: int) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func _rpc_request_champion(champion_id: String, look: int = 0, mastery: int = 0) -> void:
+func _rpc_request_champion(champion_id: String, look: int = 0, mastery: int = 0, wardrobe: Dictionary = {}) -> void:
 	var id: int = _sender()
-	if not multiplayer.is_server() or in_match or not players.has(id) or not ChampionDB.has_champion(StringName(champion_id)):
+	if not multiplayer.is_server() or in_match or not players.has(id):
+		return
+	if champion_id == RANDOM:
+		if wardrobe.size() <= ChampionDB.IDS.size():
+			_wardrobes[id] = wardrobe
+	elif not ChampionDB.has_champion(StringName(champion_id)):
 		return
 	players[id]["champion"] = champion_id
 	players[id]["look"] = SkinDB.checked(champion_id, look)
@@ -677,8 +749,16 @@ func _rpc_request_bot_champion(bot_id: int, champion_id: String) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
+func _rpc_say_ready(ready_now: bool) -> void:
+	var id: int = _sender()
+	if multiplayer.is_server() and not in_match and players.has(id) and bool(players[id].get("ready", false)) != ready_now:
+		players[id]["ready"] = ready_now
+		_broadcast_lobby()
+
+
+@rpc("any_peer", "call_local", "reliable")
 func _rpc_request_start() -> void:
-	if multiplayer.is_server() and _sender() == leader:
+	if multiplayer.is_server() and _sender() == leader and not_ready().is_empty():
 		start_match()
 
 
@@ -756,13 +836,13 @@ func _system_chat(text: String) -> void:
 
 
 func _make_player(id: int, player_name: String, team: int, champion_id: String, is_bot: bool) -> Dictionary:
-	if not ChampionDB.has_champion(StringName(champion_id)):
+	if champion_id != RANDOM and not ChampionDB.has_champion(StringName(champion_id)):
 		champion_id = String(ChampionDB.default_id())
 	var spells: PackedStringArray = Settings.last_spells if id == 1 and not dedicated else SpellDB.DEFAULT
 	if is_bot:
 		spells = PackedStringArray(["flash", ["snowball", "heal", "barrier", "ignite", "exhaust", "ghost"].pick_random()])
 	var look: int = randi() % SkinDB.PER_HERO if is_bot else Settings.look_of(StringName(champion_id)) if id == 1 and not dedicated else 0
-	return {"id": id, "name": player_name, "team": team, "champion": champion_id, "bot": is_bot, "spells": spells, "look": look,
+	return {"id": id, "name": player_name, "team": team, "champion": champion_id, "bot": is_bot, "spells": spells, "look": look, "ready": false,
 			"mastery": Profile.level(champion_id) if id == 1 and not dedicated else 0}
 
 

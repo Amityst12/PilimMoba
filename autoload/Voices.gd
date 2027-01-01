@@ -8,7 +8,7 @@ signal speaking(hero: String, moment: String, seconds: float)
 
 ## Title and hint in the recording booth, how much the line matters, and how long the hero waits before saying it again.
 const MOMENTS: Dictionary = {
-	"pick": ["Picked", "Somebody chooses you in the lobby", 1, 0.0],
+	"pick": ["Picked", "You choose this hero in the lobby", 1, 0.0],
 	"kill": ["Kill", "You beat an enemy", 3, 8.0],
 	"multi": ["Killing spree", "Three, four or five kills in a row", 5, 0.0],
 	"ult": ["Ultimate", "You use your R", 4, 15.0],
@@ -499,7 +499,9 @@ func _on_lobby_changed() -> void:
 	for id: int in NetworkManager.players:
 		if not bool(NetworkManager.players[id].get("bot", false)):
 			picks[id] = String(NetworkManager.players[id].get("champion", ""))
-			if _picks.has(id) and _picks[id] != picks[id] and not NetworkManager.in_match:
+			# Only whoever takes a hero hears him.
+			if id == NetworkManager.local_id() and _picks.has(id) and _picks[id] != picks[id] and not NetworkManager.in_match \
+					and picks[id] != NetworkManager.RANDOM:
 				say(picks[id], "pick")
 	_picks = picks
 	if NetworkManager.mode == NetworkManager.Mode.CLIENT and not _offered and picks.has(NetworkManager.local_id()):

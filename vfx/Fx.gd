@@ -685,6 +685,8 @@ static func play(kind: String, parent: Node, pos: Vector3, params: Dictionary) -
 			flash_light(parent, pos, color, 4.0, 5.0, 0.5)
 		"sparkle":
 			star(parent, pos, color, 1.0, 0.16)
+		"heavy_blow":
+			AbilityFx.heavy_blow(parent, pos, color)
 		"ram":
 			AbilityFx.ram(parent, pos, params.get("dir", Vector3.FORWARD), color)
 		_:

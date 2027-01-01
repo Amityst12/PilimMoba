@@ -1415,6 +1415,9 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 			Sfx.play_own(who, "hit", "slash", pos, -12.0 if who == "minion" else -5.0)
 		"impact":
 			Sfx.play_at("impact", pos, -5.0)
+		"heavy_blow":
+			shake_camera_at(pos, 0.25)
+			Sfx.play_own(who, "q", "impact", pos)
 		"ram":
 			shake_camera_at(pos, 0.3)
 			Sfx.play_own(who, "ram", "impact", pos)
@@ -1501,8 +1504,11 @@ func _rpc_ability_cast(champion_id: int, slot: int, pos: Vector3) -> void:
 	var ability: AbilityData = champion.get_ability(slot) if champion else null
 	if ability == null:
 		return
-	Sfx.play_own(String(champion.data.id), ["q", "w", "e", "r"][clampi(slot, 0, 3)],
-			"spell" if ability.is_ultimate else String(ability.cast_sound), pos)
+	if ability is StrikeAbility:
+		Sfx.play_at("buff", pos, -4.0)  # Its own sound belongs to the blow (see "heavy_blow").
+	else:
+		Sfx.play_own(String(champion.data.id), ["q", "w", "e", "r"][clampi(slot, 0, 3)],
+				"spell" if ability.is_ultimate else String(ability.cast_sound), pos)
 	champion.play_ability_animation(ability)
 	if ability is SelfBuffAbility:
 		Companion.call_for(champion, ability as SelfBuffAbility)  # Also in the dark: he may run into the light later.

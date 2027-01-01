@@ -143,6 +143,7 @@ var _dash: Dictionary = {}
 var _repath_timer: float = 0.0
 var _acquire_timer: float = 0.0
 var _stat_timer: float = 0.0
+var _strike: Dictionary = {}  # Server: the ability in the next basic attack (StrikeAbility) and its rank.
 var _gold_accumulator: float = 0.0
 
 @onready var nav_agent: NavigationAgent3D = $NavigationAgent3D
@@ -437,15 +438,24 @@ func _clear_actions() -> void:
 
 # --- Server simulation ---------------------------------------------------------------------
 
-func _server_tick(delta: float, now: float) -> void:
-	health = minf(max_health, health + health_regen * delta)
-	mana = minf(max_mana, mana + mana_regen * delta)
+## The gold that comes by itself, also while the hero is down.
+func _earn(delta: float) -> void:
 	_gold_accumulator += GameConst.PASSIVE_GOLD_PER_SEC * Game.current.rush() * delta
 	if _gold_accumulator >= 1.0:
 		var whole: int = int(_gold_accumulator)
 		gold += whole
 		gold_earned += whole
 		_gold_accumulator -= float(whole)
+
+
+func _dead_tick(delta: float) -> void:
+	_earn(delta)
+
+
+func _server_tick(delta: float, now: float) -> void:
+	health = minf(max_health, health + health_regen * delta)
+	mana = minf(max_mana, mana + mana_regen * delta)
+	_earn(delta)
 	if data.passive:
 		data.passive.on_tick(self, delta)
 	for perk: Perk in perks:
@@ -1170,6 +1180,13 @@ func _update_stat_block() -> void:
 
 # --- Combat hooks (server) --------------------------------------------------------------------
 
+## The next basic attack carries this ability, and the hero may strike at once.
+func charge_strike(ability: StrikeAbility, rank: int) -> void:
+	_strike = {"ability": ability, "rank": rank}
+	apply_status(GameConst.Status.EMPOWER, ability.compute_damage(self, rank), ability.lasts, self, ability.id)
+	_attack_ready_at = minf(_attack_ready_at, Game.current.game_time)
+
+
 func deliver_attack(target: Entity) -> void:
 	reveal_timer = 2.5
 	is_concealed = false
@@ -1181,8 +1198,14 @@ func deliver_attack(target: Entity) -> void:
 		bonus += data.passive.on_basic_attack(self, target)
 	for perk: Perk in perks:
 		bonus += perk.on_attack(self, target)
+	var saved: bool = not _strike.is_empty() and target.is_structure()  # A tower is not worth the charge.
+	var empower: float = 0.0 if saved else statuses.consume_empower()
+	if not saved:
+		if empower > 0.0 and not _strike.is_empty():
+			(_strike["ability"] as StrikeAbility).land(self, target, int(_strike["rank"]), empower)
+			empower = 0.0
+		_strike = {}
 	critting = crit > 0.0 and not target.is_structure() and randf() < crit
-	var empower: float = statuses.consume_empower()
 	if empower > 0.0 and Game.current:
 		Game.current.play_fx("impact", target.global_position, {"color": data.color, "radius": 1.0})
 	target.take_damage(attack_damage * (crit_damage if critting else 1.0) + bonus + empower, GameConst.DamageType.PHYSICAL, self, false)

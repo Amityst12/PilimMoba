@@ -152,8 +152,8 @@ func has_death_animation() -> bool:
 func trigger_attack(ranged: bool = false, duration: float = 0.26) -> void:
 	_second_swing = not _second_swing
 	var champion := _entity as Champion
-	if champion and champion.is_charged():
-		_second_swing = false  # The ram.
+	if champion and (champion.is_charged() or champion.status_flags & GameConst.FLAG_EMPOWERED):
+		_second_swing = false  # The ram, or the heavy blow.
 	var windup: float = clampf(duration, 0.1, 0.6)
 	_strike("attack" if _second_swing else "attack2", windup, windup)
 	if not ranged:
@@ -163,6 +163,8 @@ func trigger_attack(ranged: bool = false, duration: float = 0.26) -> void:
 ## Each kind of ability has its own move: a lunging strike for dashes, the weapon swing or shot for
 ## projectiles and beams, a blow around the champion for physical bursts, raised arms for the rest.
 func trigger_ability(ability: AbilityData) -> void:
+	if ability is StrikeAbility:
+		return  # The blow that follows at once is the move.
 	var area := ability as AreaAbility
 	var beam := ability as BeamAbility
 	var own: String = String(ability.id)

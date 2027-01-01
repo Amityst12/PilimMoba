@@ -163,6 +163,8 @@ func _simulate(delta: float) -> void:
 	if not dead:
 		_server_tick(delta, game.game_time)
 		_give_way()
+	else:
+		_dead_tick(delta)
 	shield = statuses.shield
 	status_flags = statuses.flags() | _extra_status_flags() | (0 if _burns.is_empty() else GameConst.FLAG_BURNING)
 	if statuses.dirty:
@@ -304,6 +306,11 @@ func get_display_name() -> String:
 
 
 ## Server simulation step (only called while alive and the match is running).
+## What goes on while the unit is down.
+func _dead_tick(_delta: float) -> void:
+	pass
+
+
 func _server_tick(_delta: float, _now: float) -> void:
 	pass
 

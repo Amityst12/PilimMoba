@@ -113,13 +113,18 @@ func _host() -> void:
 	_check(game.phase == Game.Phase.ENDED and game.winner_team == guest.team, "giving up does not end it")
 	await _wait(9.0)
 	var side: int = guest.team
+	var guest_id: int = guest.owner_peer_id
 	NetworkManager.return_to_lobby()
 	await _wait(3.0)
+	var other: Dictionary = NetworkManager.players[guest_id]
+	_check(other["champion"] == NetworkManager.RANDOM and bool(other["ready"]) and NetworkManager.not_ready().is_empty(), "the guest wants a random hero and is ready: %s" % [other])
 	NetworkManager.request_team(side)  # Both people in one team now: one asks, the other answers.
 	NetworkManager.start_match()
 	await _until(_playing, 40.0)
 	await _wait(5.0)
 	var second := Game.current
+	var drawn: Champion = second.champions.filter(func(c: Champion) -> bool: return c.owner_peer_id == other["id"])[0]
+	_check(second.champions.all(func(c: Champion) -> bool: return c == drawn or c.champion_id != drawn.champion_id), "a hero whom somebody else has: %s" % drawn.champion_id)
 	_check(second.local_champion.team == side, "the host is not in the team of the guest")
 	second.game_time = maxf(second.game_time, second.give_up.opens_at() + 1.0)
 	_check(await _until(func() -> bool: return int(second.give_up.vote.get("yes", 0)) == 1, 14.0), "nobody asks the host to give up: %s" % second.give_up.vote)
@@ -128,6 +133,8 @@ func _host() -> void:
 	second.give_up.say(true)
 	_check(second.phase == Game.Phase.ENDED and second.winner_team != side and bool(second.report.get("gave_up", false)), "two of two do not end it")
 	await _wait(4.0)
+	NetworkManager.return_to_lobby()
+	await _wait(2.5)
 
 
 # --- The guest --------------------------------------------------------------------------------------
@@ -293,11 +300,17 @@ func _guest() -> void:
 	_check(await _until(func() -> bool: return not NetworkManager.in_match, 15.0), "not back in the lobby")
 	_check(NetworkManager.players.size() == 8, "%d in the lobby" % NetworkManager.players.size())
 	_check(not GameConst.swapped, "the lobby shows the teams in the wrong colours")
+	_check(not bool(NetworkManager.local_player()["ready"]) and NetworkManager.not_ready() == [String(mine["name"])], "ready before he says so")
+	for id: StringName in ChampionDB.IDS:
+		Settings.looks[String(id)] = 1
+	NetworkManager.request_champion(NetworkManager.RANDOM)
+	NetworkManager.say_ready(true)
 	_check(await _until(func() -> bool: return Game.current != game and _playing(), 40.0), "the second match does not start")
 	await _wait(3.0)
 	var second := Game.current
 	_check(second.champions.size() == 8 and second.local_champion.items.is_empty() and second.local_champion.kills == 0 and second.rivals.is_empty(), "the second match begins with leftovers")
 	_check(second.local_champion.augment_offer.size() == 3, "no cards in the second match")
+	_check(ChampionDB.IDS.has(StringName(second.local_champion.champion_id)) and second.local_champion.look == 1, "the random hero: %s in look %d" % [second.local_champion.champion_id, second.local_champion.look])
 	# The host sits in the same team now.
 	_check(await _until(func() -> bool: return second.game_time >= second.give_up.opens_at(), 9.0), "the clock of the match does not reach a guest: %.1f" % second.game_time)
 	second.give_up.say(true)
@@ -306,3 +319,6 @@ func _guest() -> void:
 	second.give_up.say(false)  # Too late to change it.
 	_check(await _until(func() -> bool: return second.phase == Game.Phase.ENDED, 9.0) and bool(second.report.get("gave_up", false)), "the match goes on: %s" % second.give_up.vote)
 	_check(second.winner_team != second.local_champion.team, "whoever gives up wins")
+	_check(await _until(func() -> bool: return not NetworkManager.in_match, 12.0), "not back in the lobby after the second match")
+	var after: Dictionary = NetworkManager.local_player()
+	_check(after["champion"] == NetworkManager.RANDOM and not bool(after["ready"]) and int(after["look"]) == 0, "after the match it is not random again: %s" % [after])

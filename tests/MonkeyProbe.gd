@@ -87,8 +87,8 @@ func _in_lobby() -> void:
 	if _dice.randf() > 0.4:
 		return
 	_done += 1
-	var hero: String = String(_one_of(ChampionDB.IDS)) if _dice.randf() < 0.9 else "nobody"
-	match _dice.randi() % 9:
+	var hero: String = String(_one_of(ChampionDB.IDS)) if _dice.randf() < 0.8 else String(_one_of(["nobody", NetworkManager.RANDOM]))
+	match _dice.randi() % 10:
 		0: NetworkManager.request_team(_number(-1, 3))
 		1: NetworkManager.request_champion(hero)
 		2: NetworkManager.request_spells(PackedStringArray([_one_of(["snowball", "flash", "heal", "x", ""]), _one_of(["snowball", "flash", "heal", "x", ""])]))
@@ -96,6 +96,7 @@ func _in_lobby() -> void:
 		4: NetworkManager.request_mix()
 		5: NetworkManager.request_add_bot(_number(0, 3))
 		6: NetworkManager.request_remove(_number(-9, 9) if _dice.randf() < 0.5 else int(_one_of(NetworkManager.players.keys())))
+		9: NetworkManager.say_ready(_dice.randf() < 0.5)
 		7: NetworkManager.request_bot_champion(int(_one_of(NetworkManager.players.keys())), hero)
 		8: NetworkManager.send_chat(_one_of(WORDS).repeat(1 if _dice.randf() < 0.9 else 300))
 

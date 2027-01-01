@@ -97,7 +97,7 @@ func load_settings() -> void:
 	last_address = config.get_value("network", "address", last_address)
 	port = config.get_value("network", "port", port)
 	last_champion = config.get_value("player", "champion", last_champion)
-	if not ChampionDB.IDS.has(StringName(last_champion)):
+	if last_champion != NetworkManager.RANDOM and not ChampionDB.IDS.has(StringName(last_champion)):
 		last_champion = String(ChampionDB.default_id())
 	last_spells = SpellDB.checked(PackedStringArray(config.get_value("player", "spells", last_spells)))
 	last_mode = config.get_value("game", "mode", last_mode)

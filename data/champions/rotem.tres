@@ -51,7 +51,7 @@ target_effects = Array[ExtResource("2_status")]([SubResource("slow_q"), SubResou
 
 [sub_resource type="Resource" id="ability_w"]
 script = ExtResource("4_hunt")
-radius = 8.0
+radius = 9.2
 lasts = 8.0
 every = 0.9
 id = &"arias_hunt"
@@ -63,7 +63,7 @@ targeting = 2
 cast_range = 5.0
 cooldown = PackedFloat32Array(18, 17, 16, 15, 14)
 mana_cost = PackedFloat32Array(40, 40, 40, 40, 40)
-indicator_size = 8.0
+indicator_size = 9.2
 base_damage = PackedFloat32Array(16, 24, 32, 40, 48)
 ad_ratio = 0.2
 damage_type = 1
@@ -113,9 +113,9 @@ duration = 1.0
 
 [sub_resource type="Resource" id="ability_r"]
 script = ExtResource("6_flyover")
-behind = 6.0
-speed = 16.0
-delay = 0.3
+behind = 5.0
+speed = 22.0
+delay = 0.1
 body_radius = 2.2
 balls = 12
 strip_width = 8.0
@@ -129,7 +129,7 @@ icon = ExtResource("14_r")
 color = Color(0.72, 0.6, 1, 1)
 targeting = 1
 cast_range = 22.0
-cast_time = 0.3
+cast_time = 0.2
 max_rank = 3
 is_ultimate = true
 cooldown = PackedFloat32Array(110, 95, 80)

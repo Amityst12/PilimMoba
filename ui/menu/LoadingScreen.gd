@@ -173,6 +173,10 @@ func _plan_rehearsal(game: Game) -> void:
 		for ability: AbilityData in champion.data.abilities:
 			if ability is ConeAbility:
 				_rehearsal.append(func() -> void: AbilityFx.shout(stage, at, Vector3.RIGHT, 8.5, 70.0, ability.color))
+			if ability is StrikeAbility:
+				_rehearsal.append(func() -> void: Fx.play("heavy_blow", stage, at, {"color": ability.color}))
+				if _hero:
+					_rehearsal.append(func() -> void: AbilityFx.charged_fists(_hero, 0.3))
 			if _hero:
 				_rehearsal.append(func() -> void: AbilityFx.cast(_hero, ability))
 				if ability.id == &"jumbo_jet":

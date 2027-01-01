@@ -73,7 +73,7 @@ func _ready() -> void:
 	var mine := func(id: String) -> bool:
 		turn[0] += 1
 		return (turn[0] - 1) % parts == part if only.is_empty() else only.has(id)
-	var chapters: Dictionary = {"cards": _cards, "abilities": _abilities, "rain": _rain, "pilons": _pilons, "oran": _oran, "rotem": _rotem, "vote": _vote,
+	var chapters: Dictionary = {"cards": _cards, "gold": _gold, "rogo": _rogo, "abilities": _abilities, "rain": _rain, "pilons": _pilons, "oran": _oran, "rotem": _rotem, "vote": _vote,
 			"effects": _effects_shown, "sight": _sight, "shop": _shop, "profile": _profile, "updates": _updates, "colours": _colours, "strikes": _strikes, "talk": _talk, "hunting": _hunting, "camera": _camera}
 	for id: String in chapters:
 		if mine.call(id):
@@ -606,7 +606,7 @@ func _hunts(kit: ChampionData) -> void:
 	ability.execute(hero, 5, Vector3(3.0, 0.0, 0.0), null)
 	await _seconds(0.1)
 	_check(hunts.call().size() == 1, "%d hunts at the same time" % hunts.call().size())
-	_put(hero, Vector3(3.0, 0.0, -11.5))
+	_put(hero, Vector3(3.0, 0.0, -12.5))
 	await _seconds(0.1)
 	_check(hunts.call().is_empty(), "it goes on without him")
 	_causes.clear()
@@ -1211,6 +1211,74 @@ func _cards() -> void:
 	_check(bots == game.champions.size() - 1, "every bot picks a card, %d did" % bots)
 
 
+## The gold that comes by itself does not wait for a fallen hero.
+func _gold() -> void:
+	await _reset("gold")
+	var alive: int = hero.gold
+	await _seconds(5.0)
+	alive = hero.gold - alive
+	hero.take_damage(99999.0, TRUE, null, true)
+	hero.respawn_at = game.game_time + 30.0
+	await _seconds(0.2)
+	_check(hero.dead, "he does not fall")
+	var down: int = hero.gold
+	await _seconds(5.0)
+	down = hero.gold - down
+	_check(hero.dead, "he is up again too early")
+	_is(float(alive), GameConst.PASSIVE_GOLD_PER_SEC * game.rush() * 5.0, "gold in five seconds", 0.06)
+	_check(absi(down - alive) <= 1, "%d gold while he is down, %d while he stands" % [down, alive])
+	hero.respawn()
+	await _seconds(0.1)
+
+
+## Q charges the next basic attack.
+func _rogo() -> void:
+	await _reset("rogo")
+	_play_as("rogo")
+	hero.ability_ranks = PackedInt32Array([5, 5, 5, 3])
+	var ability := hero.get_ability(0) as StrikeAbility
+	_put(hero, Vector3.ZERO)
+	_put(second, Vector3(1.6, 0.0, 0.0))
+	_put(rival, Vector3(1.6, 0.0, 1.6))
+	await _seconds(0.05)
+	var full: float = _blow(0, second)
+	_causes.clear()
+	hero.order_attack(second)
+	await _until(func() -> bool: return _all(second) > 0.0, 3.0)
+	_check(_by(second, &"heavy_slam") == 0.0, "a blow without the key is charged")
+	var began: float = game.game_time
+	_check(hero._attack_ready_at > began + 0.3, "he may strike again at once without the key")
+	_check(hero.try_cast(0, Vector3(-5.0, 0.0, 0.0), -1) == "", "the key does nothing")
+	_check(hero.order == Champion.Order.ATTACK and hero.status_flags & GameConst.FLAG_EMPOWERED, "he forgets whom he was fighting, or nobody sees the charge")
+	await _until(func() -> bool: return _by(second, &"heavy_slam") > 0.0, 3.0)
+	_check(game.game_time - began < 0.6, "the charged blow comes after %.2f s" % (game.game_time - began))
+	_is(_by(second, &"heavy_slam"), full, "the charged blow", 0.03)
+	_check(second.statuses.slow_amount > 0.3 and _all(rival) == 0.0, "no slow, or somebody else is hit")
+	_check(not (hero.status_flags & GameConst.FLAG_EMPOWERED), "the charge stays")
+	await _seconds(2.0)
+	_is(_by(second, &"heavy_slam"), full, "one charged blow", 0.03)
+	hero.order_stop()
+	hero.cooldown_ends = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	hero.try_cast(0, Vector3.ZERO, -1)
+	await _seconds(ability.lasts + 0.2)
+	_causes.clear()
+	_check(not (hero.status_flags & GameConst.FLAG_EMPOWERED), "the charge never ends")
+	hero.order_attack(second)
+	await _until(func() -> bool: return _all(second) > 0.0, 3.0)
+	_check(_by(second, &"heavy_slam") == 0.0, "a lost charge still strikes")
+	hero.order_stop()
+	# A tower takes the plain blow and leaves the charge. A minion may die of it.
+	hero.cooldown_ends = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	hero.try_cast(0, Vector3.ZERO, -1)
+	hero.deliver_attack(_tower())
+	_check(not hero._strike.is_empty() and hero.status_flags & GameConst.FLAG_EMPOWERED, "a tower uses up the charge")
+	var minion: Minion = game.spawn_minion(Minion.MinionType.MELEE, rival.team, 0.0, Vector3(-1.5, 0.0, 0.0))
+	minion.health = 5.0
+	hero.deliver_attack(minion)
+	_check(hero._strike.is_empty() and (not is_instance_valid(minion) or minion.dead), "the minion stands")
+	await _seconds(0.2)
+
+
 # --- Abilities --------------------------------------------------------------------------------------
 
 ## Every ability of every hero does to an enemy, or to its owner, what its numbers promise.
@@ -1234,6 +1302,8 @@ func _abilities() -> void:
 			await _seconds(0.05)
 			_causes.clear()
 			_check(c.try_cast(slot, prey.global_position, prey.net_id) == "", "cannot be cast")
+			if ability is StrikeAbility:
+				c.order_attack(prey)
 			for i: int in range(120):
 				await get_tree().physics_frame
 				waiting = waiting.filter(func(kind: int) -> bool: return not prey.statuses.has_kind(kind))

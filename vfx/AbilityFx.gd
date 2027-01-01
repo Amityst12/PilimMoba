@@ -9,7 +9,7 @@ enum Shell { BUBBLE, SPIRIT, WALL, FACETS }
 
 const GROUND_SHADER: Shader = preload("res://assets/shaders/fx_ground.gdshader")
 const SHELL_SHADER: Shader = preload("res://assets/shaders/fx_shell.gdshader")
-const STATUS_LOOKS: Array[int] = [GameConst.FLAG_STUNNED, GameConst.FLAG_ROOTED, GameConst.FLAG_SLOWED, GameConst.FLAG_HASTED,
+const STATUS_LOOKS: Array[int] = [GameConst.FLAG_STUNNED, GameConst.FLAG_EMPOWERED, GameConst.FLAG_ROOTED, GameConst.FLAG_SLOWED, GameConst.FLAG_HASTED,
 		GameConst.FLAG_BURNING, GameConst.FLAG_WEAKENED, GameConst.FLAG_STASIS, GameConst.FLAG_STEADY]
 const STONE := Color(0.55, 0.62, 0.74)
 const PRISM := Color(1.0, 0.62, 0.86)
@@ -334,6 +334,8 @@ static func status(champion: Champion, flag: int) -> Node3D:
 		return PerkFx.status(champion, flag)
 	if flag == GameConst.FLAG_STUNNED:
 		return orbit(champion, "sun", 4, 0.55, champion.bar_height / champion.build - 0.25, 0.20, INF, 5.0, null, 0.0, false)
+	if flag == GameConst.FLAG_EMPOWERED:
+		return charged_fists(champion)
 	var node := Node3D.new()
 	champion.visual.add_child(node)
 	if flag == GameConst.FLAG_ROOTED:
@@ -736,6 +738,25 @@ static func dash_landing(champion: Champion, style: String, color: Color) -> voi
 
 # --- Ground areas ---------------------------------------------------------------------------------
 
+## They circle around him for as long as his next basic attack is charged.
+static func charged_fists(champion: Champion, seconds: float = INF) -> Orbit:
+	return orbit(champion, "fist", 2, 1.45, 1.35, 0.5, seconds, 5.0, shell_material(Shell.SPIRIT, Color(1.0, 0.32, 0.16)), 0.0, false)
+
+
+## Rogo's charged blow: a fist of iron comes down on whoever he strikes, and the ground cracks under it.
+static func heavy_blow(root: Node, pos: Vector3, color: Color) -> void:
+	var p := Vector3(pos.x, 0.0, pos.z)
+	var ember := Color(1.0, 0.32, 0.16)
+	var fist := drop(root, p, "fist", 1.9, 5.0, 0.09, 0.14, 0.25, shell_material(Shell.SPIRIT, ember))
+	Fx._auto_free(fist, 1.2)
+	ground(root, p, 2.9, Ground.CRACKS, Color(1.0, 0.25, 0.12), 0.1, 0.8, 0.9)
+	wall(root, p, 2.5, 1.7, color, 0.38)
+	Fx.star(root, p + Vector3(0.0, 1.7, 0.0), ember.lightened(0.35), 4.2, 0.24)
+	Fx.flash_light(root, p, ember, 4.0, 6.0, 0.3)
+	Fx.shards(root, p + Vector3(0.0, 0.4, 0.0), STONE, amount(18), 10.0, 0.30)
+	Fx.snow_puff(root, p + Vector3(0.0, 0.3, 0.0), amount(14), 4.5, 1.2)
+
+
 ## The wind-up of an area ability: `effect.delay` seconds until it hits.
 static func area_begin(effect: AreaEffect) -> void:
 	if Fx.is_headless() or Game.current == null:
@@ -745,10 +766,6 @@ static func area_begin(effect: AreaEffect) -> void:
 	var r: float = effect.radius
 	var d: float = effect.delay
 	match effect.style:
-		"heavy_slam":
-			for side: float in [-1.0, 1.0]:
-				var fist := drop(root, p + Vector3(side * r * 0.36, 0.0, 0.0), "fist", 1.15, 6.0, d, 0.35, side * 0.25)
-				Fx._auto_free(fist, d + 1.2)
 		"cataclysmic_crush":
 			var giant := drop(root, p, "fist", 2.9, 17.0, d, 0.55, 0.3)
 			var fire := Node3D.new()
@@ -855,12 +872,6 @@ static func area_hit(style: String, root: Node, pos: Vector3, r: float, color: C
 			erupt(root, p, "spike", amount(10), r, 0.95, 0.4)
 			Fx.shards(root, p + Vector3(0.0, 0.3, 0.0), STONE, amount(16), 8.0, 0.22)
 			Fx.snow_puff(root, p + Vector3(0.0, 0.3, 0.0), amount(16), 4.0, 1.1)
-		"heavy_slam":
-			ground(root, p, r * 1.1, Ground.CRACKS, Color(1.0, 0.25, 0.12), 0.14, 0.9, 0.9)
-			wall(root, p, r, 1.4, color, 0.4)
-			erupt(root, p, "spike", amount(8), r, 0.8, 0.3, null, 0.75)
-			Fx.shards(root, p + Vector3(0.0, 0.3, 0.0), STONE, amount(18), 9.0, 0.24)
-			Fx.snow_puff(root, p + Vector3(0.0, 0.3, 0.0), amount(18), 4.5, 1.2)
 		"cataclysmic_crush":
 			ground(root, p, r * 1.12, Ground.CRACKS, Color(1.0, 0.32, 0.06), 0.2, 1.7, 1.2)
 			wall(root, p, r * 1.02, 3.2, Color(1.0, 0.38, 0.08), 0.65)

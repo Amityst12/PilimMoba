@@ -339,8 +339,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("camera_lock"):
 		_rig.toggle_lock()
-		_game.announcement.emit("Camera locked" if _rig.locked else "Free camera: push the edge of the screen, %s goes back to your hero" % Keys.label("camera_center"),
-				Color(0.8, 0.85, 0.9), false)
 		return
 	var champion: Champion = _game.local_champion
 	if champion == null:

@@ -78,6 +78,12 @@ func _first() -> void:
 	NetworkManager.request_bot_champion(bots[0], "duckduck")
 	NetworkManager.request_remove(bots[1])
 	_check(await _until(func() -> bool: return _in_lobby(6) and NetworkManager.players[bots[0]]["champion"] == "duckduck", 5.0), "the tools for bots")
+	_check(NetworkManager.not_ready() == ["Second"], "who is not ready: %s" % [NetworkManager.not_ready()])
+	NetworkManager.request_start()
+	await get_tree().create_timer(1.0).timeout
+	_check(not NetworkManager.in_match, "the match starts without the second one")
+	NetworkManager.send_chat("ready?")
+	_check(await _until(func() -> bool: return NetworkManager.not_ready().is_empty(), 10.0), "the second one is never ready")
 	NetworkManager.request_start()
 	_check(await _until(func() -> bool: return _playing() and Game.current.local_champion != null, 60.0), "the leader cannot start")
 	_check(await _until(func() -> bool: return Game.current.phase == Game.Phase.ENDED, 30.0), "no end")
@@ -96,6 +102,10 @@ func _second() -> void:
 	NetworkManager.request_start()
 	await get_tree().create_timer(0.4).timeout
 	_check(not NetworkManager.in_match and NetworkManager.match_mode != "aram", "somebody who does not lead can decide")
+	var asked: Array[bool] = [false]
+	NetworkManager.chat_received.connect(func(_sender: String, _team: int, text: String) -> void: asked[0] = asked[0] or text == "ready?")
+	_check(await _until(func() -> bool: return asked[0], 30.0), "nobody asks")
+	NetworkManager.say_ready(true)
 	_check(await _until(func() -> bool: return _playing() and Game.current.local_champion != null, 60.0), "the first match")
 	_check(await _until(func() -> bool: return not NetworkManager.in_match, 60.0), "the first match does not end")
 	_check(await _until(func() -> bool: return NetworkManager.leads(), 30.0), "nobody leads after the first one left")

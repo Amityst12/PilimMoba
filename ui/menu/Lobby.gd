@@ -1,11 +1,13 @@
 class_name Lobby
 extends Node3D
 ## Champion select. The chosen champion stands in the snow in the middle; the teams are at the sides,
-## the champions, the bench and the start button at the bottom.
+## the champions and the start button at the bottom. Everybody but the one who starts the match says when they are ready.
 
 const SHADE: Shader = preload("res://assets/shaders/ui_shade.gdshader")
 const SLOT := Vector2(244.0, 66.0)
-const REROLLS: int = 2
+const READY_TINT := Color(0.50, 0.95, 0.60)
+const RANDOM := StringName(NetworkManager.RANDOM)
+const DICE: Texture2D = preload("res://assets/icons/ui/reroll.png")
 
 @onready var _ui: CanvasLayer = $UI
 
@@ -17,7 +19,9 @@ var _root: Control
 var _rows: Dictionary = {}            # team -> VBoxContainer
 var _counts: Dictionary = {}          # team -> Label
 var _join_buttons: Dictionary = {}    # team -> ForgedButton
-var _lock_in_button: ForgedButton
+var _start_button: ForgedButton       # Starts the match, or says that this player is ready.
+var _ready_label: Label
+var _could_start: bool = true
 var _status_label: Label
 var _chat_log: RichTextLabel
 var _chat_input: LineEdit
@@ -34,13 +38,6 @@ var _kit_row: HBoxContainer
 var _kit_slots: Array[AbilitySlot] = []
 var _kit_title: Label
 var _kit_text: Label
-var _timer_label: Label
-var _countdown: float = 30.0
-var _is_locked_in: bool = false
-var _team_bench: Array[StringName] = []
-var _rerolls_remaining: int = REROLLS
-var _bench_container: HBoxContainer
-var _reroll_btn: ForgedButton
 var _spell_slots: Array[AbilitySlot] = []
 var _spell_book: ForgedPanel
 var _spell_marks: Dictionary = {}     # spell id -> AbilitySlot in the book
@@ -63,7 +60,6 @@ func _ready() -> void:
 	NetworkManager.chat_received.connect(_on_chat)
 	NetworkManager.status_changed.connect(_on_status)
 	_refresh()
-	_update_bench_ui()
 	if NetworkManager.launch_options.has("autostart"):
 		get_tree().create_timer(0.4).timeout.connect(func() -> void:
 			if NetworkManager.is_host():
@@ -72,10 +68,6 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _countdown > 0.0:
-		_countdown = maxf(0.0, _countdown - delta)
-		_timer_label.text = str(ceili(_countdown))
-		_timer_label.modulate = Color(1.0, 0.45, 0.40) if _countdown <= 5.0 else Color.WHITE
 	_delay_wait -= delta
 	if _delay_wait <= 0.0:
 		_delay_wait = 1.0
@@ -134,9 +126,10 @@ func _build_header() -> void:
 	var heading := UI.outlined(UI.gild(UI.title("CHOOSE YOUR CHAMPION", 22), 34.0), 6)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place(heading, Rect2(340.0, 10.0, 600.0, 34.0))
-	_timer_label = UI.outlined(UI.title("30", 24, Color(1.0, 0.93, 0.76)), 6)
-	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(_timer_label, Rect2(836.0, 48.0, 108.0, 30.0))
+	_ready_label = UI.outlined(UI.label("", 15, UITheme.TEXT, true), 6)
+	_ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ready_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_place(_ready_label, Rect2(290.0, 50.0, 700.0, 24.0))
 	var mode: String = "PRACTICE"
 	if NetworkManager.mode == NetworkManager.Mode.HOST:
 		mode = "YOU HOST   PORT %d" % NetworkManager.host_port
@@ -259,24 +252,19 @@ func _build_center() -> void:
 	_search_input.text_changed.connect(func(_text: String) -> void: _filter_grid())
 	tools.add_child(_search_input)
 
-	var heroes: int = ChampionDB.IDS.size()
+	var heroes: int = ChampionDB.IDS.size() + 1  # And the dice.
 	_card_side = minf(74.0, floorf((740.0 - 2.0 * (heroes - 1)) / heroes))
 	var strip := UI.hbox(clampi(int((740.0 - _card_side * heroes) / (heroes - 1)), 2, 10))
 	strip.alignment = BoxContainer.ALIGNMENT_CENTER
 	_place(strip, Rect2(270.0, 556.0, 740.0, 92.0))
+	strip.add_child(_build_champ_card(null))
 	for id: StringName in ChampionDB.IDS:
 		var data: ChampionData = ChampionDB.get_champion(id)
 		if data:
 			strip.add_child(_build_champ_card(data))
 
-	_lock_in_button = ForgedButton.make("LOCK IN", _on_lock_in_pressed, Vector2(300.0, 52.0), 22, true)
-	_place(_lock_in_button, Rect2(490.0, 657.0, 300.0, 52.0))
-	_bench_container = UI.hbox(6)
-	_bench_container.alignment = BoxContainer.ALIGNMENT_END
-	_place(_bench_container, Rect2(276.0, 664.0, 204.0, 40.0))
-	_reroll_btn = ForgedButton.make("REROLL   %d" % _rerolls_remaining, _on_reroll_champion, Vector2(112.0, 40.0), 13)
-	_reroll_btn.tooltip_text = "A random champion. The one you had goes to the bench."
-	_place(_reroll_btn, Rect2(800.0, 663.0, 112.0, 40.0))
+	_start_button = ForgedButton.make("READY", _on_start_pressed, Vector2(300.0, 52.0), 22, true)
+	_place(_start_button, Rect2(490.0, 657.0, 300.0, 52.0))
 	_build_spells()
 	_build_modes()
 	_status_label = UI.outlined(UI.label("", 13, UITheme.TEXT, true), 5)
@@ -390,7 +378,9 @@ func _refresh_choices() -> void:
 		chip.disabled = not NetworkManager.leads() and id != NetworkManager.match_mode
 
 
+## Without a hero it is the card with the dice.
 func _build_champ_card(data: ChampionData) -> Button:
+	var id: StringName = data.id if data else RANDOM
 	var card := Button.new()
 	card.flat = true
 	card.focus_mode = Control.FOCUS_NONE
@@ -399,10 +389,10 @@ func _build_champ_card(data: ChampionData) -> Button:
 	for state: String in ["normal", "hover", "pressed"]:
 		card.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	var frame := AbilitySlot.make(_card_side)
-	frame.show_icon(data.portrait, data.color, "")
+	frame.show_icon(data.portrait if data else DICE, data.color if data else UITheme.GOLD, "")
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(frame)
-	var caption := UI.outlined(UI.label(data.display_name, 13, UITheme.TEXT, true), 5)
+	var caption := UI.outlined(UI.label(data.display_name if data else "Random", 13, UITheme.TEXT if data else UITheme.ACCENT, true), 5)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	caption.position = Vector2(0.0, 75.0)
@@ -417,12 +407,12 @@ func _build_champ_card(data: ChampionData) -> Button:
 		card.create_tween().tween_property(card, "scale", Vector2.ONE, 0.16).set_ease(Tween.EASE_OUT)
 	)
 	card.pressed.connect(func() -> void:
-		NetworkManager.request_champion(String(data.id))
-		_select_preview(data.id)
+		NetworkManager.request_champion(String(id))
+		_select_preview(id)
 		Sfx.play("click", -6.0)
 	)
-	_cards[data.id] = card
-	_frames[data.id] = frame
+	_cards[id] = card
+	_frames[id] = frame
 	return card
 
 
@@ -430,6 +420,12 @@ func _build_champ_card(data: ChampionData) -> Button:
 
 func _select_preview(champion_id: StringName) -> void:
 	_selected_preview_id = champion_id
+	var by_chance: bool = champion_id == RANDOM
+	_looks.visible = not by_chance
+	_crest.visible = not by_chance
+	if by_chance:
+		_show_chance()
+		return
 	var data: ChampionData = ChampionDB.get_champion(champion_id)
 	if data == null:
 		return
@@ -442,18 +438,8 @@ func _select_preview(champion_id: StringName) -> void:
 	_crest.show_level(rank, Profile.way(known))
 	_crest.tooltip_text = "%s: mastery %d, %s\n%s" % [data.display_name, rank, Profile.RANKS[rank],
 			"%d of %d points to the next level" % [known, Profile.STEPS[rank]] if rank < Profile.STEPS.size() else "%d points, the highest level" % known]
-	_name.text = data.display_name.to_upper()
-	_title.text = "%s   -   %s   -   %s" % [data.title, data.role, ["Easy to play", "Medium", "Hard to play"][clampi(data.difficulty - 1, 0, 2)]]
-	_name.pivot_offset = _name.size * 0.5
-	_name.scale = Vector2.ONE * 1.18
-	_name.modulate.a = 0.0
-	var tween := _name.create_tween().set_parallel()
-	tween.tween_property(_name, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tween.tween_property(_name, "modulate:a", 1.0, 0.25)
-
-	for slot: AbilitySlot in _kit_slots:
-		slot.queue_free()
-	_kit_slots.clear()
+	_show_name(data.display_name, "%s   -   %s   -   %s" % [data.title, data.role, ["Easy to play", "Medium", "Hard to play"][clampi(data.difficulty - 1, 0, 2)]])
+	_clear_kit()
 	if data.passive:
 		_add_kit_slot("P", data.passive.icon, UITheme.ICE, data.passive.display_name, data.passive.description)
 	for i: int in range(data.abilities.size()):
@@ -462,6 +448,36 @@ func _select_preview(champion_id: StringName) -> void:
 			_add_kit_slot(Keys.label("ability_" + "qwer"[i]), ability.icon, ability.color, ability.display_name, ability.description)
 	if data.passive:
 		_show_ability_desc("Passive   %s" % data.passive.display_name, data.passive.description, UITheme.ICE)
+
+
+## No hero yet: the match brings one.
+func _show_chance() -> void:
+	if _figure_tween:
+		_figure_tween.kill()
+	if _figure:
+		_figure.modulate.a = 0.0
+	if _painting:
+		_painting.show_painting("team")
+	_show_name("Random", "You get your hero when the match starts")
+	_clear_kit()
+	_show_ability_desc("Random hero", "One of the heroes that nobody else has taken, in the look you like on him. Nobody knows who it is before the match starts.", UITheme.GOLD)
+
+
+func _show_name(who: String, what: String) -> void:
+	_name.text = who.to_upper()
+	_title.text = what
+	_name.pivot_offset = _name.size * 0.5
+	_name.scale = Vector2.ONE * 1.18
+	_name.modulate.a = 0.0
+	var tween := _name.create_tween().set_parallel()
+	tween.tween_property(_name, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(_name, "modulate:a", 1.0, 0.25)
+
+
+func _clear_kit() -> void:
+	for slot: AbilitySlot in _kit_slots:
+		slot.queue_free()
+	_kit_slots.clear()
 
 
 func _add_kit_slot(key: String, texture: Texture2D, tint: Color, title: String, text: String) -> void:
@@ -484,6 +500,9 @@ func _show_ability_desc(title: String, text: String, tint: Color) -> void:
 func _filter_grid() -> void:
 	var query: String = _search_input.text.strip_edges().to_lower()
 	for id: StringName in _cards:
+		if id == RANDOM:
+			(_cards[id] as Button).visible = query.is_empty() and _current_role_filter == "ALL"
+			continue
 		var data: ChampionData = ChampionDB.get_champion(id)
 		(_cards[id] as Button).visible = (query.is_empty() or data.display_name.to_lower().contains(query)) \
 				and (_current_role_filter == "ALL" or data.role.to_upper() == _current_role_filter)
@@ -495,7 +514,7 @@ func _filter_grid() -> void:
 
 ## The painting shows every hero in his own colours. In any other look, and while the mouse is on a stone, he stands beside it.
 func _show_figure(look: int) -> void:
-	if _figure == null:
+	if _figure == null or _selected_preview_id == RANDOM:
 		return
 	var shown: bool = look > 0 or _looks.is_pointed()
 	var wanted: String = "%s %d" % [_selected_preview_id, look]
@@ -535,7 +554,7 @@ func _refresh() -> void:
 		(_join_buttons[team] as Control).visible = int(NetworkManager.local_player().get("team", team)) != team and members < GameConst.MAX_TEAM_SIZE
 
 	var mine: String = String(NetworkManager.local_player().get("champion", ChampionDB.default_id()))
-	if not ChampionDB.IDS.has(StringName(mine)):
+	if mine != NetworkManager.RANDOM and not ChampionDB.IDS.has(StringName(mine)):
 		mine = String(ChampionDB.default_id())
 		NetworkManager.request_champion(mine)
 	if mine != _mine_before:  # On the server of somebody else the own choice arrives a moment later.
@@ -544,17 +563,33 @@ func _refresh() -> void:
 
 	_refresh_choices()
 	_show_delays()
+	_refresh_ready()
+
+
+func _is_ready() -> bool:
+	return bool(NetworkManager.local_player().get("ready", false))
+
+
+## The big button, and the line under the heading that says whom everybody waits for.
+func _refresh_ready() -> void:
+	var missing: Array[String] = NetworkManager.not_ready()
+	var others: int = NetworkManager.players.values().filter(func(info: Dictionary) -> bool: return not bool(info["bot"]) and int(info["id"]) != NetworkManager.leader).size()
 	if NetworkManager.leads():
-		_lock_in_button.text = "START THE MATCH"
-		_lock_in_button.disabled = NetworkManager.players.is_empty()
+		var can_start: bool = missing.is_empty()
+		_start_button.text = "START THE MATCH" if can_start else "%d OF %d READY" % [others - missing.size(), others]
+		_start_button.disabled = not can_start
+		_start_button.set_strong(true)
+		if can_start and not _could_start:
+			Sfx.play("powerup", -8.0)  # The last one is ready.
+		_could_start = can_start
 	else:
-		_lock_in_button.text = _waiting() if _is_locked_in else "LOCK IN"
-		_lock_in_button.disabled = _is_locked_in
-
-
-func _waiting() -> String:
-	var who: String = NetworkManager.leader_name().to_upper()
-	return "WAITING FOR " + (who if who.length() in range(1, 11) else "THE START")
+		_start_button.text = "CANCEL READY" if _is_ready() else "READY"
+		_start_button.disabled = false
+		_start_button.set_strong(not _is_ready())
+	_ready_label.visible = others > 0
+	_ready_label.text = "Waiting for " + ", ".join(missing) if not missing.is_empty() \
+			else "Everybody is ready" if NetworkManager.leads() else "Everybody is ready, %s starts the match" % NetworkManager.leader_name()
+	_ready_label.add_theme_color_override("font_color", UITheme.TEXT if not missing.is_empty() else READY_TINT)
 
 
 ## A slot that nobody took yet. The one who leads the lobby fills it with a bot.
@@ -584,7 +619,9 @@ func _build_player_row(info: Dictionary, team: int) -> Control:
 	var is_local: bool = int(info["id"]) == NetworkManager.local_id()
 	var is_bot: bool = bool(info.get("bot", false))
 	var id := StringName(info.get("champion", ChampionDB.default_id()))
-	var data: ChampionData = ChampionDB.get_champion(id)
+	var by_chance: bool = id == RANDOM
+	var data: ChampionData = null if by_chance else ChampionDB.get_champion(id)
+	var is_ready: bool = not is_bot and bool(info.get("ready", false)) and int(info["id"]) != NetworkManager.leader
 	var row := ForgedPanel.make(0, 9.0, 0.0, Color(GameConst.team_color(team), 0.30))
 	row.custom_minimum_size = SLOT
 	row.dress("border", 1.6)
@@ -597,9 +634,14 @@ func _build_player_row(info: Dictionary, team: int) -> Control:
 		var art := UI.splash_strip(data, Vector2(170.0, SLOT.y - 6.0), 1.75, Vector2(0.60 if is_blue else 0.40, 0.50), Vector3(0.55, 0.06, 0.0) if is_blue else Vector3(0.06, 0.55, 0.0))
 		art.position = Vector2(SLOT.x - 173.0 if is_blue else 3.0, 3.0)
 		inside.add_child(art)
+	elif by_chance:
+		var dice := UI.texture_rect(DICE, Vector2(SLOT.y - 6.0, SLOT.y - 6.0))
+		dice.position = Vector2(SLOT.x - SLOT.y - 34.0 if is_blue else 40.0, 3.0)
+		dice.size = Vector2(SLOT.y - 6.0, SLOT.y - 6.0)
+		inside.add_child(dice)
 	var align: int = HORIZONTAL_ALIGNMENT_LEFT if is_blue else HORIZONTAL_ALIGNMENT_RIGHT
 	var who := UI.outlined(UI.label(String(info["name"]), 16, UITheme.ACCENT if is_local else Color.WHITE, true), 6)
-	var what := UI.outlined(UI.label((data.display_name if data else String(id)) + ("   bot" if is_bot else ("   you" if is_local else "") + ("   leads" if int(info["id"]) == NetworkManager.leader and not NetworkManager.is_offline() else "")), 13, (data.color if data else UITheme.TEXT).lightened(0.45), true), 5)
+	var what := UI.outlined(UI.label((data.display_name if data else "Random" if by_chance else String(id)) + ("   bot" if is_bot else ("   you" if is_local else "") + ("   leads" if int(info["id"]) == NetworkManager.leader and not NetworkManager.is_offline() else "")), 13, (data.color if data else UITheme.TEXT).lightened(0.45), true), 5)
 	for spec: Array in [[who, 9.0, 24.0], [what, 34.0, 20.0]]:
 		var text := spec[0] as Label
 		text.horizontal_alignment = align
@@ -607,6 +649,11 @@ func _build_player_row(info: Dictionary, team: int) -> Control:
 		text.position = Vector2(12.0, spec[1])
 		text.size = Vector2(SLOT.x - 24.0, spec[2])
 		inside.add_child(text)
+	if is_ready:
+		what.text += "   ready"
+		what.add_theme_color_override("font_color", READY_TINT)
+		row.dress("border", 2.4)
+		row.dress("gold", READY_TINT)
 	if not is_bot:
 		var delay := UI.outlined(UI.label("", 11, UITheme.TEXT, true), 5)
 		delay.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if is_blue else HORIZONTAL_ALIGNMENT_LEFT
@@ -651,16 +698,16 @@ func _tool(glyph: String, hint: String, action: Callable) -> Button:
 
 # --- Actions and messages ---------------------------------------------------------------------
 
-func _on_lock_in_pressed() -> void:
-	Sfx.play("announce", -2.0)
-	_is_locked_in = true
+func _on_start_pressed() -> void:
 	if NetworkManager.leads():
+		Sfx.play("announce", -2.0)
 		NetworkManager.request_start()
-	else:
-		_lock_in_button.text = _waiting()
-		_lock_in_button.disabled = true
-		if _painting:
-			_painting.cheer(_selected_preview_id)
+		return
+	var now_ready: bool = not _is_ready()
+	Sfx.play("announce" if now_ready else "click", -4.0)
+	NetworkManager.say_ready(now_ready)
+	if now_ready and _painting and _selected_preview_id != RANDOM:
+		_painting.cheer(_selected_preview_id)
 
 
 func _on_chat(sender: String, team: int, text: String) -> void:
@@ -702,59 +749,3 @@ func _on_status(text: String, is_error: bool) -> void:
 
 func _on_leave() -> void:
 	NetworkManager.leave()
-
-
-func _update_bench_ui() -> void:
-	for child: Node in _bench_container.get_children():
-		child.queue_free()
-	if _team_bench.is_empty():
-		return
-	var caption := UI.outlined(UI.title("BENCH", 13, UITheme.GOLD), 4)
-	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_bench_container.add_child(caption)
-	for id: StringName in _team_bench:
-		var data: ChampionData = ChampionDB.get_champion(id)
-		if data == null:
-			continue
-		var button := Button.new()
-		button.flat = true
-		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(38.0, 38.0)
-		button.tooltip_text = "Take %s from the bench" % data.display_name
-		var badge := HeroBadge.make(38.0, 0.0, UITheme.GOLD, false)
-		badge.face.texture = data.portrait
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		button.add_child(badge)
-		button.pressed.connect(func() -> void: _on_swap_from_bench(id))
-		_bench_container.add_child(button)
-
-
-func _on_reroll_champion() -> void:
-	if _rerolls_remaining <= 0:
-		return
-	if not _selected_preview_id.is_empty() and not _team_bench.has(_selected_preview_id):
-		_team_bench.append(_selected_preview_id)
-	var candidates: Array = ChampionDB.IDS.filter(func(id: StringName) -> bool: return id != _selected_preview_id and not _team_bench.has(id))
-	if candidates.is_empty():
-		candidates = ChampionDB.IDS.filter(func(id: StringName) -> bool: return id != _selected_preview_id)
-	if candidates.is_empty():
-		return
-	var rolled: StringName = candidates.pick_random()
-	_rerolls_remaining -= 1
-	_reroll_btn.text = "REROLL   %d" % _rerolls_remaining
-	_reroll_btn.disabled = _rerolls_remaining <= 0
-	NetworkManager.request_champion(String(rolled))
-	_select_preview(rolled)
-	_update_bench_ui()
-	Sfx.play("powerup", -6.0)
-
-
-func _on_swap_from_bench(bench_id: StringName) -> void:
-	var old: StringName = _selected_preview_id
-	_team_bench.erase(bench_id)
-	if not old.is_empty() and not _team_bench.has(old):
-		_team_bench.append(old)
-	NetworkManager.request_champion(String(bench_id))
-	_select_preview(bench_id)
-	_update_bench_ui()
-	Sfx.play("click", -4.0)

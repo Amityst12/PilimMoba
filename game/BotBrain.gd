@@ -378,6 +378,9 @@ func _try_ability(slot: int, target: Entity, enemies: Array, now: float, committ
 				# Gap close only when the target is just out of attack range and low.
 				if not committed or target_hp > 0.5 or distance < champion.attack_range + 1.0 or distance > champion.attack_range + 6.0:
 					return false
+	elif ability is StrikeAbility:
+		if champion.edge_distance_to(target) > champion.attack_range + 0.8:
+			return false
 	elif ability is SelfBuffAbility:
 		if distance > 7.0 or champion.health_fraction() > 0.85:
 			return false
