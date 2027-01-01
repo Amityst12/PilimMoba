@@ -8,7 +8,8 @@ What is kept is how much brighter or darker the painting is than the plain colou
 shape.npz is the model the paintings were made on. After build_champions.py has made a hero anew, `bake` alone is enough: pieces that
 have moved take their paint along. Draw new bases only together with new paintings.
 
-`units` stands for the elephants of the lane and the baby mammoth: they share two pictures, front and back (see GROUPS)."""
+`units` stands for the elephants of the lane and the baby mammoth: they share two pictures, front and back (see GROUPS).
+`towers` stands for the tower and the nexus: one picture, from where the camera of the match always looks."""
 import json, os, struct, sys, zlib
 from concurrent.futures import ProcessPoolExecutor
 
@@ -43,7 +44,8 @@ HEROES = {
 }
 
 # Several small models in one picture: file, then who stands where in it. Each one: column, size in the picture, and its parts with their
-# places at rest as in MinionModel.gd and PoroCritter.gd (a fourth number of -1 mirrors the part).
+# places at rest as in MinionModel.gd and PoroCritter.gd (a fourth number of -1 mirrors the part). Last, the pictures: name, turn and height
+# of the view. Buildings are drawn as small as heroes, since everything below is measured for those.
 GROUPS = {
 	"units": ("units.glb", (
 		(0, 1.0, (("melee_body", 0, 0, 0), ("melee_arm", .36, .80, 0), ("unit_leg", -.17, .32, 0), ("unit_leg", .17, .32, 0))),
@@ -51,10 +53,14 @@ GROUPS = {
 		(1, .70, (("siege_body", 0, 0, 0), ("siege_head", 0, 1.30, -.80), ("siege_leg", .31, .80, -.5), ("siege_leg", -.31, .80, -.5), ("siege_leg", .31, .80, .5), ("siege_leg", -.31, .80, .5))),
 		(1, .75, (("pilon_body", 0, 0, 0), ("pilon_head", 0, .62, -.30), ("pilon_ear", .23, .74, -.38), ("pilon_ear", -.23, .74, -.38, -1),
 			("pilon_leg", -.18, .28, -.2), ("pilon_leg", -.18, .28, .28), ("pilon_leg", .18, .28, -.2), ("pilon_leg", .18, .28, .28))),
-	)),
+	), (("front", 180, 28), ("back", 0, 28))),
+	"towers": ("env.glb", (
+		(0, .28, (("tower", 0, 0, 0),)),
+		(1, .28, (("nexus", 0, 0, 0),)),
+	), (("front", -45, 50),)),          # CameraRig.gd: turned by 45 degrees and never otherwise, 56 up; a little lower shows more of the walls.
 }
 FLAG = np.array([.25, .62, 1.0])             # The colour of the team in the pictures.
-MADE_OF = {"cloth": LEATHER, "team_char": CLOTH, "armor": ARMOR, "team_glow": GLOW}
+MADE_OF = {"cloth": LEATHER, "team_char": CLOTH, "armor": ARMOR, "team_glow": GLOW, "stone": LEATHER, "metal": ARMOR, "team_crystal": GLOW}
 
 
 def read(path):
@@ -95,12 +101,13 @@ class Shape:
 	@classmethod
 	def group(cls, name):
 		"""All models of a group beside each other as one shape. Every part of every copy counts as a bone of its own."""
-		file, people = GROUPS[name]
+		file, people, looks = GROUPS[name]
 		j, b = read(os.path.join(ROOT, "assets", "models", file))
 		mesh = {m["name"]: m["primitives"] for m in j["meshes"]}
 		s = cls.__new__(cls)
 		P, NN, C, H, B, I, s.bones, s.views, count = [], [], [], [], [], [], [], {}, 0
-		sides, ups = [axes(yaw, 28)[0] for yaw in (180,)][0], [axes(yaw, 28)[1] for yaw in (180, 0)]
+		ups = [axes(yaw, up)[1] for _, yaw, up in looks]
+		side = axes(*looks[0][1:])[0] if len(looks) == 1 else np.array([1, 0, 0])       # Along this they stand beside each other.
 		left, high = {}, {}
 		for who, (column, size, parts) in enumerate(people):
 			mine = []
@@ -120,16 +127,16 @@ class Shape:
 					count += len(x)
 			x = np.concatenate(mine)
 			lo, hi = min((x @ u).min() for u in ups), max((x @ u).max() for u in ups)
-			wide = np.abs(x[:, 0]).max()
+			wide = np.abs(x @ side).max()
 			down = high.get(column, 0) + hi + .06
 			high[column] = down - lo
 			left[column] = max(left.get(column, 0), wide)
 			for k in range(1, len(mine) + 1):        # Up and down in the world is up and down in both pictures.
-				P[-k] = P[-k] + np.array([0, -down / np.cos(np.radians(28)), 0])
+				P[-k] = P[-k] + np.array([0, -down / np.cos(np.radians(looks[0][2])), 0])
 				P[-k] = np.c_[P[-k], np.full(len(P[-k]), column)]
 		P = np.concatenate(P)
 		gap = (left[0] + left[1] + .06) / 2
-		s.P = P[:, :3] + np.where(P[:, 3:] == 0, -gap, gap) * np.array([1, 0, 0])
+		s.P = P[:, :3] + np.where(P[:, 3:] == 0, -gap, gap) * side
 		s.N, s.C, s.H, s.B, s.I = (np.concatenate(k) for k in (NN, C, H, B, I))
 		s.number()
 		return s
@@ -218,7 +225,7 @@ def draw(P, I, view, n):
 
 def frame_views(s, hero):
 	"""Chooses what each picture shows."""
-	for v, yaw, up in (("front", 180, 28), ("back", 0, 28), ("face", 180, 8))[:2 if hero in GROUPS else 3]:
+	for v, yaw, up in GROUPS[hero][2] if hero in GROUPS else (("front", 180, 28), ("back", 0, 28), ("face", 180, 8)):
 		P = s.P
 		r, u, b = axes(yaw, up)
 		if v == "face":

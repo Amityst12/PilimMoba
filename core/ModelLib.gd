@@ -41,6 +41,9 @@ const CHAR_PARAMS: Dictionary = {
 	"team_glow": [0.0, 0.4, 0.0, 2.2],
 }
 
+## Buildings with a painting of their own (tools/paint_hero.py towers), as soon as there is one: model -> assets/textures/own_<name>.webp
+const PAINTED_PROPS: Dictionary = {"tower": "towers", "nexus": "towers"}
+
 static var _kits: Dictionary = {}
 static var _materials: Dictionary = {}
 static var _side_shaders: Dictionary = {}
@@ -72,12 +75,27 @@ static func instance(kit: String, node_name: String, team: int = 0) -> MeshInsta
 	var node := MeshInstance3D.new()
 	node.name = node_name
 	node.mesh = mesh(kit, node_name)
-	if team != 0:
-		for i: int in range(node.mesh.get_surface_count()):
-			var key: String = node.mesh.get_meta("mat_%d" % i, "stone")
-			if key.begins_with("team_"):
+	var painting: String = PAINTED_PROPS.get(node_name, "")
+	if painting != "" and not ResourceLoader.exists("res://assets/textures/own_%s.webp" % painting):
+		painting = ""
+	for i: int in range(node.mesh.get_surface_count()):
+		var key: String = node.mesh.get_meta("mat_%d" % i, "stone")
+		if key.begins_with("team_"):
+			if team != 0:
 				node.set_surface_override_material(i, material(key, team))
+		elif painting != "" and PROP_PARAMS.has(key):
+			node.set_surface_override_material(i, _painted_prop(key, painting))
 	return node
+
+
+static func _painted_prop(key: String, painting: String) -> Material:
+	var id: String = "%s_own_%s" % [key, painting]
+	if not _materials.has(id):
+		var m := material(key).duplicate() as ShaderMaterial
+		m.set_shader_parameter("own_tex", load("res://assets/textures/own_%s.webp" % painting))
+		m.set_shader_parameter("own", 1.0)
+		_materials[id] = m
+	return _materials[id]
 
 
 ## Same as `instance`, with the character shader (rim light, hit-flash friendly) on every surface.
