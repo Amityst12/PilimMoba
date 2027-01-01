@@ -25,9 +25,11 @@ duration = 2.0
 [sub_resource type="Resource" id="Resource_ui56j"]
 script = ExtResource("15_strike")
 lasts = 5.0
+splash_radius = 2.5
+splash_part = 0.6
 id = &"heavy_slam"
 display_name = "Heavy Slam"
-description = "Charges his fist: the next basic attack comes at once, hits much harder and slows. Towers do not use up the charge."
+description = "Charges his fist: the next basic attack comes at once, hits much harder and slows, and the shock also hurts everybody around the target. Towers do not use up the charge."
 icon = ExtResource("2_em057")
 color = Color(0.9, 0.2, 0.2, 1)
 targeting = 0

@@ -309,7 +309,7 @@ func _use_waveclear(minion: Minion, now: float) -> void:
 		return
 	for slot: int in [0, 2]:
 		var ability: AbilityData = champion.get_ability(slot)
-		if ability is AreaAbility or (ability is ProjectileAbility and (ability as ProjectileAbility).pierce):
+		if ability is AreaAbility or ability is StrikeAbility or (ability is ProjectileAbility and (ability as ProjectileAbility).pierce):
 			if _try_ability(slot, minion, [], now, false):
 				_next_cast_time = now + 1.5
 				return
