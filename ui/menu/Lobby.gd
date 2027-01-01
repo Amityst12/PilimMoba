@@ -190,6 +190,9 @@ func _build_chat() -> void:
 	_chat_input.add_theme_font_size_override("font_size", 13)
 	_chat_input.text_submitted.connect(_on_send_chat)
 	_chat_input.keep_editing_on_text_submit = true  # The next line follows without the mouse.
+	_chat_input.editing_toggled.connect(func(on: bool) -> void:
+		if not on and _chat_input.has_focus():
+			_chat_input.release_focus())  # Escape leads out of the line at the first press.
 	box.add_child(_chat_input)
 
 

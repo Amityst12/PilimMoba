@@ -39,6 +39,15 @@ func _until(what: Callable, seconds: float) -> bool:
 	return false
 
 
+func _press(key: Key) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.physical_keycode = key
+		event.pressed = down
+		get_viewport().push_input(event)
+
+
 func _check(ok: bool, what: String) -> void:
 	_checks += 1
 	if not ok:
@@ -131,6 +140,24 @@ func _guest() -> void:
 	NetworkManager.request_champion("duckduck")
 	NetworkManager.request_spells(PackedStringArray(["ghost", "barrier"]))
 	NetworkManager.send_chat("שלום לכולם")
+	# The keyboard: Enter leads to the chat, two lines in a row without the mouse, Escape leads out of it.
+	await _until(func() -> bool: return get_tree().current_scene is Lobby, 2.0)
+	var lobby := get_tree().current_scene as Lobby
+	_check(lobby != null, "no lobby on the screen of a guest: %s" % get_tree().current_scene)
+	if lobby != null:
+		var line: LineEdit = lobby._chat_input
+		_press(KEY_ENTER)
+		await _wait(0.1)
+		_check(line.has_focus(), "Enter does not lead to the chat of the lobby")
+		for text: String in ["first line", "second line"]:
+			line.text = text
+			_press(KEY_ENTER)
+			await _wait(0.1)
+			_check(line.has_focus() and line.text.is_empty(), "after a line the chat is closed or still full: '%s'" % line.text)
+		_press(KEY_ESCAPE)
+		await _wait(0.1)
+		_check(not line.has_focus() and get_tree().current_scene == lobby, "Escape does not lead out of the chat")
+		_check(await _until(func() -> bool: return _words.has("first line") and _words.has("second line"), 2.0), "what is typed in the lobby does not come back: %s" % [_words])
 	await _wait(1.2)
 	_check(await _until(func() -> bool: return NetworkManager.delay(multiplayer.get_unique_id()) > 0, 4.0), "no delay told")
 	var mine: Dictionary = NetworkManager.players[multiplayer.get_unique_id()]

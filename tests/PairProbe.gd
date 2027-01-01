@@ -10,6 +10,7 @@ var _last: Dictionary = {}
 var _speed: Dictionary = {}
 var _worst: Dictionary = {}
 var _flips: Dictionary = {}
+var _where: Dictionary = {}  # Hero and second -> jumps and turns, to find the moment in which something jerks.
 var _seen: Dictionary = {"steps": 0, "jumps": 0, "flips": 0, "orders": 0, "walked": 0.0, "elephants": 0, "casts": 0, "swings": 0}
 
 
@@ -33,6 +34,7 @@ func _ready() -> void:
 		await _play(Game.current)
 		set_process(false)
 		print("PAIRPROBE ", JSON.stringify(_seen))
+		print("PAIRPROBE where ", JSON.stringify(_where))
 		print("PAIRPROBE turns ", JSON.stringify(_flips), " jumps ", JSON.stringify(_worst))
 	get_tree().quit()
 
@@ -83,6 +85,10 @@ func _process(delta: float) -> void:
 			var before: Vector3 = _speed.get(entity.net_id, Vector3.ZERO)
 			_seen["steps"] += 1
 			var kind: String = "hero" if entity is Champion else "minion"
+			if entity is Champion and (speed.length() > 22.0 or (speed.length() > 1.5 and before.length() > 1.5 and speed.dot(before) < 0.0)):
+				var moment: String = "%s %.1f" % [(entity as Champion).champion_id, game.game_time]
+				var sum: Array = _where.get(moment, [0, 0, 0.0, 0.0])
+				_where[moment] = [int(sum[0]) + int(speed.length() > 22.0), int(sum[1]) + int(speed.dot(before) < 0.0), snappedf(maxf(sum[2], speed.length()), 0.1), snappedf(entity.net_velocity.length(), 0.1)]
 			if speed.length() > 22.0:
 				_seen["jumps"] += 1
 				_seen["jump_" + kind] = int(_seen.get("jump_" + kind, 0)) + 1
