@@ -237,10 +237,10 @@ def tufts(b, c, r, n, lo, hi, l0, l1, col, tilt=0):
         a, h = math.tau * k * .618, lo + (hi - lo) * (k + .5) / n
         w = math.sqrt(max(0.0, 1 - h * h))
         l = rng.uniform(l0, l1)
-        b.add(turn([(.03, .03), (.062, -l * .25), (.046, -l * .65), (0, -l)], 8, 6, 1, .55), T(c[0] + math.cos(a) * w * r[0], c[1] + math.sin(a) * w * r[1], c[2] + h * r[2]) @ R('Z', math.degrees(a) + 90) @ R('X', tilt + 38 * h + rng.uniform(-10, 10)), mix(col, FUR_D, rng.random() * .35), "cloth", angle=100)
+        b.add(turn([(.03, .03), (.062, -l * .25), (.046, -l * .65), (0, -l)], 8, 6, 1, .55), T(c[0] + math.cos(a) * w * r[0], c[1] + math.sin(a) * w * r[1], c[2] + h * r[2]) @ R('Z', math.degrees(a) + 90) @ R('X', tilt + (38 * h if h < 0 else -math.degrees(math.asin(h))) - 5 + rng.uniform(-5, 5)), mix(col, FUR_D, rng.random() * .35), "cloth", angle=100)
 b = Builder("pilon_body")
 b.add(ball(.36, .44, .34, 28, 18), T(0, -.08, .46), grad(FUR_L, FUR, .2, .5), "cloth")
-tufts(b, (0, -.08, .46), (.345, .425, .33), 88, -.55, .42, .15, .22, FUR)
+tufts(b, (0, -.08, .46), (.345, .425, .33), 120, -.55, .93, .15, .22, FUR)
 b.add(soft([(0, -.48, .52), (0, -.60, .44), (0, -.62, .32)], [.035, .028, .02], 10, 10), None, FUR_D, "cloth")
 b.add(ball(.05, .05, .07, 8, 6), T(0, -.62, .28), FUR_D, "cloth")
 b.shade(ao=.5, dist=.3).object()
