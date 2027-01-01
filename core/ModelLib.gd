@@ -85,7 +85,7 @@ static func character_instance(kit: String, node_name: String, team: int = 0) ->
 	var node := instance(kit, node_name)
 	for i: int in range(node.mesh.get_surface_count()):
 		var key: String = node.mesh.get_meta("mat_%d" % i, "cloth")
-		node.set_surface_override_material(i, character_material("hide" if kit == "units" and key == "cloth" else key, team))
+		node.set_surface_override_material(i, character_material("hide" if kit == "units" and key == "cloth" else key, team, kit))
 	return node
 
 
@@ -223,10 +223,13 @@ static func repaint_teams() -> void:
 			_materials.erase(id)
 
 
-static func character_material(key: String, team: int = 0) -> Material:
+## `kit`: a file of models that may have a painting of its own (tools/paint_hero.py).
+static func character_material(key: String, team: int = 0, kit: String = "") -> Material:
 	if key == "glow":
 		key = "char_glow"
-	var id: String = "char_%s_%d" % [key, team if key.begins_with("team_") else 0]
+	var painting: String = "res://assets/textures/own_%s.webp" % kit
+	var own: bool = kit != "" and not key.ends_with("glow") and ResourceLoader.exists(painting)
+	var id: String = "char_%s_%d%s" % [key, team if key.begins_with("team_") else 0, "_" + kit if own else ""]
 	if key == "body" and not _materials.has(id):
 		var hero := ShaderMaterial.new()
 		hero.shader = HERO_SHADER
@@ -239,7 +242,7 @@ static func character_material(key: String, team: int = 0) -> Material:
 		var m := ShaderMaterial.new()
 		m.shader = CHAMPION_SHADER
 		m.set_shader_parameter("paint_tex", HIDE_PAINT if key == "hide" else (CLOTH_PAINT if key == "team_char" else LEATHER_PAINT))
-		m.set_shader_parameter("paint", 1.0 if key == "hide" or key == "team_char" else 0.6)
+		m.set_shader_parameter("paint", 0.38 if key == "hide" else (1.0 if key == "team_char" else 0.6))  # Soft skin, not bark.
 		m.set_shader_parameter("painted", p[3] == 0.0 and p.size() < 5)
 		m.set_shader_parameter("metal", p[0])
 		m.set_shader_parameter("rough", p[1])
@@ -249,6 +252,9 @@ static func character_material(key: String, team: int = 0) -> Material:
 			m.set_shader_parameter("sheen", p[4])
 		if key.begins_with("team_") and team != 0:
 			m.set_shader_parameter("tint", GameConst.team_color(team))
+		if own:
+			m.set_shader_parameter("own_tex", load(painting))
+			m.set_shader_parameter("own", 1.0)
 		_materials[id] = m
 	return _materials[id]
 

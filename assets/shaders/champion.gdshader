@@ -8,6 +8,10 @@ uniform sampler2D paint_tex : filter_linear_mipmap, repeat_enable;  // Painted h
 uniform float paint_scale = 1.0;  // Repeats per metre.
 uniform float paint = 1.0;
 uniform bool painted = true;  // Off for what is made of light or glass.
+// A painting of their own (tools/paint_hero.py units), used as in hero.gdshader: half grey changes nothing, alpha 0 = not painted.
+uniform sampler2D own_tex : filter_linear_mipmap_anisotropic, repeat_disable, hint_default_white;
+uniform float own = 0.0;
+uniform float far_paint = 1.0;  // Small on the screen the light and shade of the painting grow stronger.
 uniform float metal = 0.0;
 uniform float rough = 0.75;
 uniform float rim = 0.55;
@@ -19,16 +23,28 @@ uniform vec3 rim_from = vec3(0.80, 0.45, -0.10);
 varying vec3 world_normal;
 varying vec3 spot;
 varying vec3 shape;
+varying vec2 own_uv;
 
 void vertex() {
 	world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	spot = VERTEX;
 	shape = NORMAL;
+	own_uv = CUSTOM0.xy;
 }
 
 void fragment() {
 	float hidden = clamp(UV2.x, 0.0, 1.0);
-	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2)) * tint;
+	vec3 plain = COLOR.rgb;
+	float covered = 0.0;
+	if (own > 0.0) {
+		vec4 painting = texture(own_tex, own_uv);
+		covered = own * painting.a;
+		vec3 change = 2.0 * painting.rgb;
+		float small = smoothstep(0.004, 0.010, length(fwidth(spot)) * 0.7);
+		change *= pow(max(dot(change, vec3(0.299, 0.587, 0.114)), 0.3), far_paint * small);
+		plain = mix(plain, (plain + 0.06) * change - 0.06, covered);
+	}
+	vec3 c = pow(max(plain, vec3(0.0)), vec3(2.2)) * tint;
 	vec3 wn = normalize(world_normal);
 	if (painted) {
 		// Seen from three sides and measured on the body, so it moves with the body.
@@ -41,8 +57,8 @@ void fragment() {
 		vec3 dz = texture(paint_tex, p.xy).rgb;
 		vec3 tilt = vec3(0.0, dx.g - 0.5, dx.r - 0.5) * w.x + vec3(dy.r - 0.5, 0.0, dy.g - 0.5) * w.y + vec3(dz.r - 0.5, dz.g - 0.5, 0.0) * w.z;
 		float side = dot(NORMAL, normalize((VIEW_MATRIX * vec4(world_normal, 0.0)).xyz)) < 0.0 ? -1.0 : 1.0;
-		NORMAL = normalize(NORMAL + side * (VIEW_MATRIX * vec4(mat3(MODEL_MATRIX) * tilt, 0.0)).xyz * paint * (1.0 - 0.5 * metal));
-		c *= 1.0 + (dx.b * w.x + dy.b * w.y + dz.b * w.z - 0.5) * 1.7 * paint;
+		NORMAL = normalize(NORMAL + side * (VIEW_MATRIX * vec4(mat3(MODEL_MATRIX) * tilt, 0.0)).xyz * paint * (1.0 - 0.5 * metal) * (1.0 - 0.7 * covered));
+		c *= 1.0 + (dx.b * w.x + dy.b * w.y + dz.b * w.z - 0.5) * 1.7 * paint * (1.0 - covered);
 	}
 	float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	ALBEDO = surface_shade(c, hidden) * (1.0 + 0.12 * wn.y);

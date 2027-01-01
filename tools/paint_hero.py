@@ -6,7 +6,9 @@
 
 What is kept is how much brighter or darker the painting is than the plain colour, so other looks (SkinDB) keep the painting.
 shape.npz is the model the paintings were made on. After build_champions.py has made a hero anew, `bake` alone is enough: pieces that
-have moved take their paint along. Draw new bases only together with new paintings."""
+have moved take their paint along. Draw new bases only together with new paintings.
+
+`units` stands for the elephants of the lane and the baby mammoth: they share two pictures, front and back (see GROUPS)."""
 import json, os, struct, sys, zlib
 from concurrent.futures import ProcessPoolExecutor
 
@@ -34,10 +36,25 @@ WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 # fur: his skin takes the full painting. whiskers: sides of his whiskers, whose painted shadows are taken out of the fur.
 # plain: extra boxes whose pieces keep their plain colour. calm: boxes whose pieces get no common brush strokes where the painting does not reach.
 HEROES = {
+	"nissim": {"plain": ((.44, .53, 1.03, 1.085, -.385, -.33),)},      # The dark board: painted it was as light as its squares.
 	"erez": {"plain": ((.5, .62, 1.0, 1.1, -1.2, -.8),), "calm": ((-1.2, -.8, 0, 1, -.3, 1), (.8, 1.2, 0, 1, -.3, 1))},      # The blade, seen edge-on in the pictures; the two foxes.
 	"rotem": {"twins": (28, 36, 96), "fur": True, "whiskers": 66, "strong": 1.0, "broad": 1.7},
 	"amit": {"plain": ((-.05, .05, 1.35, 1.55, -.24, -.15),)},          # The shirt behind the guitar: too little of it is ever seen.
 }
+
+# Several small models in one picture: file, then who stands where in it. Each one: column, size in the picture, and its parts with their
+# places at rest as in MinionModel.gd and PoroCritter.gd (a fourth number of -1 mirrors the part).
+GROUPS = {
+	"units": ("units.glb", (
+		(0, 1.0, (("melee_body", 0, 0, 0), ("melee_arm", .36, .80, 0), ("unit_leg", -.17, .32, 0), ("unit_leg", .17, .32, 0))),
+		(0, 1.0, (("caster_body", 0, 0, 0), ("caster_arm", .27, .80, 0))),
+		(1, .70, (("siege_body", 0, 0, 0), ("siege_head", 0, 1.30, -.80), ("siege_leg", .31, .80, -.5), ("siege_leg", -.31, .80, -.5), ("siege_leg", .31, .80, .5), ("siege_leg", -.31, .80, .5))),
+		(1, .75, (("pilon_body", 0, 0, 0), ("pilon_head", 0, .62, -.30), ("pilon_ear", .23, .74, -.38), ("pilon_ear", -.23, .74, -.38, -1),
+			("pilon_leg", -.18, .28, -.2), ("pilon_leg", -.18, .28, .28), ("pilon_leg", .18, .28, -.2), ("pilon_leg", .18, .28, .28))),
+	)),
+}
+FLAG = np.array([.25, .62, 1.0])             # The colour of the team in the pictures.
+MADE_OF = {"cloth": LEATHER, "team_char": CLOTH, "armor": ARMOR, "team_glow": GLOW}
 
 
 def read(path):
@@ -73,6 +90,51 @@ class Shape:
 			self.I = accessor(j, b, p["indices"]).reshape(-1, 3).astype(int)
 			self.bones = [j["nodes"][k]["name"] for k in j["skins"][0]["joints"]]
 			self.views = {}
+		self.number()
+
+	@classmethod
+	def group(cls, name):
+		"""All models of a group beside each other as one shape. Every part of every copy counts as a bone of its own."""
+		file, people = GROUPS[name]
+		j, b = read(os.path.join(ROOT, "assets", "models", file))
+		mesh = {m["name"]: m["primitives"] for m in j["meshes"]}
+		s = cls.__new__(cls)
+		P, NN, C, H, B, I, s.bones, s.views, count = [], [], [], [], [], [], [], {}, 0
+		sides, ups = [axes(yaw, 28)[0] for yaw in (180,)][0], [axes(yaw, 28)[1] for yaw in (180, 0)]
+		left, high = {}, {}
+		for who, (column, size, parts) in enumerate(people):
+			mine = []
+			for part in parts:
+				flip = np.array([part[4] if len(part) > 4 else 1, 1, 1])
+				for q, p in enumerate(mesh[part[0]]):
+					A = {k: accessor(j, b, i) for k, i in p["attributes"].items()}
+					key = j["materials"][p["material"]]["name"]
+					c = A["COLOR_0"] / {"u1": 255., "u2": 65535.}[A["COLOR_0"].dtype.str[1:]]
+					c = np.c_[c[:, :3] * (FLAG if key.startswith("team_") else 1), np.full(len(c), MADE_OF[key])]
+					x = (A["POSITION"] * flip + np.array(part[1:4])) * size
+					i = accessor(j, b, p["indices"]).reshape(-1, 3).astype(int)
+					mine.append(x)
+					P.append(x), NN.append(A["NORMAL"] * flip), C.append(c), H.append(A["TEXCOORD_1"][:, :1].astype(float))
+					B.append(np.full(len(x), len(s.bones), float)), I.append((i if flip[0] > 0 else i[:, ::-1]) + count)
+					s.bones.append("%s/%d/%d" % (part[0], q, flip[0]))
+					count += len(x)
+			x = np.concatenate(mine)
+			lo, hi = min((x @ u).min() for u in ups), max((x @ u).max() for u in ups)
+			wide = np.abs(x[:, 0]).max()
+			down = high.get(column, 0) + hi + .06
+			high[column] = down - lo
+			left[column] = max(left.get(column, 0), wide)
+			for k in range(1, len(mine) + 1):        # Up and down in the world is up and down in both pictures.
+				P[-k] = P[-k] + np.array([0, -down / np.cos(np.radians(28)), 0])
+				P[-k] = np.c_[P[-k], np.full(len(P[-k]), column)]
+		P = np.concatenate(P)
+		gap = (left[0] + left[1] + .06) / 2
+		s.P = P[:, :3] + np.where(P[:, 3:] == 0, -gap, gap) * np.array([1, 0, 0])
+		s.N, s.C, s.H, s.B, s.I = (np.concatenate(k) for k in (NN, C, H, B, I))
+		s.number()
+		return s
+
+	def number(self):
 		self.kind = self.C[self.I[:, 0], 3].round(1)
 		self.piece = self.pieces()
 		self.sizes = np.bincount(self.piece)
@@ -85,7 +147,8 @@ class Shape:
 
 	def pieces(self):
 		"""Numbers the parts that hang together, in the order in which they lie in the file."""
-		_, w = np.unique(np.round(self.P / 2e-4).astype(np.int64), axis=0, return_inverse=True)
+		own = self.B.astype(np.int64) if "/" in self.bones[0] else np.zeros(len(self.P), np.int64)
+		_, w = np.unique(np.c_[np.round(self.P / 2e-4).astype(np.int64), own], axis=0, return_inverse=True)
 		t = w.reshape(-1)[self.I]
 		g = coo_matrix((np.ones(len(t) * 2), (np.r_[t[:, 0], t[:, 1]], np.r_[t[:, 1], t[:, 2]])), (t.max() + 1,) * 2)
 		l = connected_components(g, False)[1][t[:, 0]]
@@ -155,7 +218,7 @@ def draw(P, I, view, n):
 
 def frame_views(s, hero):
 	"""Chooses what each picture shows."""
-	for v, yaw, up in (("front", 180, 28), ("back", 0, 28), ("face", 180, 8)):
+	for v, yaw, up in (("front", 180, 28), ("back", 0, 28), ("face", 180, 8))[:2 if hero in GROUPS else 3]:
 		P = s.P
 		r, u, b = axes(yaw, up)
 		if v == "face":
@@ -187,10 +250,10 @@ def view_job(a):
 def base(hero):
 	folder = os.path.join(SRC, hero)
 	os.makedirs(folder, exist_ok=True)
-	s = Shape(os.path.join(ROOT, "assets", "models", "champ_%s.glb" % hero))
+	s = Shape.group(hero) if hero in GROUPS else Shape(os.path.join(ROOT, "assets", "models", "champ_%s.glb" % hero))
 	frame_views(s, hero)
 	s.save(os.path.join(folder, "shape.npz"))
-	draw_bases(hero, s, CELLS)
+	draw_bases(hero, s, list(s.views))
 
 
 def draw_bases(hero, s, views):
@@ -244,12 +307,15 @@ def bake(hero):
 	table = s.table()
 	# ---- What stays plain: eyes, brows, teeth, everything small in the face, and what shines by itself.
 	plain = np.zeros(len(s.sizes), bool)
-	head = s.bones.index("head")
-	jaw = s.bones.index("jaw") if "jaw" in s.bones else -1
-	skull = max((i for i in range(len(table)) if s.B[I[s.first[i], 0]] == head and table[i][1] == SKIN), key=lambda i: table[i][0])
-	front = s.P[np.unique(I[pa == skull])][:, 2].min()
+	skull, front = -1, 0
+	if hero not in GROUPS:
+		head = s.bones.index("head")
+		skull = max((i for i in range(len(table)) if s.B[I[s.first[i], 0]] == head and table[i][1] == SKIN), key=lambda i: table[i][0])
+		front = s.P[np.unique(I[pa == skull])][:, 2].min()
 	for i, (n, kind, bone, c, size, col) in enumerate(table):
-		if kind == GLOW or any(inside(c, b) for b in set_up.get("plain", ())):
+		if hero in GROUPS:                       # Eyes, and what shines.
+			plain[i] = kind == GLOW or (kind == LEATHER and size.max() < .14 and ("head" in bone or "body" in bone) and (col.max() < .12 or col.min() > .8))
+		elif kind == GLOW or any(inside(c, b) for b in set_up.get("plain", ())):
 			plain[i] = True
 		elif set_up.get("fur"):
 			plain[i] = (kind == HAIR and n not in set_up["twins"] and size.max() < .45) or (kind == LEATHER and col.min() > .72 and n > 300)
@@ -273,6 +339,9 @@ def bake(hero):
 		y, x = np.mgrid[0:N, 0:N].astype(np.float32)
 		q = cv2.remap(q, x + flow[..., 0], y + flow[..., 1], cv2.INTER_LINEAR)
 		ratio[v], baseimg[v], M[v] = np.log((q + EPS) / (b + EPS)), b, m
+		if hero in GROUPS:                       # The flag of the other team has another colour: only light and shade count there.
+			flag = m & (s.kind[np.maximum(ids[::2, ::2], 0)] == CLOTH)
+			ratio[v][flag] = np.log((q @ LUM + EPS) / (b @ LUM + EPS))[flag][:, None]
 		Pv = P
 		fn = np.cross(Pv[I[:, 1]] - Pv[I[:, 0]], Pv[I[:, 2]] - Pv[I[:, 0]])
 		area = np.linalg.norm(fn, axis=1) / 2
@@ -378,6 +447,9 @@ def bake(hero):
 		over = np.zeros((N, N), np.float32)
 		over[mm] = np.maximum((ratio[v][mm] @ LUM) - np.maximum(room, .03), 0)
 		ratio[v] = np.clip(ratio[v] - over[..., None], lo, hi).astype(np.float32)
+		if hero in GROUPS:                       # And the cloth of the flag ends without any colour of its own.
+			flag = mm & (kd == np.float64(CLOTH))
+			ratio[v][flag] = (ratio[v] @ LUM)[flag][:, None]
 	# ---- One texture. Towards the sides the painting fades into the plain surface, so front and back never meet in a seam.
 	atlas, alpha, place = np.zeros((T, T, 3), np.float32), np.zeros((T, T), np.float32), {}
 	for v in views:
@@ -423,6 +495,8 @@ def bake(hero):
 		for i in [i for w, i in sheets if w == v]:
 			m = (best == k) & (pa == i)
 			uv0[m] = to_uv(px[I[m]], v, i)
+	if hero in GROUPS:
+		return share(s, hero, best, score, uv0)
 	glb = os.path.join(ROOT, "assets", "models", "champ_%s.glb" % hero)
 	new = Shape(glb)
 	uv, how = carry(s, new, hero, views, best, uv0, to_uv)
@@ -432,6 +506,40 @@ def bake(hero):
 	print("surface: %.0f%% painted, %.0f%% borrowed, %.0f%% plain" % tuple(ar[how == h].sum() / ar.sum() * 100 for h in (1, 2, 0)))
 	write(glb, new.I, uv)
 	print("->", os.path.normpath(out_tex), os.path.getsize(out_tex) // 1024, "KB")
+
+
+def share(s, name, best, score, uv0):
+	"""Copies of one part (four legs) are one mesh: each triangle takes the picture in which one of them is seen best."""
+	path = os.path.join(ROOT, "assets", "models", GROUPS[name][0])
+	lead = s.B[s.I[:, 0]].astype(int)
+	parts = {}
+	for k, bone in enumerate(s.bones):
+		mesh, q, flip = bone.split("/")
+		if flip == "1":
+			parts.setdefault((mesh, int(q)), []).append(np.nonzero(lead == k)[0])
+	done = total = 0
+	for (mesh, q), copies in parts.items():
+		# One copy for each picture and connected piece: paint of two legs never meets on one surface.
+		piece = s.piece[copies[0]] - s.piece[copies[0][0]]
+		how_well = np.stack([np.where(best[c] >= 0, score[c].max(1), 0) for c in copies])
+		side = np.stack([best[c] for c in copies])
+		sure = np.zeros_like(how_well)
+		for k in range(score.shape[1]):
+			w = np.where(side == k, how_well, 0)
+			top = np.stack([np.bincount(piece, x, piece.max() + 1) for x in w]).argmax(0)[piece]
+			sure = np.maximum(sure, np.where(np.arange(len(copies))[:, None] == top, w, 0))
+		pick = np.stack(copies)[sure.argmax(0), np.arange(len(copies[0]))]
+		pick = np.where(sure.max(0) > 0, pick, copies[0])
+		if len(copies) > 1:
+			lost = pick[sure.max(0) == 0]
+			best[lost], uv0[lost] = -1, NONE
+		j, b = read(path)
+		m = next(i for i, x in enumerate(j["meshes"]) if x["name"] == mesh)
+		I = accessor(j, b, j["meshes"][m]["primitives"][q]["indices"]).reshape(-1, 3).astype(int)
+		assert len(I) == len(pick)
+		write(path, I, uv0[pick], m, q)
+		done, total = done + (best[pick] >= 0).sum(), total + len(pick)
+	print("%s: %.0f%% of the triangles painted" % (name, 100 * done / total))
 
 
 def covered(s, v, k, P, ids, bar, facing, skip, vis):
@@ -598,10 +706,10 @@ def borrow(s, new, twins, views, vis, uv, how, to_uv):
 		how[part][whole] = 2
 
 
-def write(path, I, uv):
+def write(path, I, uv, mesh=0, part=0):
 	"""Adds the places on the texture to the model. Corners that belong to two places are doubled."""
 	j, b = read(path)
-	p = j["meshes"][0]["primitives"][0]
+	p = j["meshes"][mesh]["primitives"][part]
 	names = [k for k in p["attributes"] if k != "TEXCOORD_2"]
 	A = {k: accessor(j, b, p["attributes"][k]) for k in names}
 	_, same = np.unique(np.concatenate([A[k].view(np.uint8).reshape(len(A[k]), -1) for k in names], 1), axis=0, return_inverse=True)     # Undoes the doubling of an earlier run.
@@ -646,7 +754,8 @@ def write(path, I, uv):
 	t += b" " * (-len(t) % 4)
 	with open(path, "wb") as f:
 		f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(t) + len(blob)) + struct.pack("<I4s", len(t), b"JSON") + t + struct.pack("<I4s", len(blob), b"BIN\0") + blob)
-	print("corners", len(src))
+	if not mesh + part:
+		print("corners", len(src))
 
 
 if __name__ == "__main__":
