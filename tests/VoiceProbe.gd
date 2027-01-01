@@ -68,6 +68,18 @@ func _friend() -> void:
 	Voices._look_around()
 	_check(Voices.waiting_lines().size() == 3 and Voices.state_of("amit/kill") == "sent", "the sent lines are lost after a restart")
 	_check(await _joined(), "the friend is not in the lobby")
+	# Who hears the line of a hero in the lobby: whoever takes him, and nobody else.
+	var before: Dictionary = NetworkManager.players.duplicate(true)
+	Voices._enabled = true  # Without a screen nothing speaks.
+	for id: int in [1, NetworkManager.local_id()]:
+		for hero: String in ["erez", "amit"]:
+			NetworkManager.players[id]["champion"] = hero
+			Voices._on_lobby_changed()
+		_check(Voices._quiet_until.has("amit/pick") == (id != 1), "the pick of player %d" % id)
+	Voices.hush()
+	Voices._enabled = false
+	NetworkManager.players = before
+	Voices._on_lobby_changed()
 	# Somebody with a changed game: a line with a made-up seal, one with the seal of another line, and a made-up answer.
 	var data: PackedByteArray = Voices._packed("amit/pick")
 	var fake: PackedByteArray = Crypto.new().generate_random_bytes(256)

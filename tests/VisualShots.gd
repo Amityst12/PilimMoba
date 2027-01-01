@@ -460,6 +460,8 @@ func _run() -> void:
 				await _angles(game, rig)
 			"strike":
 				await _charged_blow(game, rig)
+			"flight":
+				await _flight(game, rig)
 			"light":
 				await _light(game, rig)
 			"sides":
@@ -2423,6 +2425,27 @@ func _charged_blow(game: Game, rig: CameraRig) -> void:
 	for i: int in range(3):
 		await _wait(0.05 if i == 0 else 0.12)
 		await _save("strike_%d" % i)
+
+
+## Rotem's ground for hunting and the flight of the great rabbit (--hero=rotem).
+func _flight(game: Game, rig: CameraRig) -> void:
+	game._spawn_queue.clear()
+	game._next_wave_time = 1e9
+	var hero: Champion = game.local_champion
+	for c: Champion in game.champions:
+		c.brain = null
+		c.order_stop()
+		c.blink_to(Vector3(40.0 * Arena.team_sign(c.team), 0.0, float(c.net_id % 5)))
+	hero.ability_ranks = PackedInt32Array([1, 1, 1, 1])
+	hero.blink_to(Vector3(-6.0, 0.0, 0.0))
+	await _look(rig, Vector3(0.0, 0.0, 0.5), 24.0)
+	hero.try_cast(1, Vector3(-4.0, 0.0, 0.0), -1)
+	await _wait(0.8)
+	await _save("flight_hunt")
+	hero.try_cast(3, Vector3(20.0, 0.0, 0.0), -1)
+	for i: int in range(6):
+		await _wait(0.2)
+		await _save("flight_%d" % i)
 
 
 ## One frozen moment of the same fight through several cameras: --cameras=yaw/pitch/fov/distance,...

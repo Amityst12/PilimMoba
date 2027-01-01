@@ -416,7 +416,10 @@ func _act(step: String) -> void:
 			await _key("stop", false)
 		"aria_leaves": await _cast(hands, foe, "ability_w")
 		"aria_sheds": await _cast(hands, foe, "ability_r")
-		"cast": await _cast(hands, foe, ["ability_q", "ability_w", "ability_e", "ability_r"][int(step.get_slice(" ", 1))])
+		"cast":
+			await _cast(hands, foe, ["ability_q", "ability_w", "ability_e", "ability_r"][int(step.get_slice(" ", 1))])
+			if step == "cast 0" and Game.current.local_champion.get_ability(0) is StrikeAbility:
+				await _click(_on_screen(foe.global_position), MOUSE_BUTTON_RIGHT)
 		"spell":
 			await _cast(hands, foe, "spell_1")
 			if step == "spell snowball":  # It has hit: the same key jumps after it.
