@@ -2087,7 +2087,7 @@ def luria():
         turns.append(c + (q @ Vector((math.cos(math.tau * i / 12) * rad, math.sin(math.tau * i / 12) * rad, 0))))
     b.add(limb(turns, [.0080] * len(turns), 5, 7 * 14, flat=1.0), None, strap, "leather", "fore_tef", angle=80)
     # The chair hangs from its back, the legs in front; the knife waits in the other hand.
-    garden_chair(b, h.in_hand() @ R('X', 90) @ T(0, .335, -.845) @ S(1.0), hexc("#f4f7fc"), "hand_chair", "leather")
+    garden_chair(b, h.in_hand() @ R('X', 90) @ T(0, .335, -.845) @ S(1.0), hexc("#f4f7fc"), "hand_chair", "plastic")
     pocket_knife(b, h.in_hand("l") @ R('X', -90) @ S(1.25), "hand_knife")
     h.gait_style = dict(time=.64, bounce=.044, sway=.030, twist=1.1, lean=8, level=.7)
     h.animate(SWEEP, SLAM, {"arm_r": (10, -16, 0), "fore_r": (26, 0, 0), "hand_r": (-22, 0, -42), "arm_l": (4, 14, 0), "fore_l": (34, 0, 0)}, .5)

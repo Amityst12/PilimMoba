@@ -445,7 +445,7 @@ func _run() -> void:
 				add_child(trailer)
 				await trailer.run(game, hud, rig)
 			"tease":
-				var film: Node = load("res://tests/TeaserRotem.gd" if String(NetworkManager.launch_options.get("hero", "")) == "rotem" else "res://tests/Teaser.gd").new()
+				var film: Node = load({"rotem": "res://tests/TeaserRotem.gd", "luria": "res://tests/TeaserLuria.gd"}.get(String(NetworkManager.launch_options.get("hero", "")), "res://tests/Teaser.gd")).new()
 				add_child(film)
 				await film.run(game, hud, rig)
 			"motion":
