@@ -202,6 +202,26 @@ func _guest() -> void:
 	_check(await _until(func() -> bool: return hero.castable_wait(Champion.SPELL_SLOT) > 5.0, 3.0), "the hero spell")
 	game.cmd_cast.rpc_id(1, 0, hero.global_position + Vector3(4.0, 0.0, 0.0), -1)
 	_check(await _until(func() -> bool: return hero.get_cooldown_remaining(0) > 1.0, 3.0), "the ability")
+	# The free camera: it leaves the hero, stays where it is while the hero walks, and comes back when it is locked.
+	# (Not toggle_lock: that would change the settings of whoever plays on this computer.)
+	var rig: CameraRig = game.camera_rig
+	var was_locked: bool = rig.locked
+	rig.locked = false
+	rig.cancel_minimap_peek()  # As toggle_lock does: right after the start the camera still rests on the base.
+	var before: Vector3 = rig.focus
+	Input.action_press("cam_right")
+	await _wait(0.5)
+	Input.action_release("cam_right")
+	await _wait(0.5)
+	var there: Vector3 = rig.focus
+	_check(there.distance_to(before) > 4.0, "the free camera of a guest does not move: %.1f, keys go to %s" % [there.distance_to(before), get_viewport().gui_get_focus_owner()])
+	var stood: Vector3 = hero.global_position
+	game.cmd_move.rpc_id(1, hero.global_position + Vector3(3.0, 0.0, 0.0))
+	_check(await _until(func() -> bool: return hero.global_position.distance_to(stood) > 1.0, 3.0), "the hero of a guest does not walk")
+	_check(rig.focus.distance_to(there) < 0.05, "the free camera drifts by %.2f while the hero walks" % rig.focus.distance_to(there))
+	rig.locked = true
+	_check(await _until(func() -> bool: return Vector2(rig.focus.x - hero.global_position.x, rig.focus.z - hero.global_position.z).length() < CameraRig.LEAD_RED + 0.5, 2.0), "the locked camera does not come back")
+	rig.locked = was_locked
 	# Talking.
 	game.cmd_sticker.rpc_id(1, 3)
 	_check(await _until(func() -> bool: return hero.sticker == 3, 3.0), "the sticker")
