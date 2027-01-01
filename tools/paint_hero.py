@@ -32,8 +32,9 @@ WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
 # twins: hair pieces with these numbers of triangles exist many times over; the ones nobody sees borrow the paint of one that is seen.
 # fur: his skin takes the full painting. whiskers: sides of his whiskers, whose painted shadows are taken out of the fur.
-# plain: extra boxes whose pieces keep their plain colour.
+# plain: extra boxes whose pieces keep their plain colour. calm: boxes whose pieces get no common brush strokes where the painting does not reach.
 HEROES = {
+	"erez": {"plain": ((.5, .62, 1.0, 1.1, -1.2, -.8),), "calm": ((-1.2, -.8, 0, 1, -.3, 1), (.8, 1.2, 0, 1, -.3, 1))},      # The blade, seen edge-on in the pictures; the two foxes.
 	"rotem": {"twins": (28, 36, 96), "fur": True, "whiskers": 66, "strong": 1.0, "broad": 1.7},
 	"amit": {"plain": ((-.05, .05, 1.35, 1.55, -.24, -.15),)},          # The shirt behind the guitar: too little of it is ever seen.
 }
@@ -413,7 +414,8 @@ def bake(hero):
 		with open(out_tex + ".import", "w", newline="\n") as f:
 			f.write("[remap]\n\nimporter=\"texture\"\ntype=\"CompressedTexture2D\"\n\n[params]\n\ncompress/mode=2\ncompress/high_quality=true\nmipmaps/generate=true\ndetect_3d/compress_to=0\n")
 	# ---- Where every corner lies on the texture.
-	uv0 = np.where(plain[pa][:, None, None], CALM, NONE).repeat(3, 1)
+	calm = np.array([any(inside(row[3], b) for b in set_up.get("calm", ())) for row in s.table()])
+	uv0 = np.where((plain | calm)[pa][:, None, None], CALM, NONE).repeat(3, 1)
 	for k, v in enumerate(views):
 		px = project(s.P, s.views[v], N)[..., :2]
 		m = (best == k) & ~np.isin(pa, [i for w, i in sheets if w == v])

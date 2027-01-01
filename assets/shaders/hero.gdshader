@@ -13,6 +13,9 @@ uniform float paint = 1.0;
 // keep the painting. Half grey changes nothing, alpha 0 = not painted. CUSTOM0 says where on the painting a spot lies.
 uniform sampler2D own_tex : filter_linear_mipmap_anisotropic, repeat_disable, hint_default_white;
 uniform float own = 0.0;
+// Small on the screen, the fine work of the painting is gone: its light and shade grow stronger there, and black clothes get a cool sheen.
+uniform float far_paint = 1.0;
+uniform float far_lift = 2.2;
 varying vec2 own_uv;
 uniform vec3 rim_color : source_color = vec3(0.50, 0.72, 1.0);
 uniform vec3 rim_from = vec3(0.80, 0.45, -0.10);  // The cold light from the sky opposite the sun.
@@ -81,10 +84,13 @@ void fragment() {
 
 	vec3 plain = COLOR.rgb;
 	float painted = 0.0;
+	float small = smoothstep(0.004, 0.010, max(fwidth(UV.x), fwidth(UV.y)));  // Metres on the body for one pixel.
 	if (own > 0.0) {
 		vec4 painting = texture(own_tex, own_uv);
 		painted = own * painting.a;
-		plain = mix(plain, (plain + 0.06) * 2.0 * painting.rgb - 0.06, painted);
+		vec3 change = 2.0 * painting.rgb;
+		change *= pow(max(dot(change, vec3(0.299, 0.587, 0.114)), 0.3), far_paint * small * (1.0 - skin) * (1.0 - light));
+		plain = mix(plain, (plain + 0.06) * change - 0.06, painted);
 	}
 	vec3 c = pow(max(plain, vec3(0.0)), vec3(2.2));
 	float grain = 1.0 - 0.7 * painted;  // The painting already shows what a thing is made of.
@@ -116,6 +122,8 @@ void fragment() {
 	}
 	float f = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	vec3 wn = normalize(world_normal);
+	float dark = 1.0 - smoothstep(0.0, 0.10, max(c.r, max(c.g, c.b)));
+	c += far_lift * small * dark * (1.0 - light) * (1.0 - skin) * (0.35 + 0.65 * clamp(wn.y, 0.0, 1.0)) * (1.0 - hidden) * (vec3(0.030, 0.038, 0.060) + 0.8 * c);
 	// Heads and shoulders carry the light, the legs step back: that is where the eye should go.
 	float stage = mix(0.80, 1.08, smoothstep(0.0, 1.35, height)) * (1.0 + 0.10 * wn.y);
 	ALBEDO = surface_shade(c, hidden) * stage;
