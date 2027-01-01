@@ -29,7 +29,7 @@ from puppets import COLOURS, PUPPETS  # noqa: E402
 ART = os.path.join(HERE, "..", "assets", "SplashArts")
 RIM = 40        # How far every painting is continued beyond its edge.
 UNDER = 26      # How far a part goes on under the parts in front of it, in pixels of a 1344 wide painting.
-GAP = 3         # Between two parts in the packed picture.
+GAP = 10        # Between two parts in the packed picture.
 MOVES = ("sway", "shift", "seconds", "phase", "near", "rare", "cheer", "waves", "blinks", "burns")
 
 

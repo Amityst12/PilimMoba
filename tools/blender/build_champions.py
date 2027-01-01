@@ -4,6 +4,7 @@ import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from common import *
 from elephants import smooth_path, tusk
+from props import garden_chair, pocket_knife
 
 STEEL, STEEL_D, GOLD, LEATHER = hexc("#b9c4d6"), hexc("#5c6880"), hexc("#f0b545"), hexc("#7a4a2c")
 BLACK, WHITE = hexc("#1b1c24"), hexc("#f4f6fb")
@@ -1891,7 +1892,209 @@ def yogev():
     h.finish()
 
 
-ALL = dict(yogev=yogev, erez=erez, stephen=stephen, amit=amit, nissim=nissim, rogo=rogo, yakir=yakir, edgy=edgy, duckduck=duckduck, oran=oran, rotem=rotem)
+class Sporty(Hero):
+    """A tracksuit: soft trousers that end in a cuff, and trainers on a thick sole."""
+
+    def extra_bones(self):
+        """What comes and goes hangs on a bone of its own (see HeroProps.gd): the cap, the tefillin, the chair and the knife."""
+        sw, top = self.sw, 1.62 + self.hr * .86
+        m = lambda k: (k * (sw + .17), .15, .76)
+        up = lambda p: (p[0], p[1], p[2] + .1)
+        return {"head_cap": ((0, 0, top), (0, 0, top + .1), "head"), "head_tef": ((0, 0, top), (0, 0, top + .1), "head"),
+                "hand_chair": (m(1), up(m(1)), "hand_r"), "hand_knife": (m(-1), up(m(-1)), "hand_l"),
+                "arm_tef": ((-sw, 0, 1.42), (-sw, 0, 1.52), "arm_l"), "fore_tef": ((-sw - .13, -.03, 1.13), (-sw - .13, -.03, 1.23), "fore_l")}
+
+    def boot(self, s, k, leg, hip, col):
+        b, x = self.b, hip * .77 * k
+        foot, shin = dict(mat="leather", bone="foot_" + s), dict(mat="cloth", bone="shin_" + s)
+        pants, sole, mark = self.c["pants"], WHITE, self.c["mark"]
+        at = T(hip * .75 * k, 0, 0)
+        # The cuff of the trousers, a white sock, the shoe.
+        b.add(lathe([(leg * .60, .135), (leg * .74, .140), (leg * .78, .165), (leg * .76, .195), (leg * .66, .205)], 16), at, mix(pants, BLACK, .45), angle=70, **shin)
+        b.add(lathe([(leg * .56, .075), (leg * .60, .110), (leg * .58, .150)], 14), at, lambda p, n: WHITE, mat="cloth", bone=lambda p: {"foot_" + s: 1 - smooth(.07, .17, p.z), "shin_" + s: smooth(.07, .17, p.z)}, angle=70)
+        M = T(x, .085, 0) @ R('Z', -7 * k)
+        def last(a, q=1.0):  # The outline of a foot: a round heel, a waist, a broad ball.
+            f = -math.cos(a)
+            w = leg * (.66 + .20 * smooth(-.4, .6, f) - .10 * gauss(f + .1, .3))
+            return Vector((math.sin(a) * w * q, f * leg * 1.60 * (q if f > 0 else 1), 0))
+        ring = lambda q, z, tip=0: [last(math.tau * i / 22, q) + Vector((0, 0, z + tip * smooth(.3, 1, -math.cos(math.tau * i / 22)))) for i in range(22)]
+        def skin(rows, close=True):
+            bm = bmesh.new()
+            vs = [[bm.verts.new(p) for p in row] for row in rows]
+            for a, c in zip(vs, vs[1:]):
+                for i in range(len(a)):
+                    j = (i + 1) % len(a)
+                    bm.faces.new((a[i], a[j], c[j], c[i]))
+            if close:
+                bm.faces.new(vs[0]); bm.faces.new(vs[-1])
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+            return bm
+        b.add(skin([ring(.90, 0, .012), ring(1.04, .006, .012), ring(1.07, .030, .010), ring(1.02, .052, .006), ring(.94, .054, .006)]), M, lambda p, n: mix(sole, hexc("#aeb9cc"), .55) if p.z < .012 else sole, angle=50, **foot)
+        b.add(skin([ring(1.045, .026, .010), ring(1.082, .030, .010), ring(1.082, .038, .010), ring(1.045, .042, .010)], False), M, mark, angle=50, **foot)
+        h = lambda f: .050 + leg * (.62 - .42 * smooth(-.15, .75, f) - .10 * smooth(.6, 1, f))
+        rows = [ring(.97, .050, .006)]
+        for t in (.35, .68, .90, 1.0):
+            rows.append([Vector((p.x * (1 - .50 * t ** 2.4), p.y * (1 - .16 * t ** 3) - leg * .10 * t ** 3, .050 + (h(p.y / (leg * 1.6)) - .050) * math.sin(t * math.pi / 2))) for p in ring(.97, 0)])
+        b.add(skin(rows), M, lambda p, n: mix(col, mix(col, BLACK, .18), smooth(.085 + leg * .9, .085 + leg * 1.1, p.y)), angle=70, **foot)
+        b.add(limb([(0, -leg * .60, .165), (0, -leg * .05, .155), (0, leg * .55, .104)], [.040, .046, .036], 8, 6, flat=.40, ref=(0, .4, 1)), M, mix(col, hexc("#aeb9cc"), .5), angle=70, **foot)
+        for i in range(4):
+            y = leg * (.02 + .17 * i)
+            z = h(y / (leg * 1.6)) + .012
+            b.add(limb([(-.046, y, z - .014), (0, y + .004, z + .004), (.046, y, z - .014)], [.0085] * 3, 5, 6), M, mark, angle=80, **foot)
+        b.add(limb([(0, -leg * 1.38, .085), (0, -leg * 1.34, .150), (0, -leg * 1.16, .176)], [.020, .018, .014], 6, 5, flat=.5), M, mark, angle=80, **foot)
+        for side in (-1, 1):
+            self.badge(M @ T(side * .19, -leg * .42, .096), (-side, 0, 0), .125, WHITE if sum(col[:3]) < 1.2 else mark, "foot_" + s, "leather", .004, side, 0)
+
+    def badge(self, M, toward, size, col, bone, mat="cloth", out=.006, flip=1, back=.35):
+        """The sign of a brand that does not exist: a hook with a wave in its tail and a cut right through it, looking the wrong way.
+        It is laid on whatever lies in the direction `toward`."""
+        b = self.b
+        b.bm.normal_update()
+        tree = BVHTree.FromBMesh(b.bm)
+        toward = Vector(toward).normalized()
+        side = toward.cross(Vector((0, 0, 1))).normalized() * -flip
+        up = side.cross(toward).normalized()
+        up = up if up.z > 0 else -up
+        line = [(.46, .22, .014), (.475, .02, .075), (.36, -.13, .108), (.17, -.11, .098), (0, -.01, .074), (-.16, .060, .062), (-.30, .035, .050), (-.42, .080, .038), (-.54, .190, .010)]
+        depth = None  # Where it hangs over an edge it stays as deep as beside it.
+        for part in ((0, .58), (.63, 1)):
+            bm, rows, count = bmesh.new(), [], 9
+            for i in range(count + 1):
+                t = (part[0] + (part[1] - part[0]) * i / count) * (len(line) - 1)
+                j = min(len(line) - 2, int(t))
+                p0, p1, p2, p3 = (Vector(line[max(0, min(len(line) - 1, j + o))]) for o in (-1, 0, 1, 2))
+                f = t - j
+                p = .5 * ((2 * p1) + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f ** 3)
+                d = (p2 - p0) * (1 - f) + (p3 - p1) * f
+                nx, ny = -d.y, d.x
+                l = math.hypot(nx, ny) or 1
+                row = []
+                for w in (-1, 0, 1):
+                    at = M @ Vector() + side * (p.x + nx / l * p.z * w) * size + up * (p.y + ny / l * p.z * w) * size
+                    hit, normal, _, _ = tree.ray_cast(at - toward * back, toward, 1.0)
+                    if hit is not None:
+                        depth = (hit - at).dot(toward)
+                    row.append(bm.verts.new(at + toward * ((depth or 0) - out)))
+                rows.append(row)
+            for r0, r1 in zip(rows, rows[1:]):
+                for k in range(2):
+                    bm.faces.new((r0[k], r0[k + 1], r1[k + 1], r1[k]))
+            bm.normal_update()
+            for face in bm.faces:
+                if face.normal.dot(toward) > 0:
+                    face.normal_flip()
+            b.add(bm, None, lambda p, n: col, mat, bone, angle=180, ao=.3)
+
+    def more_clips(self, st, run_fn, strike):
+        return [("plastic_chair", 1.05, strike(*SLAM), 1), ("pocket_knife", .9, strike(*STAB), 1), ("tefillin", 1.0, strike(*PRAY), 1),
+                ("round_1", .62, strike(*STAB), 1), ("round_2", .62, strike(*SWEEP), 1), ("round_3", .80, strike(*SLAM), 1)]
+
+
+SLAM = ({"arm_r": (172, -14, 0), "fore_r": (34, 0, 0), "hand_r": (16, 0, 0), "arm_l": (120, 30, 0), "fore_l": (60, 0, 0), "chest": (18, 0, -14), "spine": (16, 0, -6), "head": (10, 0, 0), "hips": (0, 0, 0, 0, -.10, .03), "thigh_l": (40, 4, 0), "shin_l": (-58, 0, 0)},
+        {"arm_r": (66, 2, 14), "fore_r": (6, 0, 0), "hand_r": (-34, 0, 0), "arm_l": (-30, 40, 0), "fore_l": (40, 0, 0), "chest": (-20, 0, 18), "spine": (-30, 0, 8), "head": (22, 0, 0), "hips": (0, 0, 6, 0, .22, -.16), "thigh_l": (56, 4, 0), "shin_l": (-58, 0, 0), "thigh_r": (-30, -4, 0), "shin_r": (-18, 0, 0)},
+        {"arm_r": (46, 6, 20), "fore_r": (14, 0, 0), "hand_r": (-30, 0, 0), "arm_l": (-24, 40, 0), "fore_l": (40, 0, 0), "chest": (-18, 0, 20), "spine": (-26, 0, 8), "head": (20, 0, 0), "hips": (0, 0, 6, 0, .20, -.14), "thigh_l": (52, 4, 0), "shin_l": (-54, 0, 0), "thigh_r": (-26, -4, 0), "shin_r": (-18, 0, 0)})
+STAB = ({"arm_l": (-46, 34, 0), "fore_l": (104, 0, 0), "hand_l": (-20, 0, 0), "arm_r": (30, -50, 0), "fore_r": (60, 0, 0), "chest": (4, 0, 38), "spine": (4, 0, 14), "head": (4, 0, -26), "hips": (0, 0, 10, 0, -.10, -.08), "thigh_r": (34, 0, 0), "shin_r": (-50, 0, 0)},
+        {"arm_l": (88, -8, 0), "fore_l": (4, 0, 0), "hand_l": (-84, 0, 0), "arm_r": (-44, -40, 0), "fore_r": (40, 0, 0), "chest": (-12, 0, -40), "spine": (-20, 0, -18), "head": (16, 0, 26), "hips": (0, 0, -12, 0, .34, -.14), "thigh_r": (56, 0, 0), "shin_r": (-56, 0, 0), "thigh_l": (-34, 0, 0), "shin_l": (-14, 0, 0)},
+        {"arm_l": (70, -2, 0), "fore_l": (26, 0, 0), "hand_l": (-70, 0, 0), "arm_r": (-34, -40, 0), "fore_r": (40, 0, 0), "chest": (-8, 0, -30), "spine": (-14, 0, -14), "head": (12, 0, 20), "hips": (0, 0, -10, 0, .28, -.12), "thigh_r": (50, 0, 0), "shin_r": (-50, 0, 0), "thigh_l": (-30, 0, 0), "shin_l": (-14, 0, 0)})
+# He bows his head over the arm he has laid in front of his heart, and then stands up straight.
+PRAY = ({"arm_l": (34, -18, 0), "fore_l": (112, 0, 26), "arm_r": (20, -16, 0), "fore_r": (40, 0, 0), "spine": (-16, 0, 0), "chest": (-8, 0, 0), "head": (-26, 0, 0), "hips": (0, 0, 0, 0, 0, -.08), "thigh_l": (22, 4, 0), "shin_l": (-34, 0, 0), "thigh_r": (18, -4, 0), "shin_r": (-34, 0, 0)},
+        {"arm_l": (62, 2, 0), "fore_l": (84, 0, 10), "arm_r": (26, -44, 0), "fore_r": (24, 0, 0), "spine": (10, 0, 0), "chest": (10, 0, 0), "head": (22, 0, 0), "hips": (0, 0, 0, 0, 0, .07)},
+        {"arm_l": (54, 4, 0), "fore_l": (80, 0, 10), "arm_r": (22, -40, 0), "fore_r": (24, 0, 0), "spine": (8, 0, 0), "chest": (8, 0, 0), "head": (16, 0, 0), "hips": (0, 0, 0, 0, 0, .02)})
+ULTS["luria"] = STAB
+DANCES["luria"] = (2.0, {"arm_r": (158, -20, 0), "fore_r": (22, 0, 0), "hand_r": (-20, 0, 0), "arm_l": (70, 30, 0), "fore_l": (80, 0, 0), "head": (10, 0, 0)},
+                   [("arm_r", 0, 22, 4, 0), ("arm_r", 1, 14, 2, .25), ("arm_l", 0, 26, 2, .1), ("fore_l", 0, 24, 4, 0), ("hips", 2, 18, 2, 0), ("chest", 2, -14, 2, 0), ("hips", 5, .07, 2, 0, "hop"), ("head", 0, 10, 4, .1), ("hips", 3, .06, 2, .2)] + _STEP)
+
+
+def luria():
+    grey, coal, white, red = hexc("#a3adbd"), hexc("#1d2029"), hexc("#f6f8fc"), hexc("#ff4a2e")
+    h = Sporty("luria", 1.0, sw=.345, chest=.325, belly=.275, hip=.255, arm=.110, leg=.140, head=.315, hand=.12, skin=hexc("#dda37a"), hair=hexc("#1f1713"), top=grey, pants=mix(grey, BLACK, .12), boots=white, eyes=hexc("#5a3b22"), cuff=mix(coal, grey, .15), collar=coal, mark=red,
+               face=dict(brow=1.15, jaw=1.1, chin=1.05, nose=1.1, lid=30, low=37, anger=.45, smile=.9, brow_w=1.35, cheek=.95))
+    b, r, z = h.b, h.hr, h.hz
+    h.scalp(front=.40, side=-.34)
+    h.full_beard(hexc("#241a15"), length=.13, moustache=.85, clumps=7, wide=.8, point=.3)
+    trunk = near(h.B, ["hips", "spine", "chest"], 5)
+    b.bm.normal_update()
+    body = BVHTree.FromBMesh(b.bm)
+    def skin_at(x, q, out=0.0):
+        hit, n, _, _ = body.ray_cast(Vector((x, 1.5, q)), Vector((0, -1, 0)), 3)
+        return (hit if hit is not None else Vector((x, .2, q))) + Vector((0, out, 0))
+    # The jacket: a black yoke, a taped zip from the hem to the chin, a pocket across the chest, a ribbed hem.
+    b.add(lathe([(.250, .855), (.272, .862), (.276, .900), (.270, .935), (.250, .945)], 26, 1, .77, cap=False), None, coal, "cloth", trunk, angle=70)
+    b.add(limb([skin_at(0, q, .004) for q in (.93, 1.02, 1.12, 1.22, 1.32, 1.41, 1.47)] + [(0, .168, 1.535), (0, .166, 1.575)], [.019] * 9, 6, 22, flat=.5, ref=(0, 1, 0)), None, coal, "cloth", trunk, angle=80)
+    b.add(limb([skin_at(0, q, .013) for q in (.94, 1.05, 1.18, 1.32, 1.43)], [.0055] * 5, 5, 16), None, STEEL, "armor", trunk, angle=80)
+    b.add(plate([(-.013, 0), (.013, 0), (.009, -.060), (-.009, -.060)], .014, .004), T(*skin_at(0, 1.445, .022)) @ R('X', 10), white, "armor", "chest")
+    for k in (-1, 1):  # The tape of the chest pockets, and the seam over the shoulder.
+        b.add(limb([skin_at(.105 * k, 1.16, .002), skin_at(.140 * k, 1.25, .003), skin_at(.170 * k, 1.34, .002)], [.011] * 3, 5, 8, flat=.5, ref=(0, 1, 0)), None, coal, "cloth", trunk, angle=80)
+        b.add(limb([(.235 * k, .01, 1.505), (.335 * k, .005, 1.480), (.405 * k, -.010, 1.395), (.432 * k, -.016, 1.30)], [.080, .140, .146, .137], 16, 9), None, mix(coal, grey, .18), "cloth", h._sided("arm", "fore", "r" if k > 0 else "l"), angle=80)
+        b.add(limb([(.190 * k, .165, .84), (.225 * k, .140, .72), (.228 * k, .130, .60)], [.011, .012, .009], 5, 8, flat=.6), None, coal, "cloth", h._sided("thigh", "shin", "r" if k > 0 else "l"), angle=80)
+    # The pocket on the left sleeve.
+    e = Vector(h.B["arm_l"][1])
+    b.add(limb([(-.505, .060, 1.30), (-.525, .060, 1.18)], [.014, .014], 5, 5, flat=.6), None, coal, "cloth", "arm_l", angle=80)
+    # The hood lies on his back; its edge runs round to the front.
+    b.add(limb([(math.sin(a) * (.185 + .020 * math.cos(a)), -.015 - math.cos(a) * .165, 1.565 + .030 * math.cos(a)) for a in (math.radians(-142 + 20.3 * i) for i in range(15))], [.026, .042, .052, .056, .060, .062, .064, .065, .064, .062, .060, .056, .052, .042, .026], 9, 34, [(.3, .2, .08), (.7, .2, .08)], 9), None, grad(mix(grey, BLACK, .30), grey, 1.50, 1.62), "cloth", "chest", angle=180)
+    bag = ball(.150, .095, .165, 16, 10)
+    for v in bag.verts:
+        v.co.y -= .05 * smooth(.02, -.15, v.co.z)
+        v.co *= 1 + .04 * math.sin(v.co.x * 46 + v.co.z * 20)
+    b.add(bag, T(0, -.235, 1.455) @ R('X', -8), grad(mix(grey, BLACK, .30), grey, 1.32, 1.58), "cloth", "chest", angle=180)
+    for k in (-1, 1):
+        b.add(limb([(.062 * k, .170, 1.535), (.066 * k, .222, 1.475), (.062 * k, .250, 1.42)], [.0075] * 3, 5, 9), None, white, "cloth", "chest", angle=80)
+        b.add(tube([(.062 * k, .250, 1.425), (.061 * k, .254, 1.395)], [.010, .010], 6), None, red, "leather", "chest")
+    # The cap, with the same sign, sits well back: the eyes must be seen from above.
+    tilt = T(0, -.02 * r, z + .06 * r) @ R('X', 9)
+    crown = ball(r * 1.085, r * 1.115, r * 1.06, 26, 18)
+    bmesh.ops.bisect_plane(crown, geom=crown.verts[:] + crown.edges[:] + crown.faces[:], plane_co=(0, 0, r * .30), plane_no=(0, 0, -1), clear_outer=True)
+    b.add(crown, tilt, grad(mix(coal, BLACK, .3), mix(coal, WHITE, .07), z + r * .3, z + r * 1.1), "cloth", "head_cap", angle=180)
+    edge = lambda a, q=1.0: Vector((math.sin(a) * r * 1.085 * .955 * q, math.cos(a) * r * 1.115 * .955 * q, r * .30))
+    b.add(limb([edge(math.tau * i / 28, 1.0) for i in range(29)], [.016] * 29, 6, 56, flat=1.6), tilt, coal, "cloth", "head_cap", angle=180)
+    def brim(u, v):
+        a = math.radians(-58 + 116 * u)
+        p = edge(a, .98)
+        return Vector((p.x * (1 + .16 * v), p.y + v * r * (.62 - .36 * (2 * u - 1) ** 2), r * (.31 + .10 * v - .20 * v * (2 * u - 1) ** 2)))
+    b.add(sheet(brim, 14, 5, .018), tilt, lambda p, n: mix(coal, BLACK, .2) if n.z > 0 else red, "cloth", "head_cap", angle=60)
+    for i in range(6):
+        a = math.tau * (i + .5) / 6
+        b.add(limb([Vector((math.sin(a) * math.cos(q) * r * 1.090, math.cos(a) * math.cos(q) * r * 1.120, math.sin(q) * r * 1.066)) for q in (.34, .7, 1.05, 1.4)], [.006] * 4, 4, 7), tilt, mix(coal, WHITE, .10), "cloth", "head_cap", angle=80)
+    b.add(ball(.022, .022, .014, 10, 6), tilt @ T(0, 0, r * 1.065), red, "cloth", "head_cap")
+    h.badge(T(0, 0, z + r * .70), (0, -1, 0), .250, white, "head_cap", "cloth", .010)
+    # The sign on the chest and on the thigh.
+    h.badge(T(-.185, 0, 1.345), (0, -1, 0), .165, white, trunk, "cloth", .010)
+    h.badge(T(.185, 0, .715), (0, -1, 0), .165, white, h._sided("thigh", "shin", "r"), "cloth", .010)
+    # Tefillin: the box at the roots of the hair and its strap around the head, the box on the arm facing the heart, seven turns below.
+    box_col, strap = hexc("#15151a"), hexc("#1b1a1e")
+    H = T(0, 0, z) @ R('X', 24)
+    ring = [(math.sin(a) * r * .885, math.cos(a) * r * .925, r * .44) for a in (math.tau * i / 24 for i in range(25))]
+    b.add(limb(ring, [.016] * 25, 6, 48, flat=.45, ref=(0, 0, 1)), H, strap, "leather", "head_tef", angle=80)
+    F = H @ T(0, r * .945, r * .46) @ R('X', -26)
+    b.add(box(.128, .034, .108, .008), F, box_col, "leather", "head_tef")
+    b.add(box(.092, .084, .086, .007), F @ T(0, .050, .004), box_col, "leather", "head_tef")
+    b.add(box(.028, .030, .028, .006), H @ T(0, -r * .95, r * .44), strap, "leather", "head_tef")
+    for k in (-1, 1):
+        b.add(limb([(.02 * k, -r * 1.00, z + r * .02), (.07 * k, -r * .98, z - r * .45), (.10 * k, -r * .80, z - r * .78)], [.014] * 3, 5, 8, flat=.4), None, strap, "leather", "head_tef", angle=80)
+    a0, a1 = Vector(h.B["arm_l"][0]), Vector(h.B["arm_l"][1])
+    mid, way = a0.lerp(a1, .62), (a1 - a0).normalized()
+    A = T(*mid) @ (-way).to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    for q in (.030, -.030):
+        b.add(lathe([(h.armr * 1.16, -.014), (h.armr * 1.24, -.010), (h.armr * 1.24, .010), (h.armr * 1.16, .014)], 18, cap=False), A @ T(0, 0, q), strap, "leather", "arm_tef", angle=60)
+    b.add(box(.135, .030, .125, .008), A @ R('Z', -28) @ T(0, h.armr * 1.24, 0), box_col, "leather", "arm_tef")
+    b.add(box(.098, .095, .098, .007), A @ R('Z', -28) @ T(0, h.armr * 1.24 + .055, 0), box_col, "leather", "arm_tef")
+    f0, f1 = Vector(h.B["fore_l"][0]), Vector(h.B["fore_l"][1])
+    q = (f0 - f1).normalized().to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    turns = []
+    for i in range(7 * 12 + 1):
+        t = i / (7 * 12)
+        c, rad = f0.lerp(f1, .14 + .68 * t), h.armr * (1.10 - .10 * t)
+        turns.append(c + (q @ Vector((math.cos(math.tau * i / 12) * rad, math.sin(math.tau * i / 12) * rad, 0))))
+    b.add(limb(turns, [.0080] * len(turns), 5, 7 * 14, flat=1.0), None, strap, "leather", "fore_tef", angle=80)
+    # The chair hangs from its back, the legs in front; the knife waits in the other hand.
+    garden_chair(b, h.in_hand() @ R('X', 90) @ T(0, .335, -.845) @ S(1.0), hexc("#f4f7fc"), "hand_chair", "leather")
+    pocket_knife(b, h.in_hand("l") @ R('X', -90) @ S(1.25), "hand_knife")
+    h.gait_style = dict(time=.64, bounce=.044, sway=.030, twist=1.1, lean=8, level=.7)
+    h.animate(SWEEP, SLAM, {"arm_r": (10, -16, 0), "fore_r": (26, 0, 0), "hand_r": (-22, 0, -42), "arm_l": (4, 14, 0), "fore_l": (34, 0, 0)}, .5)
+    h.finish()
+
+
+ALL = dict(yogev=yogev, erez=erez, stephen=stephen, amit=amit, nissim=nissim, rogo=rogo, yakir=yakir, edgy=edgy, duckduck=duckduck, oran=oran, rotem=rotem, luria=luria)
 names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(ALL)
 for n in names:
     reset()

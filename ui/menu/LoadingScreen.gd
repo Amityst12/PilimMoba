@@ -173,6 +173,15 @@ func _plan_rehearsal(game: Game) -> void:
 		for ability: AbilityData in champion.data.abilities:
 			if ability is ConeAbility:
 				_rehearsal.append(func() -> void: AbilityFx.shout(stage, at, Vector3.RIGHT, 8.5, 70.0, ability.color))
+			if ability is ChairAbility:
+				_rehearsal.append(func() -> void:
+					AbilityFx.swing_chair(stage, at, Vector3.RIGHT, 6.0, 2.0, 0.1)
+					AbilityFx.chair_lands(stage, at, Vector3.RIGHT, 6.0, 2.0, ability.color))
+			if ability is ReturnAbility:
+				_rehearsal.append(func() -> void: Fx.play("returned", stage, at, {"color": ability.color, "strong": true}))
+			if ability is KnifeAbility or ability is RoundsAbility:
+				_rehearsal.append(func() -> void: Fx.play("stab" if ability is KnifeAbility else "round", stage, at,
+						{"color": ability.color, "dir": Vector3.RIGHT, "last": true}))
 			if ability is StrikeAbility:
 				_rehearsal.append(func() -> void: Fx.play("heavy_blow", stage, at, {"color": ability.color}))
 				if _hero:

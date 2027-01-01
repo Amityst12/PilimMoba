@@ -1418,6 +1418,12 @@ func _rpc_fx(kind: String, pos: Vector3, params: Dictionary) -> void:
 		"heavy_blow":
 			shake_camera_at(pos, 0.25)
 			Sfx.play_own(who, "q", "impact", pos)
+		"stab":
+			Sfx.play_own(who, "stab", "slash", pos, 1.0 if bool(params.get("close", false)) else -1.0)
+		"round":
+			var last: bool = bool(params.get("last", false))
+			shake_camera_at(pos, 0.35 if last else 0.18)
+			Sfx.play_own(who, "last" if last else "stab", "slash", pos)
 		"ram":
 			shake_camera_at(pos, 0.3)
 			Sfx.play_own(who, "ram", "impact", pos)

@@ -587,6 +587,8 @@ func _run() -> void:
 						bearer.apply_status(kind, 140.0 if kind in EffectBar.PLAIN else 0.25, 3.0 + 2.4 * kind, bearer, &"shown")
 				await _wait(1.6)
 				await _save("effects")
+			"luria":
+				await _luria(game, rig)
 			"replay":
 				await _film_again(game, hud, rig)
 			"rival":
@@ -2425,6 +2427,43 @@ func _charged_blow(game: Game, rig: CameraRig) -> void:
 	for i: int in range(3):
 		await _wait(0.05 if i == 0 else 0.12)
 		await _save("strike_%d" % i)
+
+
+## Luria: the chair on its way down, the knife, the tefillin while he is stunned, and three blows (--hero=luria).
+func _luria(game: Game, rig: CameraRig) -> void:
+	game._spawn_queue.clear()
+	game._next_wave_time = 1e9
+	var hero: Champion = game.local_champion
+	var foes: Array = game.champions.filter(func(c: Champion) -> bool: return c.team != hero.team)
+	for c: Champion in game.champions:
+		c.brain = null
+		c.order_stop()
+		c.max_health = 9000.0
+		c.health = 9000.0
+		c.blink_to(Vector3(40.0 * Arena.team_sign(c.team), 0.0, float(c.net_id % 5)))
+	hero.ability_ranks = PackedInt32Array([3, 3, 3, 3])
+	hero._acquire_timer = INF
+	var places: Array[Vector3] = [Vector3(1.9, 0.0, 0.2), Vector3(0.6, 0.0, -3.2), Vector3(3.6, 0.0, -2.4)]
+	var times: Array = [[0.0, 0.16, 0.16, 0.10, 0.10, 0.22], [0.08, 0.10, 0.10, 0.25], [0.15, 0.25, 0.35, 0.9], [0.12, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16]]
+	await _look(rig, Vector3(0.4, 0.0, -0.6), 13.0)
+	for slot: int in range(4):
+		hero.mana = hero.max_mana
+		hero.blink_to(Vector3(-2.2, 0.0, 0.0))
+		for i: int in range(mini(3, foes.size())):
+			(foes[i] as Champion).blink_to(places[i])
+		hero.visual.rotation.y = -PI * 0.5
+		await _wait(0.5)
+		if slot == 2:
+			hero.take_damage(2500.0, GameConst.DamageType.TRUE, foes[0])
+			hero.apply_status(GameConst.Status.STUN, 0.0, 2.5, foes[0])
+			await _wait(0.3)
+			await _save("luria_2_held")
+		_results.append("LURIA %d %s" % [slot, hero.try_cast(slot, (foes[0] as Champion).global_position, (foes[0] as Champion).net_id)])
+		for i: int in range((times[slot] as Array).size()):
+			await _wait(times[slot][i])
+			await _save("luria_%d_%d" % [slot, i])
+		hero.order_stop()
+		await _wait(1.2)
 
 
 ## Rotem's ground for hunting and the flight of the great rabbit (--hero=rotem).

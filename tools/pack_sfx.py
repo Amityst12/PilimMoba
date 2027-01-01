@@ -269,6 +269,39 @@ M |= {
 }
 
 
+def plastic(p=1.0, dur=.34, hollow=1.0):
+    """A garden chair of plastic that knocks on stone: dull, hollow, many short tones that do not belong together."""
+    t = t_of(dur)
+    x = sum(g * np.sin(2 * np.pi * f * p * t + i) * np.exp(-t * d) for i, (f, g, d) in enumerate(((168, 1.0 * hollow, 17), (291, .9, 24), (437, .75, 31), (683, .55, 44), (1040, .42, 60), (1610, .28, 85), (2480, .18, 120))))
+    click = band(rng.normal(0, 1, len(t)), 900, 7000) * np.exp(-t * 210)
+    return norm(norm(x) + .55 * norm(click))
+
+
+def shofar(dur=1.1, f=311.1):
+    """One long call on a ram's horn: it slides up into the tone, is rough and nasal, and jumps to the fifth at the very end."""
+    t = t_of(dur); u = t / dur
+    line = f * (1 - .16 * np.exp(-u * 26)) * (1 + .004 * np.sin(2 * np.pi * 5.4 * t)) * np.where(u > .86, 1 + .5 * np.minimum(1, (u - .86) / .03), 1)
+    wob = np.interp(t, np.arange(0, dur + .1, .011), rng.normal(0, 1, len(np.arange(0, dur + .1, .011))))
+    ph = 2 * np.pi * np.cumsum(line * (1 + .004 * wob)) / SR
+    x = sum(np.sin(n * ph + .6 * n) * n ** -.55 * np.exp(-((n * f - 1150) / 1250) ** 2) for n in range(1, 15))
+    env = np.minimum(1, t / .05) * np.minimum(1, (dur - t) / .10) * (.72 + .28 * u) * (1 + .07 * wob)
+    return norm(np.tanh(1.3 * norm(x)) * env + .07 * band(rng.normal(0, 1, len(t)), 900, 6000) * env)
+
+
+for i, p in enumerate((.93, 1.0, 1.08)):
+    k = i + 1
+    M[f"luria_swing_{k}"] = lambda p=p, k=k: mix("shoot", [(rec("swing2", .95 * p, .3), .9, 0), (air(.26, 300, 3000), .7, 0), (rec(f"cloth{k}", 1.2 * p, .2), .4, 0)], .3)
+    M[f"luria_hit_{k}"] = lambda p=p, k=k: mix("slash", [(plastic(1.05 * p, .3), 1.0, 0), (plastic(1.5 * p, .16, .3), .35, .055), (rec(f"hit_0{k}", .95 * p, .25), .6, 0), (thump(140 * p, 50, .18), .7, 0)], .4)
+    M[f"luria_stab_{k}"] = lambda p=p, k=k: mix("slash", [(rec("knifeSlice2", 1.05 * p, .3), 1.0, 0), (rec(f"blade_0{k}", 1.25 * p, .3), .5, .01), (rec(f"hit_0{3 + k}", 1.05 * p, .25), .6, .02), (rec("splash_02", 1.5 * p, .16), .25, .04), (thump(150 * p, 52, .16), .6, .02)], .46, .06, .3)
+M |= {
+    "luria_q": lambda: mix("spell", [(rec("cloth2", .9, .3), .6, 0), (air(.45, 180, 2600, .85), .9, .02), (rec("swing2", .6, .4), .6, .18), (plastic(.52, .6), 1.0, .45), (plastic(.74, .4), .6, .47), (rec("dropLeather", .6), .5, .45), (thump(88, 30, .5), 1.0, .45), (rec("rock_breaking_02", .95), .4, .46), (plastic(.9, .25, .4), .32, .66), (plastic(1.1, .2, .3), .2, .78)], 1.35, .15, .6, 1),
+    "luria_w": lambda: mix("cast", [(rec("metalClick", 1.5, .15), .9, 0), (rec("blade_02", 1.7, .2), .35, .03), (rec("cloth1", 1.1, .3), .7, .05), (air(.3, 500, 5000, .5), .7, .05)], .5, .1),
+    "luria_e": lambda: mix("spell", [(rec("cloth3", .85, .4), .6, 0), (rec("dropLeather", 1.2, .3), .5, .02), (shofar(1.0), .8, .10), (shofar(1.0, 155.6), .16, .10), (bells([392.0, 587.33, 783.99], 1.3, .09), .20, .2), (air(1.0, 900, 7000, .3), .20, .2)], 1.7, .45, 1.4, -1),
+    "luria_r": lambda: mix("spell", [(rec("metalClick", 1.2, .2), .7, 0), (air(.5, 200, 4200, .35), 1.0, .02), (rec("blade_03", .9, .6), .6, .05), (thump(80, 30, .6), 1.0, .05), (rec("horn", 1.6, .5, own=True), .12, .05), (air(.9, 900, 9000, .05), .3, .1)], 1.3, .25, .9, 1),
+    "luria_last": lambda: mix("slash", [(plastic(.6, .55), 1.0, 0), (plastic(.85, .3), .5, .03), (rec("knifeSlice2", .9, .3), .7, 0), (rec("blade_01", .8, .5), .6, 0), (thump(92, 30, .5), 1.0, 0), (rec("rock_breaking_03", .9), .45, .03), (plastic(1.2, .2, .3), .25, .22)], .95, .15, .6, 3),
+}
+
+
 def arc(dur=.22, f=170):
     """An electric spark: a rough buzz that stutters, and a hiss above it."""
     t = t_of(dur); knots = np.arange(int(dur / .006) + 2) * .006; gate = np.interp(t, knots, rng.random(len(knots)) ** 2)

@@ -482,6 +482,19 @@ static func status(champion: Champion, flag: int) -> Node3D:
 			var halo: MeshInstance3D = Fx.ground_decal(node, 1.15, Fx.SHAPE_RING, Color(0.95, 0.98, 1.0, 0.9))
 			(halo.material_override as ShaderMaterial).set_shader_parameter("edge_width", 0.12)
 			rising(node, Color(0.85, 0.95, 1.0), 8, 0.09)
+		GameConst.FLAG_BLEEDING:
+			var drops := rising(node, Color(0.86, 0.04, 0.07), 12, 0.11)
+			drops.mesh = Fx._spark_mesh(Color(0.86, 0.04, 0.07), 0.11, false)
+			drops.emission_sphere_radius = 0.34
+			drops.initial_velocity_max = 0.8
+			drops.gravity = Vector3(0.0, -9.0, 0.0)
+			drops.lifetime = 0.55
+			drops.position.y = 1.25
+		GameConst.FLAG_STRONG:
+			var light := Color(1.0, 0.90, 0.60)
+			var crown: MeshInstance3D = Fx.ground_decal(node, 1.25, Fx.SHAPE_RING, Color(light, 0.9))
+			(crown.material_override as ShaderMaterial).set_shader_parameter("edge_width", 0.14)
+			rising(node, light, 16, 0.12)
 	return node
 
 

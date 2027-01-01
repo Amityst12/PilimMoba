@@ -113,7 +113,7 @@ func _process(_delta: float) -> void:
 	else:
 		var fade: float = clampf(1.0 - (_elapsed - charge) / LINGER, 0.0, 1.0)
 		_telegraph.visible = false
-		_beam.visible = fade > 0.0 and cone <= 0.0
+		_beam.visible = fade > 0.0 and cone <= 0.0 and style != "plastic_chair"
 		_beam.scale = Vector3(fade * 0.7 + 0.3, fade * 0.7 + 0.3, 1.0)
 		_beam.rotation.z = _elapsed * 9.0
 		_beam_material.set_shader_parameter("strength", fade * 1.05)

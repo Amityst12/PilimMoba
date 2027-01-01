@@ -33,6 +33,12 @@ PUPPETS = {
         {"name": "spear", "who": "rotem", "on": "body", "colours": ["blue"], "pivot": (948, 385), "sway": 1.8, "seconds": 5.0, "phase": .12, "cheer": -4},
         {"name": "paw", "who": "rotem", "on": "body", "colours": ["cyan"], "pivot": (496, 486), "sway": 3.5, "seconds": 5.0, "phase": .3, "cheer": 6.5, "waves": 2},
     ]},
+    "luria": {"eyes": [(.511, .300, .036, .021)], "magic": [(170, 225, .12, .70, [(.20, .40, .15, .30), (.24, .78, .14, .18), (.34, .92, .14, .08)])], "parts": [
+        {"name": "body", "who": "luria", "colours": ["green"], "pivot": (690, 700), "near": 1.0},
+        {"name": "chair", "who": "luria", "on": "body", "behind": True, "colours": ["blue"], "pivot": (402, 385), "sway": 1.7, "seconds": 5.2, "phase": .12, "cheer": -6, "waves": 1.5},
+        {"name": "head", "who": "luria", "on": "body", "colours": ["red"], "pivot": (672, 322), "sway": 1.3, "shift": (0, -1.2), "seconds": 5.2, "cheer": 2.5, "waves": 1, "blinks": True},
+        {"name": "knife", "who": "luria", "on": "body", "colours": ["cyan"], "pivot": (985, 515), "sway": 2.8, "seconds": 4.4, "phase": .3, "cheer": 7, "waves": 2},
+    ]},
     "erez": {"eyes": [(.505, .213, .040, .030)], "magic": [(175, 225, .45, .60, [(.14, .58, .15, .22), (.83, .56, .15, .25), (.22, .25, .13, .30), (.48, .60, .40, .14)])], "parts": [
         {"name": "wolves_left", "who": "erez", "colours": ["magenta"], "pivot": (230, 560), "sway": 0.8, "shift": (6, 2), "seconds": 4.6, "near": 0.35, "aura": (60, 170, 255, 14, 0.35)},
         {"name": "wolves_right", "who": "erez", "colours": ["white"], "pivot": (1090, 560), "sway": -0.8, "shift": (-6, 2), "seconds": 5.0, "phase": 0.3, "near": 0.35, "aura": (60, 170, 255, 14, 0.35)},

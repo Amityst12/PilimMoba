@@ -687,6 +687,13 @@ static func play(kind: String, parent: Node, pos: Vector3, params: Dictionary) -
 			star(parent, pos, color, 1.0, 0.16)
 		"heavy_blow":
 			AbilityFx.heavy_blow(parent, pos, color)
+		"stab":
+			AbilityFx.stab(parent, pos, params.get("dir", Vector3.FORWARD), color, bool(params.get("close", false)))
+		"round":
+			var striker: Champion = Game.current.get_entity(int(params.get("who_id", 0))) as Champion if Game.current else null
+			AbilityFx.round_blow(parent, pos, params.get("dir", Vector3.FORWARD), color, striker, bool(params.get("last", false)))
+		"returned":
+			AbilityFx.returned(parent, pos, color, bool(params.get("strong", false)))
 		"ram":
 			AbilityFx.ram(parent, pos, params.get("dir", Vector3.FORWARD), color)
 		_:

@@ -62,6 +62,7 @@
 - `duckduck_splash.png`
 - `oran_splash.png`
 - `rotem_splash.png`
+- `luria_splash.png`
 - `team_splash.jpg`: כל הדמויות יחד, למסך הפתיחה
 
 ### קלפי טעינה אנכיים (Vertical Cards):
@@ -75,6 +76,7 @@
 - `duckduck_card.png`
 - `oran_card.png`
 - `rotem_card.png`
+- `luria_card.png`
 
 *(אם קיים רק קובץ ה-Splash הרוחבי, המנוע יודע לבצע עליו חיתוך מרכזי אוטומטי למסך הטעינה).*
 

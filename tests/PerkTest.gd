@@ -1581,8 +1581,9 @@ const MEASURED: Array[int] = [3, 8, 16]
 ## How many seconds everybody needs to bring somebody down who does not defend itself.
 ## Nothing here can fail: it is there to be read when the numbers of the fights change.
 func _duels() -> void:
-	for prey: String in ["duckduck", "erez", "stephen"]:
-		for id: String in BLUE_CAST + RED_CAST:
+	# --heroes=luria,rotem and --prey=erez measure a few of them only.
+	for prey: String in String(NetworkManager.launch_options.get("prey", "duckduck,erez,stephen")).split(","):
+		for id: String in String(NetworkManager.launch_options.get("heroes", ",".join(BLUE_CAST + RED_CAST))).split(","):
 			var line: String = "DUEL %-8s -> %-8s" % [id, prey]
 			for level: int in MEASURED:
 				await _pair_up(id, prey, level)
@@ -2725,6 +2726,21 @@ func _augment_moulting_season() -> void:
 	_put(rival, Vector3(hero.global_position.x - 3.0, 0.0, 0.0))
 	await _seconds(1.8)
 	_is(_all(rival), _blow(3, rival), "and back again", 0.03)
+
+
+func _augment_garden_set() -> void:
+	await _own("garden_set", Vector3(4.6, 0.0, 0.0), Vector3(4.06, 0.0, 2.16))
+	hero.try_cast(0, Vector3(9.0, 0.0, 0.0), -1)
+	await _seconds(0.7)
+	_is(_all(rival), _blow(0, rival, 1.35), "the chair in the middle", 0.03)
+	_is(_all(second), _blow(0, second, 1.35), "the chair at the side", 0.03)
+
+
+func _augment_and_your_friends() -> void:
+	await _own("and_your_friends", Vector3(3.0, 0.0, 0.0), Vector3(0.0, 0.0, 14.0))
+	hero.try_cast(3, rival.global_position, rival.net_id)
+	await _seconds(3.8)
+	_is(_by(rival, &"what_are_you_looking_at"), _blow(3, rival, 1.0 + 5.0 * 0.4), "six blows to one", 0.03)
 
 
 # --- Quests ------------------------------------------------------------------------------------------

@@ -227,7 +227,7 @@ func _build_center() -> void:
 	var tools := UI.hbox(4)
 	tools.alignment = BoxContainer.ALIGNMENT_CENTER
 	_place(tools, Rect2(290.0, 525.0, 700.0, 26.0))
-	for role: String in ["ALL", "FIGHTER", "TANK", "MAGE", "MARKSMAN", "SUPPORT"]:
+	for role: String in ["ALL", "FIGHTER", "ASSASSIN", "TANK", "MAGE", "MARKSMAN", "SUPPORT"]:
 		var chip := UI.button(role, func() -> void:
 			_current_role_filter = role
 			_filter_grid()

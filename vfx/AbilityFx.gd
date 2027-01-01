@@ -10,7 +10,7 @@ enum Shell { BUBBLE, SPIRIT, WALL, FACETS }
 const GROUND_SHADER: Shader = preload("res://assets/shaders/fx_ground.gdshader")
 const SHELL_SHADER: Shader = preload("res://assets/shaders/fx_shell.gdshader")
 const STATUS_LOOKS: Array[int] = [GameConst.FLAG_STUNNED, GameConst.FLAG_EMPOWERED, GameConst.FLAG_ROOTED, GameConst.FLAG_SLOWED, GameConst.FLAG_HASTED,
-		GameConst.FLAG_BURNING, GameConst.FLAG_WEAKENED, GameConst.FLAG_STASIS, GameConst.FLAG_STEADY]
+		GameConst.FLAG_BURNING, GameConst.FLAG_WEAKENED, GameConst.FLAG_STASIS, GameConst.FLAG_STEADY, GameConst.FLAG_BLEEDING, GameConst.FLAG_STRONG]
 const STONE := Color(0.55, 0.62, 0.74)
 const PRISM := Color(1.0, 0.62, 0.86)
 
@@ -736,6 +736,127 @@ static func dash_landing(champion: Champion, style: String, color: Color) -> voi
 			_fly_on(root, pos, -champion.visual.global_basis.z)
 
 
+# --- Luria ----------------------------------------------------------------------------------------
+
+## The chair of every garden, as long as the whole way it hits: it grows in his hand, goes up behind him and comes down in front.
+static func swing_chair(root: Node, from: Vector3, dir: Vector3, length: float, width: float, seconds: float) -> void:
+	var arm := Node3D.new()
+	root.add_child(arm)
+	arm.position = Vector3(from.x, 0.55, from.z)
+	arm.rotation.y = atan2(-dir.x, -dir.z)
+	var grip := Node3D.new()
+	arm.add_child(grip)
+	var near: float = length * 0.16
+	var chair := prop(grip, "chair", Vector3(0.0, 0.0, -length))  # Its feet are at the far end, its back is the handle.
+	chair.rotation.x = PI * 0.5
+	var full := Vector3(width / 0.60, (length - near) / 0.89, width / 0.66)
+	chair.scale = full
+	grip.scale = Vector3.ONE * 0.25
+	grip.rotation.x = deg_to_rad(40.0)
+	var lift: float = maxf(seconds * 0.55, 0.05)
+	var fall: float = maxf(seconds - lift, 0.05)
+	var tween: Tween = arm.create_tween()
+	tween.tween_property(grip, "rotation:x", deg_to_rad(118.0), lift).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(grip, "scale", Vector3.ONE, lift).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(grip, "rotation:x", 0.0, fall).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(grip, "rotation:x", deg_to_rad(7.0), 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(grip, "rotation:x", 0.0, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_interval(0.16)
+	tween.tween_property(grip, "scale", Vector3.ONE * 0.02, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tween.tween_callback(arm.queue_free)
+
+
+static func chair_lands(root: Node, from: Vector3, dir: Vector3, length: float, width: float, color: Color) -> void:
+	for i: int in range(4):
+		var p: Vector3 = from + dir * length * (0.28 + 0.21 * float(i))
+		ground(root, p, width * 0.72, Ground.CRACKS, color, 0.10, 0.45, 0.6)
+		Fx.snow_puff(root, p + Vector3(0.0, 0.2, 0.0), amount(7), 3.4, 0.9)
+	var heavy: Vector3 = from + dir * length * 0.72
+	wall(root, heavy, width * 0.95, 1.3, color, 0.34)
+	Fx.shards(root, heavy + Vector3(0.0, 0.4, 0.0), Color(0.95, 0.97, 1.0), amount(16), 8.0, 0.22)
+	Fx.star(root, heavy + Vector3(0.0, 0.9, 0.0), Color(0.75, 0.85, 1.0), 2.6, 0.16)
+	Fx.flash_light(root, heavy, color, 1.4, 5.0, 0.2)
+
+
+## Drops of blood fly the way the knife went.
+static func stab(root: Node, pos: Vector3, dir: Vector3, color: Color, strong: bool) -> void:
+	var at: Vector3 = pos + Vector3(0.0, 1.25, 0.0)
+	Fx.melee_slash(root, at, dir, Color(0.95, 0.97, 1.0))
+	Fx.star(root, at, color.lightened(0.35), 3.4 if strong else 2.4, 0.2)
+	blood(root, at, dir, 20 if strong else 13)
+	Fx.flash_light(root, pos, color, 3.0, 4.0, 0.2)
+
+
+static func blood(root: Node, at: Vector3, dir: Vector3, count: int) -> void:
+	var drops := Fx._particles(amount(count), 5.5, 0.55, -16.0)
+	drops.direction = (dir + Vector3(0.0, 0.7, 0.0)).normalized()
+	drops.spread = 32.0
+	drops.mesh = Fx._spark_mesh(Color(0.86, 0.04, 0.07), 0.13, false)
+	root.add_child(drops)
+	drops.position = at
+	drops.emitting = true
+	Fx._auto_free(drops, 1.2)
+
+
+## One blow of his ultimate. `count` tells them apart: the last one is the heaviest.
+static func round_blow(root: Node, pos: Vector3, dir: Vector3, color: Color, who: Champion, last: bool) -> void:
+	var at: Vector3 = pos + Vector3(0.0, 1.25, 0.0)
+	if who and who.visual:
+		var model := who.visual.get_node_or_null("Model") as LuriaModel
+		if model:
+			model.strike_round(last)
+		afterimage(who, color, 0.38)
+	Fx.melee_slash(root, at, dir, color.lightened(0.45))
+	Fx.melee_slash(root, at, dir.rotated(Vector3.UP, 0.9), color)
+	Fx.star(root, at, color.lightened(0.5), 5.6 if last else 3.8, 0.26)
+	blood(root, at, dir, 12)
+	Fx.flash_light(root, pos, color, 5.0, 6.0, 0.25)
+	if last:
+		ground(root, pos, 2.6, Ground.CRACKS, color, 0.1, 0.6, 0.7)
+		wall(root, pos, 2.4, 1.6, color, 0.4)
+		Fx.shards(root, at, Color(0.95, 0.97, 1.0), amount(18), 9.0, 0.24)
+		Fx.snow_puff(root, pos + Vector3(0.0, 0.3, 0.0), amount(12), 4.0, 1.0)
+
+
+## A strap of light winds around him seven times and goes up; what held him falls off in pieces.
+static func returned(root: Node, pos: Vector3, color: Color, strong: bool) -> void:
+	var p := Vector3(pos.x, 0.0, pos.z)
+	var light := Color(1.0, 0.94, 0.74)
+	var strap := Node3D.new()
+	root.add_child(strap)
+	strap.position = p
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i: int in range(7 * 20 + 1):
+		var t: float = float(i) / 140.0
+		var out := Vector3(cos(t * 7.0 * TAU), 0.0, sin(t * 7.0 * TAU)) * (1.05 - 0.25 * t)
+		for edge: float in [0.0, 0.075]:
+			mesh.surface_set_normal(out.normalized())
+			mesh.surface_add_vertex(out + Vector3(0.0, 0.25 + 2.5 * t + edge, 0.0))
+	mesh.surface_end()
+	var band := MeshInstance3D.new()
+	band.mesh = mesh
+	var paint := Fx.emissive_material(light, 2.2).duplicate() as StandardMaterial3D
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	band.material_override = paint
+	band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	strap.add_child(band)
+	band.scale = Vector3(1.5, 0.15, 1.5)
+	var tween: Tween = band.create_tween().set_parallel(true)
+	tween.tween_property(band, "rotation:y", -TAU * 1.2, 0.95)
+	tween.tween_property(band, "scale", Vector3.ONE, 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(band, "scale", Vector3(0.02, 1.5, 0.02), 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN).set_delay(0.62)
+	tween.chain().tween_callback(strap.queue_free)
+	ground(root, p, 2.2, Ground.RUNE, light, 0.25, 0.5, 0.5, 12.0)
+	motes(root, p, light, 1.0, 26, 1.2, 2.4)
+	Fx.flash_light(root, p, light, 4.0, 6.0, 0.6)
+	if strong:
+		Fx.pillar(root, p, light, 7.0, 0.9)
+		Fx.shards(root, p + Vector3(0.0, 1.1, 0.0), Color(0.55, 0.60, 0.72), amount(20), 7.5, 0.24)
+		wall(root, p, 2.6, 2.2, light, 0.5)
+		Fx.star(root, p + Vector3(0.0, 2.3, 0.0), light, 5.0, 0.4)
+
+
 # --- Ground areas ---------------------------------------------------------------------------------
 
 ## They circle around him for as long as his next basic attack is charged.
@@ -1239,6 +1360,9 @@ static func projectile_end(style: String, pos: Vector3, color: Color) -> void:
 static func beam_charge(beam: BeamEffect) -> void:
 	var root: Node3D = Game.current.local_fx_root()
 	var pos := Vector3(beam.global_position.x, 0.0, beam.global_position.z)
+	if beam.style == "plastic_chair":
+		swing_chair(root, pos, beam.direction, beam.length, beam.width, beam.charge)
+		return
 	var gather := Fx._particles(amount(26), 0.1, beam.charge * 0.7, 0.0)
 	gather.explosiveness = 0.0
 	gather.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
@@ -1259,6 +1383,9 @@ static func beam_fire(beam: BeamEffect) -> void:
 	var from := Vector3(beam.global_position.x, 0.0, beam.global_position.z)
 	if beam.cone > 0.0:
 		shout(root, from, beam.direction, beam.length, beam.cone, beam.tint)
+		return
+	if beam.style == "plastic_chair":
+		chair_lands(root, from, beam.direction, beam.length, beam.width, beam.tint)
 		return
 	var steps: int = 5
 	for i: int in range(steps):

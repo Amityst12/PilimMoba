@@ -4,6 +4,7 @@ Run: blender --background --factory-startup --python tools/blender/build_fx.py""
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from common import *
+from props import garden_chair, pocket_knife
 
 reset()
 rng = random.Random(5)
@@ -495,5 +496,14 @@ for i in range(8):
     a = math.tau * i / 8
     wedge = [(math.cos(a + o) * .30 * q, math.sin(a + o) * .30 * q) for q, o in ((.14, .36), (.76, .06), (.80, .20), (.81, .39), (.80, .58), (.76, .72))]
     b.add(plate(wedge, .078, .008), None, hexc("#ffe34a"), "glow")
+b.object()
+
+# --- What Luria brings along: the chair of every garden and his pocket knife ---
+b = Builder("chair")
+garden_chair(b, T(), hexc("#eef3fc"), None, "plastic", 1.7)
+b.object()
+
+b = Builder("knife")
+pocket_knife(b, R('X', -90))
 b.object()
 export("fx.glb")
