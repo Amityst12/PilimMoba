@@ -110,10 +110,10 @@ b.add(turn([(.33, 0), (.31, .045), (.21, .095), (.1, .12), (0, .13)], 40, 10), S
 b.add(band(.33, .33, .03), SHIELD @ R('X', -84) @ T(0, 0, .03), STEEL, "armor")
 b.add(ball(.085, .05, .085, 18, 12), SHIELD @ T(0, .13, 0), GOLD, "armor")
 small_head(b, 1.10, .08, 1.0, SKIN, SKIN_D)
-HELMET = T(0, .06, 1.17) @ R('X', -6)
+HELMET = T(0, .06, 1.255) @ R('X', 1)      # The brim stays above the eyes.
 b.add(turn([(.325, 0), (.32, .10), (.25, .24), (.12, .33), (0, .355)], 32, 14, 1, .97), HELMET, grad(CLOTH_D, WHITE, 1.15, 1.35), "team_char")
-b.add(band(.338, .328, .026, 1.5), T(0, .06, 1.18) @ R('X', -6), GOLD, "armor")
-b.add(soft([(0, .39, 1.2), (0, .34, 1.4), (0, .12, 1.54), (0, -.12, 1.5), (0, -.26, 1.3)], [.03] * 5, 10, 22), None, GOLD, "armor")
+b.add(band(.338, .328, .026, 1.5), HELMET @ T(0, 0, .01), GOLD, "armor")
+b.add(soft([(0, .39, 1.2), (0, .34, 1.4), (0, .12, 1.54), (0, -.12, 1.5), (0, -.26, 1.3)], [.03] * 5, 10, 22), HELMET @ R('X', 6) @ T(0, -.06, -1.17), GOLD, "armor")
 def comb(a, r):      # A fin from the brow to the neck, highest in front of the middle.
     return (-math.cos(a) * (.30 + r), .02 + math.sin(a) * (.33 + r))
 arc = [math.radians(38 + 124 * i / 22) for i in range(23)]
