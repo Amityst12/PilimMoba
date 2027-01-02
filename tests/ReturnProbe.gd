@@ -3,7 +3,7 @@ extends Node
 ##   godot --headless --path . -- --host --port=24991 --return-probe=host
 ##   godot --headless --path . -- --join=127.0.0.1 --port=24991 --key=<16 letters or more> --return-probe=<role>
 ## crash: plays for a while, then dies without a word.  back: the same key again, gets the same hero.
-## late: a new player, takes the place of a bot.  torn: the host cuts the line, the game has to come back on its own.
+## late: a new player, has to stay outside and is told why.  torn: the host cuts the line, the game has to come back on its own.
 
 var _role: String = ""
 
@@ -13,7 +13,8 @@ func _ready() -> void:
 	match _role:
 		"host": await _host()
 		"crash": await _crash()
-		"back", "late": await _look("first")
+		"back": await _look("first")
+		"late": await _stay_outside()
 		"torn": await _torn()
 	get_tree().quit()
 
@@ -67,6 +68,20 @@ func _torn() -> void:
 		await _wait(0.1)
 	print("PROBE torn: the line is cut")
 	await _look("again")
+
+
+## Somebody who was not in this match: no hero, not even the one of a bot, and the menu says why.
+func _stay_outside() -> void:
+	var told: String = ""
+	for i: int in range(150):
+		await _wait(0.1)
+		var line := (get_tree().current_scene.get("_status") if get_tree().current_scene != null else null) as Label
+		if line != null and line.text.begins_with("A match is on"):
+			told = line.text
+			break
+	await _wait(2.0)
+	var outside: bool = Game.current == null and NetworkManager.mode == NetworkManager.Mode.NONE and not NetworkManager.in_match
+	print("PROBE late: outside %s, the menu says \"%s\"%s" % [outside, told, "" if outside and told != "" else "  <-- FAILED"])
 
 
 ## What somebody sees who comes in while the match is running, and whether the hero obeys.

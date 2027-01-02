@@ -1,8 +1,8 @@
 extends Node
 ## A server of its own and three players, one after the other: who leads, what the leader may do, what happens when the
-## leader goes, and whether the server is ready again after everybody has left in the middle of a match.
+## leader goes, and who gets what after everybody has left in the middle of a match. Every copy needs a --key of its own.
 ##   godot --headless --path . -- --dedicated --port=24990 --server-probe
-##   godot --headless --path . -- --join=127.0.0.1 --port=24990 --name=First --server-probe=first   (then second, then late)
+##   godot --headless --path . -- --join=127.0.0.1 --port=24990 --name=First --server-probe=first   (then second, late, and again with the key of late)
 
 var _checks: int = 0
 var _failed: PackedStringArray = []
@@ -18,6 +18,8 @@ func _ready() -> void:
 			await _second()
 		"late":
 			await _late()
+		"again":
+			await _again()
 		_:
 			part = "server"
 			await _server()
@@ -57,10 +59,16 @@ func _server() -> void:
 	_check(await _until(func() -> bool: return not NetworkManager.in_match, 20.0), "the leader could not end the first match")
 	_check(await _until(_playing, 60.0), "no second match")
 	_check(await _until(func() -> bool: return not NetworkManager.has_people(), 40.0), "the second match is never empty")
+	_check(NetworkManager.in_match, "an empty match does not wait for those who left")
+	_check(await _until(func() -> bool: return NetworkManager.has_people(), 40.0), "nobody can come in afterwards")
+	_check(_in_lobby(1), "somebody new does not get a fresh lobby")
+	_check(await _until(_playing, 60.0), "no third match")
+	_check(Game.current.champions.size() == 1, "%d heroes in the third match" % Game.current.champions.size())
+	_check(await _until(func() -> bool: return not NetworkManager.has_people(), 40.0), "the third match is never empty")
+	_check(await _until(func() -> bool: return NetworkManager.has_people(), 40.0) and _playing(), "the one who left cannot come back")
+	_check(await _until(func() -> bool: return not NetworkManager.has_people(), 40.0), "the third match is never empty again")
 	NetworkManager._empty_for = NetworkManager.EMPTY_MATCH - 2.0
 	_check(await _until(func() -> bool: return _in_lobby(0), 10.0), "an empty match does not end")
-	_check(await _until(func() -> bool: return NetworkManager.has_people(), 40.0), "nobody can come in afterwards")
-	_check(await _until(func() -> bool: return NetworkManager.players.is_empty(), 40.0), "the lobby does not empty itself")
 
 
 ## Leads, changes everything that a host can change, plays, and takes everybody back.
@@ -118,4 +126,15 @@ func _second() -> void:
 func _late() -> void:
 	_check(await _until(func() -> bool: return NetworkManager.leads(), 20.0), "the late one does not lead")
 	_check(_in_lobby(1), "%d in the lobby" % NetworkManager.players.size())
-	await get_tree().create_timer(1.0).timeout
+	_check(await _until(func() -> bool: return NetworkManager.local_player().get("champion") == "luria", 5.0), "the late one has the hero %s" % NetworkManager.local_player().get("champion"))
+	NetworkManager.request_start()
+	_check(await _until(func() -> bool: return _playing() and Game.current.local_champion != null, 60.0), "the late one cannot start")
+	_check(Game.current.local_champion.champion_id == "luria" and Game.current.champions.size() == 1, "the late one plays %s" % Game.current.local_champion.champion_id)
+	await get_tree().create_timer(3.0).timeout
+
+
+## The late one once more: nobody is in that match, but it is theirs.
+func _again() -> void:
+	_check(await _until(func() -> bool: return _playing() and Game.current.local_champion != null, 30.0), "the late one is not back in the match")
+	_check(Game.current.local_champion.champion_id == "luria" and Game.current.game_time > 3.0, "the late one is back as %s after %.0f s" % [Game.current.local_champion.champion_id, Game.current.game_time])
+	await get_tree().create_timer(2.0).timeout

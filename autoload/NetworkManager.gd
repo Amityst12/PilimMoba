@@ -158,6 +158,10 @@ func start_practice(player_name: String) -> void:
 ## Leaves the current session and returns to the main menu with an optional message.
 func leave(message: String = "") -> void:
 	close_connection()
+	var here: Node = get_tree().current_scene
+	if here != null and here.scene_file_path == MENU_SCENE:
+		status_changed.emit(message, true)  # The menu is open already: it reads the pending message only when it opens.
+		return
 	pending_message = message
 	_change_scene(MENU_SCENE)
 
@@ -563,9 +567,11 @@ func _rpc_register(player_name: String, version: String, key: String) -> void:
 		_reject(id, "You have version %s, this game needs %s. Get it at github.com/Amityst12/PilimMoba" % [version.left(12), GameConst.GAME_VERSION])
 		return
 	key = key.left(64)
+	if in_match and not has_people() and _keys.is_empty() and not _away.has(key):
+		_drop_match()  # Everybody has left it. Whoever comes now gets a fresh lobby, not the hero of somebody else.
 	if in_match:
-		if not _seat_latecomer(id, player_name, key):
-			_reject(id, "A match is running, and every hero is taken. Try again when it ends.")
+		if not _seat_returning(id, player_name, key):
+			_reject(id, "A match is on. You can come in when it is over.")
 			return
 		_broadcast_lobby()
 		_rpc_load_game.rpc_id(id)
@@ -587,39 +593,32 @@ func _rpc_register(player_name: String, version: String, key: String) -> void:
 	_system_chat("%s joined the lobby." % players[id]["name"])
 
 
-## Somebody comes in while a match is running: back to the hero they left, or in the place of a bot.
-func _seat_latecomer(id: int, player_name: String, key: String) -> bool:
+## While a match is running only those come in who were in it, each back to their own hero.
+func _seat_returning(id: int, player_name: String, key: String) -> bool:
 	for other: int in _keys.keys():
 		if other != id and _keys[other] == key and players.has(other):
 			_on_peer_disconnected(other)  # The old connection is dead, this host has just not noticed yet.
 			(multiplayer.multiplayer_peer as ENetMultiplayerPeer).disconnect_peer(other)
-	var seat: Dictionary = {}
-	if _away.has(key):
-		seat = _away[key]
-		_away.erase(key)
-	else:
-		var people := func(team: int) -> int:
-			return players.values().filter(func(info: Dictionary) -> bool: return not bool(info["bot"]) and int(info["team"]) == team).size()
-		var short: int = GameConst.TEAM_BLUE if people.call(GameConst.TEAM_BLUE) <= people.call(GameConst.TEAM_RED) else GameConst.TEAM_RED
-		var bot_id: int = _find_bot(short)
-		if bot_id == 0:
-			bot_id = _find_bot(GameConst.enemy_team(short))
-		if bot_id != 0:
-			seat = players[bot_id]
-			players.erase(bot_id)
-		elif not _away.is_empty():
-			var gone: String = _away.keys()[0]
-			seat = _away[gone]
-			seat.erase("random")  # That was the wish of the one who left.
-			_away.erase(gone)
-	if seat.is_empty():
+	if not _away.has(key):
 		return false
+	var seat: Dictionary = _away[key]
+	_away.erase(key)
 	seat["id"] = id
 	seat["bot"] = false
 	seat["name"] = sanitize_name(player_name, id)
 	players[id] = seat
 	_keys[id] = key
 	return true
+
+
+## Ends a match that nobody plays any more, at once.
+func _drop_match() -> void:
+	if Game.current:
+		Game.current.cleanup_networked_entities()
+	in_match = false
+	players.clear()
+	_away.clear()
+	_change_scene(LOBBY_SCENE)
 
 
 func _reject(id: int, reason: String) -> void:

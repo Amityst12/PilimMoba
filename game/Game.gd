@@ -1802,9 +1802,6 @@ func _on_peer_arrived(peer: int) -> void:
 		return
 	info["bot"] = false
 	var player: String = String(info["name"])
-	if hero.player_name == player:
-		announce("%s is back!" % player, Color(0.7, 1.0, 0.8), false)
-	else:
-		announce("%s takes over from %s" % [player, hero.player_name], Color(0.7, 1.0, 0.8), false)
+	announce("%s is back!" % player, Color(0.7, 1.0, 0.8), false)
 	hero.hand_to(peer, player)
 	pilons.tell(peer, hero)

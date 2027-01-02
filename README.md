@@ -128,7 +128,7 @@ Every hero has its own sounds: Amit plays an electric guitar, Yakir opens a can,
 - **Pilons**, little mammoths, stroll about. Feed one and it follows you; feed it too much and see what happens. It is only for fun.
 - **A thin line** around every hero tells heroes from minions: green is you, blue your friends, red the enemies. It can be thinner, stronger or off in the settings.
 - **Four falls in a row** to the same hero make that hero your **nemesis**. Getting even is announced to everybody and brings 150 gold.
-- **Whoever loses the connection** can come back into the running match and gets the own hero back. Friends who are late can take over a bot.
+- **Whoever loses the connection** can come back into the running match and gets the own hero back. Nobody else can come in until the match is over.
 
 ## 🏆 Your Record
 

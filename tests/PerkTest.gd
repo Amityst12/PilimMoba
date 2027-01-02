@@ -2714,10 +2714,10 @@ func _augment_lemon_tree() -> void:
 func _augment_moulting_season() -> void:
 	await _own("moulting_season", Vector3(8.0, 0.0, 0.0), Vector3(0.0, 0.0, 14.0))
 	hero.try_cast(3, Vector3(12.0, 0.0, 0.0), -1)
-	await _seconds(1.5)
+	await _seconds(1.15)  # She has passed, and no ball beside him can burst yet.
 	_is(float(_causes.get(rival, {}).get(&"great_aria", 0.0)), _blow(3, rival), "on the way there", 0.03)
 	_put(rival, Vector3(8.0, 0.0, 9.0))
-	await _seconds(1.0)
+	await _seconds(1.35)
 	_put(rival, Vector3(3.0, 0.0, 9.0))
 	await _seconds(0.1)
 	var flight: FlyoverEffect = game.get_node("World/Effects").get_children().filter(func(one: Node) -> bool: return one is FlyoverEffect)[0]
