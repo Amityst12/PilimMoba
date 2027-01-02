@@ -19,6 +19,9 @@ enum Center { POINT, SELF }
 @export var scouts: float = 0.0
 ## Seconds in which enemy heroes are pulled into the middle. 0 = they stay where they are.
 @export var pull: float = 0.0
+## Health that the caster wins back for every enemy hero the first blow hits.
+@export var drink: PackedFloat32Array = PackedFloat32Array()
+@export var drink_ad_ratio: float = 0.0
 
 
 func _init() -> void:
@@ -31,6 +34,11 @@ func aim_size() -> float:
 
 func around_caster() -> float:
 	return radius if center == Center.SELF else 0.0
+
+
+func drink_value(caster: Champion, rank: int) -> float:
+	var amount: float = rank_value(drink, rank)
+	return caster.mending(amount + caster.attack_damage * drink_ad_ratio) if caster else amount
 
 
 func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) -> void:
@@ -61,12 +69,17 @@ func execute(caster: Champion, rank: int, target_pos: Vector3, _target: Entity) 
 					var out: Vector3 = (enemy.flat_position() - effect.global_position).limit_length(1.0)
 					(enemy as Champion).displace(Vector3(effect.global_position.x, 0.0, effect.global_position.z) + Vector3(out.x, 0.0, out.z), pull, caster)
 				hit_target(caster, enemy, rank, damage, 1.0 if index == 0 else later_part, index == 0 or not effects_once)
+				if index == 0 and not drink.is_empty() and enemy is Champion and is_instance_valid(caster):
+					caster.heal(drink_value(caster, rank))
 			aid_around(caster, rank, effect.global_position)
 	apply_self_effects(caster, rank)
 
 
-func _tooltip_lines(_caster: Champion, _rank: int) -> PackedStringArray:
+func _tooltip_lines(caster: Champion, rank: int) -> PackedStringArray:
 	var lines: PackedStringArray = []
+	if not drink.is_empty():
+		lines.append("Heals you for [b]%d[/b] ([color=#ffb060]+%d%% AD[/color]) for every enemy hero it hits." % [
+				roundi(drink_value(caster, rank)), roundi(drink_ad_ratio * 100.0)])
 	if ticks > 1:
 		lines.append("Hits %d times over %.1fs, after the first for %d%% of the damage." % [ticks, tick_interval * float(ticks - 1), roundi(later_part * 100.0)])
 	if delay > 0.05:

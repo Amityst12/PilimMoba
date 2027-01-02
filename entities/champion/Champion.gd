@@ -302,7 +302,7 @@ func in_a_rush() -> bool:
 
 func mana_cost(slot: int) -> float:
 	var ability: AbilityData = get_ability(slot)
-	return 0.0 if ability == null or augments.has("bottomless_trunk") or in_a_rush() else ability.get_mana_cost(maxi(ability_ranks[slot], 1))
+	return 0.0 if ability == null or in_a_rush() else ability.get_mana_cost(maxi(ability_ranks[slot], 1))
 
 
 ## Which stat makes the hero stronger, going by its abilities.
@@ -1189,7 +1189,7 @@ func recalc_stats() -> void:
 	var previous_max_health: float = max_health
 	var previous_max_mana: float = max_mana
 	max_health = (data.stat(data.max_health, data.health_per_level, level) + plus.call("hp")) * more.call("hp")
-	max_mana = data.stat(data.max_mana, data.mana_per_level, level) + plus.call("mana")
+	max_mana = (data.stat(data.max_mana, data.mana_per_level, level) + plus.call("mana")) * more.call("mana")
 	attack_damage = (data.stat(data.attack_damage, data.attack_damage_per_level, level) + plus.call("ad")) * more.call("ad")
 	ability_power = plus.call("ap") * more.call("ap")
 	base_attack_speed = data.attack_speed * (1.0 + data.attack_speed_per_level * float(level - 1) + plus.call("as"))

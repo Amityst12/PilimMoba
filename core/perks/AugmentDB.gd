@@ -50,8 +50,6 @@ const AUGMENTS: Dictionary = {
 		"text": "Your abilities slow whoever they hit by {slow%} for {time} seconds."},
 	"porcupine": {"name": "Porcupine", "tier": Tier.SILVER, "back": 0.18, "least": 12.0, "stats": {"armor": 22},
 		"text": "+22 armor. Whoever hits you with a basic attack gets {back%} of it back, at least {least} magic damage."},
-	"bottomless_trunk": {"name": "Bottomless Trunk", "tier": Tier.SILVER, "stats": {"haste": 10},
-		"text": "Your abilities cost no mana. +10 ability haste."},
 	"long_trunk": {"name": "Long Trunk", "tier": Tier.SILVER, "needs": "attacker", "ranged": 1.5, "melee": 0.8,
 		"text": "Your basic attacks reach {ranged} m further if you shoot, {melee} m if you strike."},
 	"second_wind": {"name": "Second Wind", "tier": Tier.SILVER, "below": 0.5, "regen": 0.016,
@@ -60,6 +58,8 @@ const AUGMENTS: Dictionary = {
 		"text": "You are back {sooner%} sooner after falling, and run {haste%} faster on the way."},
 
 	# --- Gold ---------------------------------------------------------------------------------
+	"bottomless_trunk": {"name": "Bottomless Trunk", "tier": Tier.GOLD, "stats": {"mana_pct": 1.0, "haste": 10},
+		"text": "You have twice as much mana. +10 ability haste."},
 	"giant_tamer": {"name": "Giant Tamer", "tier": Tier.GOLD, "more": 0.24, "gap": 1100.0,
 		"text": "Up to {more%} more damage to enemies who have more health than you."},
 	"ember_tusks": {"name": "Ember Tusks", "tier": Tier.GOLD, "share": 0.024, "time": 3.0, "damage": 12.0,

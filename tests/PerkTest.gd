@@ -81,6 +81,8 @@ func _ready() -> void:
 			await (chapters[id] as Callable).call()
 	if only.has("duels"):
 		await _duels()
+	if only.has("fights"):
+		await _fights()
 	if only.has("towers"):
 		await _towers()
 	var plan: Array = []
@@ -1606,6 +1608,57 @@ func _duels() -> void:
 			print(line)
 
 
+## One against one, both with the items their gold is enough for, both with all they have. Above zero the first one wins, and the
+## number is the share of health he has left: 30 means with 30 % of it. Every pair once; --part=1/8 takes every eighth of them,
+## --heroes=amit only his. tools/fights.py adds the lines up.
+## --tune=amit.max_health:720;amit.passive.stacks_per_cast:2 tries other numbers without touching a file.
+func _fights() -> void:
+	for change: String in String(NetworkManager.launch_options.get("tune", "")).split(";", false):
+		var path: PackedStringArray = change.get_slice(":", 0).split(".")
+		var at: Variant = ChampionDB.get_champion(StringName(path[0]))
+		for step: String in path.slice(1, -1):
+			at = at[int(step)] if at is Array else at.get(step)
+		(at as Resource).set(path[-1], str_to_var(change.get_slice(":", 1)))
+		print("TUNED ", change, " -> ", (at as Resource).get(path[-1]))
+	var wanted: String = String(NetworkManager.launch_options.get("heroes", ""))
+	var part: PackedStringArray = String(NetworkManager.launch_options.get("part", "1/1")).split("/")
+	var index: int = 0
+	for a: int in range(ChampionDB.IDS.size()):
+		for b: int in range(a + 1, ChampionDB.IDS.size()):
+			var id: String = ChampionDB.IDS[a]
+			var prey: String = ChampionDB.IDS[b]
+			if wanted != "" and not wanted.split(",").has(id) and not wanted.split(",").has(prey):
+				continue
+			for level: int in MEASURED:
+				index += 1
+				if index % int(part[1]) != int(part[0]) % int(part[1]):
+					continue
+				await _pair_up(id, prey, level)
+				_put(hero, Vector3(-4.0, 0.0, 0.0))
+				_put(rival, Vector3(4.0, 0.0, 0.0))
+				await _seconds(0.05)
+				var start: float = game.game_time
+				while not rival.dead and not hero.dead and game.game_time - start < 30.0:
+					_all_out(hero, rival)
+					_all_out(rival, hero)
+					await get_tree().physics_frame
+				var score: float = (0.0 if hero.dead else hero.health_fraction()) * 100.0 - (0.0 if rival.dead else rival.health_fraction()) * 100.0
+				print("FIGHT %s %s %d %.0f %.1f" % [id, prey, level, score, game.game_time - start])
+
+
+func _all_out(c: Champion, foe: Champion) -> void:
+	for slot: int in [3, 2, 0, 1]:
+		if c.ability_ranks[slot] <= 0:
+			continue
+		var at: Vector3 = foe.global_position
+		var dash := c.get_ability(slot) as DashAbility
+		if dash and dash.mode == DashAbility.Mode.DASH and not dash.strikes() and c.planar_distance_to_point(at) <= c.attack_range + 1.0:
+			at = c.global_position + Vector3(0.0, 0.0, 4.0 if c.global_position.z < 0.0 else -4.0)  # To the side: he is close enough.
+		c.try_cast(slot, at, foe.net_id)
+	if c.order != Champion.Order.ATTACK and c._pending_cast.is_empty():
+		c.order_attack(foe)
+
+
 ## How many shots a tower needs, and how long it holds.
 func _towers() -> void:
 	var towers: Dictionary = {}
@@ -1869,9 +1922,19 @@ func _augment_porcupine() -> void:
 
 
 func _augment_bottomless_trunk() -> void:
+	hero.items = PackedStringArray(["sapphire_crystal"])
+	hero.rebuild_perks()
+	var whole: float = hero.max_mana
+	var price: float = hero.mana_cost(0)
+	hero.mana = whole - 100.0
 	_gain(hero, "bottomless_trunk")
-	hero.mana = 3.0
-	_check(hero.mana_cost(0) == 0.0 and hero.try_cast(0, rival.global_position, rival.net_id) == "", "casts without mana")
+	_is(hero.max_mana, whole * 2.0, "twice the mana, that of the items too")
+	_is(hero.mana, whole * 2.0 - 100.0, "the new half is full")
+	_check(price > 0.0 and hero.mana_cost(0) == price, "the price stays: %.0f, not %.0f" % [hero.mana_cost(0), price])
+	hero.mana = price - 1.0
+	_check(hero.try_cast(0, rival.global_position, rival.net_id) != "", "casts without mana")
+	hero.mana = hero.max_mana
+	_check(hero.try_cast(0, rival.global_position, rival.net_id) == "" and hero.mana < hero.max_mana - price * 0.9, "casts for nothing")
 
 
 func _augment_long_trunk() -> void:
@@ -2373,6 +2436,23 @@ func _mending() -> void:
 					seen.append("%s %s %s" % [id, "QWER"[slot], ["self", "friend"][who]])
 					var more: float = given[1][who] / given[0][who]
 					_check(more > 1.35 and more < 1.62, "%.0f grows to %.0f for %s, not by half" % [given[0][who], given[1][who], ["himself", "a friend"][who]])
+	# Amit's beat heals him for every hero it hits.
+	var won: Array[float] = []
+	for power: float in [0.0, 0.5]:
+		await _reset("mending of amit E")
+		_play_as("amit")
+		_put(rival, Vector3(3.0, 0.0, 0.0))
+		_put(second, Vector3(3.5, 0.0, 0.5))
+		hero.health = 200.0
+		hero.health_regen = 0.0
+		hero.heal_power = power
+		var groove := hero.get_ability(2) as AreaAbility
+		var each: float = groove.drink_value(hero, 1)
+		groove.execute(hero, 1, rival.global_position, null)
+		await _seconds(groove.delay + 0.2)
+		won.append(hero.health - 200.0)
+		_is(won[-1], each * 2.0, "health for both of them")
+	_is(won[1], won[0] * 1.5, "with half as much power on top")
 	# The passives, and the ability that gives back what was lost.
 	var blow := func() -> void: hero.data.passive.on_basic_attack(hero, rival)
 	var ways: Dictionary = {"duckduck": blow, "edgy": blow, "rogo": blow, "rotem": blow,
