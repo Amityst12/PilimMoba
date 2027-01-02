@@ -35,10 +35,12 @@ WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
 # twins: hair pieces with these numbers of triangles exist many times over; the ones nobody sees borrow the paint of one that is seen.
 # fur: his skin takes the full painting. whiskers: sides of his whiskers, whose painted shadows are taken out of the fur.
+# dark: part of the painted light that stays on large dark parts which are not hair, where it would look like stains.
 # plain: extra boxes whose pieces keep their plain colour. calm: boxes whose pieces get no common brush strokes where the painting does not reach.
 HEROES = {
 	"nissim": {"plain": ((.44, .53, 1.03, 1.085, -.385, -.33),)},      # The dark board: painted it was as light as its squares.
 	"erez": {"plain": ((.5, .62, 1.0, 1.1, -1.2, -.8),), "calm": ((-1.2, -.8, 0, 1, -.3, 1), (.8, 1.2, 0, 1, -.3, 1))},      # The blade, seen edge-on in the pictures; the two foxes.
+	"duckduck": {"plain": ((-.19, .19, 2.33, 2.37, -.34, -.30),), "dark": .2},      # The white of the eyes: the lids had left paint on it.
 	"rotem": {"twins": (28, 36, 96), "fur": True, "whiskers": 66, "strong": 1.0, "broad": 1.7},
 	"amit": {"plain": ((-.05, .05, 1.35, 1.55, -.24, -.15),)},          # The shirt behind the guitar: too little of it is ever seen.
 }
@@ -450,6 +452,11 @@ def bake(hero):
 		# Nothing gets so bright that the sun makes it glow.
 		mm, bar = M[v], seen[v][1][::2, ::2]
 		own = (C[I[ids[mm]]][..., :3] * bar[mm][..., None]).sum(1)
+		if "dark" in set_up:
+			x = ratio[v][mm]
+			less = set_up["dark"] + (1 - set_up["dark"]) * np.clip((own.max(1) - .4) / .2, 0, 1)      # Little by little, without an edge.
+			x *= np.where((kd[mm] != np.float64(HAIR)) & (x @ LUM > 0), less, 1)[:, None]
+			ratio[v][mm] = x
 		room = np.minimum(np.log((.86 + EPS) / (own.max(1) + EPS)), np.log((.66 + EPS) / (own @ LUM + EPS)))
 		over = np.zeros((N, N), np.float32)
 		over[mm] = np.maximum((ratio[v][mm] @ LUM) - np.maximum(room, .03), 0)
