@@ -719,6 +719,7 @@ func use_item(index: int, point: Vector3) -> String:
 	var refusal: String = perk.use(self, point)
 	if refusal == "":
 		settle_trades()  # Otherwise it would have been free.
+		_count_badges()
 	return refusal
 
 
@@ -1163,6 +1164,8 @@ func rebuild_perks() -> void:
 			list.append(perk)
 	perks = list  # A new array: a loop over the old one goes on undisturbed.
 	recalc_stats()
+	if is_inside_tree() and multiplayer.is_server():
+		_count_badges()  # They travel together with the bag, or a moved item would look ready for a moment.
 
 
 func get_perk(perk_id: StringName) -> Perk:
@@ -1256,6 +1259,11 @@ func _update_stat_block() -> void:
 			get_attack_speed(), get_move_speed(), attack_range, cdr, crit, lifesteal, omnivamp, haste, heal_power])
 	if block != stat_block:
 		stat_block = block
+	_count_badges()
+
+
+## The number on every augment and item, in the order of the bag.
+func _count_badges() -> void:
 	var numbers := PackedInt32Array()
 	for perk_id: String in augments + items:
 		var perk: Perk = _perk_memory.get(perk_id)

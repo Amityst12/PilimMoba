@@ -296,6 +296,7 @@ func open(champion: Champion) -> void:
 
 
 func select(id: String) -> void:
+	_search.release_focus()  # From here on the keys belong to the shop again, Ctrl+Z too.
 	selected = id
 	_bag_pick = -1
 	refresh()
@@ -313,6 +314,7 @@ func _show_tab(tab: String) -> void:
 
 
 func _pick_from_bag(index: int) -> void:
+	_search.release_focus()
 	if _champion != null and index < _champion.items.size() and _champion.items[index] != "":
 		selected = _champion.items[index]
 		_bag_pick = index
@@ -334,6 +336,7 @@ func undo() -> void:
 
 
 func _buy(id: String) -> void:
+	_search.release_focus()
 	if Game.current and not id.is_empty():
 		Game.current.cmd_buy.rpc_id(1, id)
 		_wait = 0.12

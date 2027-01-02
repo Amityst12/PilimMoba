@@ -918,6 +918,8 @@ func _update_abilities(delta: float) -> void:
 		slot.show_rank(rank)
 		slot.show_state(_champion.get_cooldown_remaining(i), rank > 0, _champion.mana >= price,
 				_controller != null and _controller.aiming_slot == i, _champion.can_level_ability(i), delta)
+		if _shop_modal.visible:
+			slot.plus.visible = false  # Half of it would look out below the shop.
 		if refresh_tips:
 			slot.tooltip_text = ability.build_tooltip(_champion, rank)
 	var spells_changed: bool = _spells_seen != _champion.spells
@@ -938,12 +940,14 @@ func _update_abilities(delta: float) -> void:
 func _update_augments(delta: float) -> void:
 	var waiting: bool = _augments.waiting() and not _augments.is_open()
 	var changed: bool = _augments_seen != _champion.augments or _badges_seen != _champion.badges
+	var covered: bool = _shop_modal.visible  # The shop reaches down to this row and would cut it in two.
+	_effect_bar.visible = not covered
 	_effect_bar.position.y = GEMS_Y - (35.0 if waiting or not _champion.augments.is_empty() else 0.0)
 	_augments_seen = _champion.augments.duplicate()
 	_badges_seen = _champion.badges.duplicate()
 	for i: int in range(_augment_slots.size()):
 		var gem: AbilitySlot = _augment_slots[i]
-		gem.visible = i < _champion.augments.size() or waiting and i == _champion.augments.size()
+		gem.visible = not covered and (i < _champion.augments.size() or waiting and i == _champion.augments.size())
 		if not gem.visible:
 			gem.way = -1.0
 			continue

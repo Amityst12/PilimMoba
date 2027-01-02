@@ -74,7 +74,7 @@ func _ready() -> void:
 		turn[0] += 1
 		return (turn[0] - 1) % parts == part if only.is_empty() else only.has(id)
 	var chapters: Dictionary = {"cards": _cards, "gold": _gold, "rogo": _rogo, "abilities": _abilities, "rain": _rain, "pilons": _pilons, "oran": _oran, "rotem": _rotem, "luria": _luria, "vote": _vote,
-			"effects": _effects_shown, "sight": _sight, "shop": _shop, "undo": _undo, "bag": _bag, "mending": _mending, "profile": _profile, "updates": _updates, "colours": _colours, "strikes": _strikes, "talk": _talk, "hunting": _hunting, "camera": _camera}
+			"effects": _effects_shown, "sight": _sight, "shop": _shop, "undo": _undo, "bag": _bag, "mending": _mending, "procs": _procs, "profile": _profile, "updates": _updates, "colours": _colours, "strikes": _strikes, "talk": _talk, "hunting": _hunting, "camera": _camera}
 	for id: String in chapters:
 		if mine.call(id):
 			@warning_ignore("redundant_await")
@@ -1171,6 +1171,7 @@ func _reset(subject: String) -> void:
 		c.gold = 0
 		c.passive_stacks = 0
 		c.damage_log.clear()
+		c._losses.clear()
 		c._dash = {}
 		c._pending_cast = {}
 		c._early_cast = {}
@@ -2325,8 +2326,6 @@ func _bag() -> void:
 		_check(hero.move_item(wrong[0], wrong[1]) == "invalid", "%s is no move" % [wrong])
 	_check(ItemDB.count(hero.items) == 3 and hero.get_castable(Champion.ITEM_SLOT) == null and hero.get_castable(Champion.ITEM_SLOT + 5) != null, "the drum lies under the last key")
 	_check(hero.try_cast(Champion.ITEM_SLOT, Vector3.ZERO, -1) != "" and hero.try_cast(Champion.ITEM_SLOT + 5, Vector3.ZERO, -1) == "", "and is beaten there")
-	await _seconds(0.1)
-	hero.blink_to(game.fountain_position(hero.team))
 	var wait: float = hero.castable_wait(Champion.ITEM_SLOT + 5)
 	_check(wait > 30.0, "it rests: %.1f" % wait)
 	hero.move_item(5, 0)
@@ -2372,7 +2371,32 @@ func _mending() -> void:
 			for who: int in range(2):
 				if given[0][who] > 25.0:
 					seen.append("%s %s %s" % [id, "QWER"[slot], ["self", "friend"][who]])
-					_check(given[1][who] > given[0][who] * 1.3, "%.0f grows to %.0f only for %s" % [given[0][who], given[1][who], ["himself", "a friend"][who]])
+					var more: float = given[1][who] / given[0][who]
+					_check(more > 1.35 and more < 1.62, "%.0f grows to %.0f for %s, not by half" % [given[0][who], given[1][who], ["himself", "a friend"][who]])
+	# The passives, and the ability that gives back what was lost.
+	var blow := func() -> void: hero.data.passive.on_basic_attack(hero, rival)
+	var ways: Dictionary = {"duckduck": blow, "edgy": blow, "rogo": blow, "rotem": blow,
+			"oran": func() -> void: hero.data.passive.on_tick(hero, 0.01),
+			"luria": func() -> void: hero.get_ability(2).execute(hero, 5, Vector3.ZERO, null)}
+	for id: String in ways:
+		var given: Array[float] = []
+		for power: float in [0.0, 0.5]:
+			await _reset("mending of the passive of " + id)
+			_play_as(id)
+			_put(rival, Vector3(60.0, 0.0, 0.0))
+			_put(second, Vector3(60.0, 0.0, 3.0))
+			if id == "luria":
+				_check(hero.get_ability(2) is ReturnAbility, "the ability that gives back is somewhere else")
+				_hit(rival, hero, 300.0)
+			else:
+				hero.health = 300.0
+				hero.passive_stacks = hero.data.passive.get_max_stacks() - (1 if hero.data.passive is AttackCounterPassive else 0)
+			hero.heal_power = power
+			var before: float = hero.health + hero.statuses.shield
+			(ways[id] as Callable).call()
+			given.append(hero.health + hero.statuses.shield - before)
+		_check(given[0] > 10.0, "gives nothing: %.1f" % given[0])
+		_is(given[1], given[0] * 1.5, "with half as much power on top")
 	_subject = "mending"
 	print("MENDING ", ", ".join(seen))
 	_check(seen.size() >= 8, "only %d heals and shields were found" % seen.size())
@@ -2425,6 +2449,20 @@ func _item_storm_charm() -> void:
 	_give(hero, "storm_charm")
 	hero.deliver_attack(rival)
 	_is(_by_cause(rival, "storm_charm"), GameConst.mitigate(43.0, rival.magic_resist), "spark")
+
+
+## What burns or strikes by itself is no ability: it must not feed the items that wait for one.
+func _procs() -> void:
+	await _reset("procs")
+	hero.items = PackedStringArray(["titan_plate", "dawn_spear", "deep_well"])
+	hero.rebuild_perks()
+	hero.mana = 100.0
+	rival.burn(hero, 200.0, 3.0, TRUE, &"somewhere")
+	await _seconds(3.2)
+	_check(_by_cause(rival, "titan_plate") > 20.0 and _by_cause(rival, "somewhere") > 100.0, "nothing burns: %s" % [_causes.get(rival, {})])
+	_check(hero.get_perk(&"dawn_spear").stacks == 0, "the fire feeds the spear: %d" % hero.get_perk(&"dawn_spear").stacks)
+	_check(hero.mana < 100.0 + 3.4 * hero.mana_regen + 1.0, "the fire feeds the well: %.0f mana" % hero.mana)
+	_is(_by_cause(rival, "somewhere"), 200.0, "the burning itself", 0.05)
 
 
 func _item_raven_quill() -> void:

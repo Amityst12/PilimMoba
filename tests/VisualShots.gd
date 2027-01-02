@@ -1027,9 +1027,41 @@ func _bar(game: Game, hud: HUD) -> void:
 	Input.parse_input_event(key)
 	await _wait(0.4)
 	print("BAR after Ctrl+Z: %s, undo %d, %d gold" % [hero.items, hero.undo_steps, hero.gold])
+	# As a player does it: look for something, click it, buy it, change one's mind.
+	await _click(hud._shop_modal._search)
+	hud._shop_modal._search.text = "harp"
+	print("BAR search has the keys: %s" % hud._shop_modal._search.has_focus())
 	hud._shop_modal._show_tab("all")
 	await _wait(0.4)
+	await _click(hud._shop_modal._cards["moon_harp"])
+	await _click(hud._shop_modal._action)
+	await _wait(0.3)
+	print("BAR bought with the button: %s, undo %d" % [hero.items, hero.undo_steps])
+	Input.parse_input_event(key)
+	await _wait(0.4)
+	print("BAR after Ctrl+Z: %s, undo %d" % [hero.items, hero.undo_steps])
+	await _click(hud._shop_modal._action)
+	await _wait(0.3)
+	await _click(hud._shop_modal._undo)
+	await _wait(0.3)
+	print("BAR bought again, then the button: %s, undo %d" % [hero.items, hero.undo_steps])
+	hud._shop_modal._search.text = ""
+	await _wait(0.4)
 	await _save("bar_shop_all")
+
+
+func _click(what: Control) -> void:
+	var at: Vector2 = what.get_global_rect().get_center()
+	await _rest_mouse(at)
+	for down: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = get_viewport().get_screen_transform() * at
+		click.global_position = click.position
+		click.pressed = down
+		click.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0 as MouseButtonMask
+		Input.parse_input_event(click)
+		await _wait(0.06)
 
 
 func _rest_mouse(at: Vector2, held: bool = false) -> void:
