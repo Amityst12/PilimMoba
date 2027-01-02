@@ -550,7 +550,7 @@ func apply_status(kind: int, value: float, duration: float, source: Entity = nul
 
 func apply_effects(effects: Array[StatusEffectData], rank: int, source: Entity) -> void:
 	for effect: StatusEffectData in effects:
-		apply_status(effect.kind, effect.get_value(rank), effect.duration, source)
+		apply_status(effect.kind, effect.value_from(source as Champion, rank), effect.duration, source)
 
 
 func die(killer: Entity) -> void:

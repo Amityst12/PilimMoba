@@ -1243,21 +1243,32 @@ func cmd_recall() -> void:
 @rpc("any_peer", "call_local", "reliable")
 func cmd_buy(item_id: String) -> void:
 	var champion: Champion = _commanding_champion()
-	if champion == null:
-		return
-	var error: String = champion.buy_item(item_id)
-	if error != "":
-		_notify_command_failed(champion.owner_peer_id, -1, error)
-	else:
-		_send_sound(champion.owner_peer_id, "buy", champion.global_position)
+	if champion:
+		_answer_trade(champion, champion.buy_item(item_id))
 
 
 @rpc("any_peer", "call_local", "reliable")
 func cmd_sell(index: int) -> void:
 	var champion: Champion = _commanding_champion()
-	if champion == null:
-		return
-	var error: String = champion.sell_item(index)
+	if champion:
+		_answer_trade(champion, champion.sell_item(index))
+
+
+@rpc("any_peer", "call_local", "reliable")
+func cmd_undo() -> void:
+	var champion: Champion = _commanding_champion()
+	if champion:
+		_answer_trade(champion, champion.undo_trade())
+
+
+@rpc("any_peer", "call_local", "reliable")
+func cmd_move_item(from: int, to: int) -> void:
+	var champion: Champion = _commanding_champion()
+	if champion:
+		champion.move_item(from, to)
+
+
+func _answer_trade(champion: Champion, error: String) -> void:
 	if error != "":
 		_notify_command_failed(champion.owner_peer_id, -1, error)
 	else:

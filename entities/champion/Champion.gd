@@ -62,6 +62,8 @@ var _cards_seen: PackedStringArray = []     # Every card shown in this match; a 
 var _cards_of_round: PackedStringArray = []
 ## The numbers on the icons of the augments and then the items (see Perk.badge).
 var badges: PackedInt32Array = PackedInt32Array()
+## How many things that were bought or sold can still be taken back.
+var undo_steps: int = 0
 var effects: PackedFloat32Array = PackedFloat32Array()  ## See StatusController.summary().
 var body_size: float = 1.0:
 	set(value):
@@ -105,6 +107,7 @@ var critting: bool = false
 var perks: Array[Perk] = []
 var augment_round: int = 0               # How many rounds of cards were offered.
 var _mark_until: float = 0.0
+var _trades: Array[Dictionary] = []      # What was bought and sold since the hero came to the base (see undo_trade).
 var _perk_memory: Dictionary = {}        # Perk id -> Perk. Sold and bought again, an item keeps its stacks.
 var damage_log: Dictionary = {}          # champion net_id -> game time of last damage
 var kill_streak: int = 0
@@ -458,6 +461,8 @@ func _server_tick(delta: float, now: float) -> void:
 	health = minf(max_health, health + health_regen * delta)
 	mana = minf(max_mana, mana + mana_regen * delta)
 	_earn(delta)
+	if undo_steps > 0 and not can_shop():
+		settle_trades()
 	if data.passive:
 		data.passive.on_tick(self, delta)
 	for perk: Perk in perks:
@@ -711,7 +716,10 @@ func use_item(index: int, point: Vector3) -> String:
 		return "stunned"
 	if is_dashing() or carried:
 		return cast_soon(ITEM_SLOT + index, point, -1)
-	return perk.use(self, point)
+	var refusal: String = perk.use(self, point)
+	if refusal == "":
+		settle_trades()  # Otherwise it would have been free.
+	return refusal
 
 
 ## Takes time off the cooldowns of the abilities in `slots`.
@@ -1079,22 +1087,67 @@ func buy_item(item_id: String) -> String:
 	var price: int = ItemDB.price(item_id, items)
 	if gold < price:
 		return "not_enough_gold"
-	gold -= price
-	items = ItemDB.bag_after(item_id, items)
-	rebuild_perks()
+	_trade(ItemDB.bag_after(item_id, items), -price)
 	return ""
 
 
 func sell_item(index: int) -> String:
-	if index < 0 or index >= items.size():
+	if index < 0 or index >= items.size() or items[index] == "":
 		return "invalid"
 	if not can_shop():
 		return "not_in_base"
-	var inventory: PackedStringArray = items.duplicate()
-	var item_id: String = inventory[index]
-	inventory.remove_at(index)
-	items = inventory
-	gold += int(float(ItemDB.cost(item_id)) * GameConst.SELL_RATIO)
+	_trade(ItemDB.bag_without(index, items), ItemDB.sale_price(items[index]))
+	return ""
+
+
+func _trade(bag: PackedStringArray, income: int) -> void:
+	var before: Dictionary = {"bag": items, "income": income}
+	var had := Vector2(health, mana)
+	gold += income
+	items = bag
+	rebuild_perks()
+	before["gained"] = Vector2(health, mana) - had
+	_trades.append(before)
+	undo_steps = _trades.size()
+
+
+## Takes back the last thing that was bought or sold, for the whole price. That works until the hero leaves the base, uses an
+## item or fights another hero.
+func undo_trade() -> String:
+	if _trades.is_empty():
+		return "nothing_to_undo"
+	if not can_shop():
+		return "not_in_base"
+	var last: Dictionary = _trades[-1]
+	if gold < int(last["income"]):
+		return "not_enough_gold"
+	_trades.pop_back()
+	undo_steps = _trades.size()
+	gold -= int(last["income"])
+	var was := Vector2(health, mana) - (last["gained"] as Vector2)
+	items = last["bag"]
+	rebuild_perks()
+	if not dead:  # Nobody gets healthy by buying and giving back.
+		health = clampf(was.x, 1.0, max_health)
+		mana = clampf(was.y, 0.0, max_mana)
+	return ""
+
+
+## From now on nothing that was bought or sold can be taken back.
+func settle_trades() -> void:
+	if undo_steps > 0:
+		_trades.clear()
+		undo_steps = 0
+
+
+## Puts an item into another place of the bag, and what lies there into its place.
+func move_item(from: int, to: int) -> String:
+	var places: int = GameConst.INVENTORY_SIZE
+	if from < 0 or to < 0 or from >= places or to >= places or from == to or from >= items.size() or items[from] == "":
+		return "invalid"
+	items = ItemDB.bag_swapped(from, to, items)
+	for trade: Dictionary in _trades:  # What is taken back later comes back to where the player wants it now.
+		trade["bag"] = ItemDB.bag_swapped(from, to, trade["bag"])
 	rebuild_perks()
 	return ""
 
@@ -1290,6 +1343,8 @@ func note_blow(source: Entity, cause: StringName, damage_type: int, amount: floa
 func dealt_damage(target: Entity, amount: float, damage_type: int, is_ability: bool, proc: bool) -> void:
 	if dead or target.is_structure():
 		return
+	if target is Champion:
+		settle_trades()
 	var share: float = omnivamp * (1.0 if target is Champion else 0.4) + (0.0 if is_ability or proc else lifesteal)
 	if share > 0.0 and health < max_health:
 		heal(amount * share)
@@ -1320,6 +1375,18 @@ func control_factor() -> float:
 
 func healing_factor() -> float:
 	return 1.0 + heal_in
+
+
+## What becomes of a heal or a shield that this hero gives, to himself or to others.
+func mending(amount: float) -> float:
+	return amount * (1.0 + heal_power)
+
+
+## This hero has healed or shielded a friend with an ability or a hero spell.
+func aided(friend: Champion, amount: float) -> void:
+	if friend != self and amount > 0.0:
+		for perk: Perk in perks:
+			perk.on_aid(self, friend, amount)
 
 
 func _modify_incoming_damage(amount: float, source: Entity, damage_type: int) -> float:
@@ -1435,6 +1502,7 @@ func _on_took_damage(_amount: float, source: Entity, _damage_type: int, _is_abil
 	if source is Champion:
 		damage_log[source.net_id] = now
 		last_combat_time = now
+		settle_trades()
 	for perk: Perk in perks:
 		perk.on_hurt(self, source, _amount, _is_ability)
 

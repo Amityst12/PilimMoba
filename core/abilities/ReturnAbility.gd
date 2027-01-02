@@ -20,7 +20,7 @@ func _init() -> void:
 func execute(caster: Champion, rank: int, _target_pos: Vector3, _target: Entity) -> void:
 	var was_held: bool = caster.is_held()
 	caster.shake_off()
-	caster.heal(caster.lost_within(seconds) * share, caster)
+	caster.heal(caster.mending(caster.lost_within(seconds) * share), caster)
 	if was_held:
 		caster.apply_status(GameConst.Status.STRENGTH, rank_value(strength, rank), strength_time, caster, id)
 		caster.apply_status(GameConst.Status.HASTE, strength_haste, strength_time, caster, id)

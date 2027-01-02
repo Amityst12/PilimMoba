@@ -119,17 +119,22 @@ func hit_target(caster: Champion, target: Entity, rank: int, damage: float, mult
 
 func friend_value(values: PackedFloat32Array, caster: Champion, rank: int) -> float:
 	var value: float = rank_value(values, rank)
-	return (value + caster.ability_power * friend_ap_ratio) * (1.0 + caster.heal_power) if caster else value
+	return caster.mending(value + caster.ability_power * friend_ap_ratio) if caster else value
 
 
 ## Shield and healing for one hero of the own team, who may be the caster.
 func aid(caster: Champion, friend: Champion, rank: int) -> void:
+	var given: float = 0.0
 	if not friend_shield.is_empty():
 		if friend != caster:
 			friend.shield_look("aid", light())
-		friend.apply_status(GameConst.Status.SHIELD, friend_value(friend_shield, caster, rank), friend_shield_time, caster)
+		given += friend_value(friend_shield, caster, rank)
+		friend.apply_status(GameConst.Status.SHIELD, given, friend_shield_time, caster)
 	if not friend_heal.is_empty():
-		friend.heal(friend_value(friend_heal, caster, rank), caster)
+		var mended: float = friend_value(friend_heal, caster, rank)
+		given += mended
+		friend.heal(mended, caster)
+	caster.aided(friend, given)
 	Game.current.play_fx("aid", friend.global_position, {"color": light(), "from": caster.global_position})
 
 
@@ -205,7 +210,7 @@ func build_tooltip(caster: Champion, rank: int) -> String:
 	for effect: StatusEffectData in target_effects:
 		lines.append("On hit: " + effect.describe(shown_rank))
 	for effect: StatusEffectData in self_effects:
-		lines.append("Self: " + effect.describe(shown_rank))
+		lines.append("Self: " + effect.describe(shown_rank, caster))
 	if friend_reach > 0.0:
 		var gifts: PackedStringArray = []
 		if not friend_shield.is_empty():

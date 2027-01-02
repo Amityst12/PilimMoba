@@ -5,10 +5,13 @@ extends Control
 signal picked
 signal bought
 signal pointed(inside: bool)
+## Another card of the bag was dropped on this one.
+signal swapped(from: int)
 
 const RIMS: Array[Color] = [Color(0.45, 0.85, 0.62), Color(0.46, 0.50, 0.60), Color(0.42, 0.62, 1.0), Color(1.0, 0.70, 0.28), Color(0.35, 0.86, 0.88)]
 
 var item: String = ""
+var place: int = -1  ## In the bag. Cards with a place can be dragged onto each other.
 var chosen: bool = false
 var owned: bool = false
 ## The parts are there or the gold is: it can be bought now.
@@ -83,6 +86,25 @@ func _gui_input(event: InputEvent) -> void:
 		picked.emit()
 		bought.emit()
 		accept_event()
+
+
+func _get_drag_data(_at: Vector2) -> Variant:
+	if place < 0 or item == "":
+		return null
+	set_drag_preview(UI.drag_picture(_picture.texture, _side))
+	return {"bag_place": place}
+
+
+func _can_drop_data(_at: Vector2, what: Variant) -> bool:
+	return place >= 0 and what is Dictionary and int((what as Dictionary).get("bag_place", place)) != place
+
+
+func _drop_data(_at: Vector2, what: Variant) -> void:
+	swapped.emit(int(what["bag_place"]))
+
+
+func _make_custom_tooltip(text: String) -> Object:
+	return UI.tip(text)
 
 
 func _process(delta: float) -> void:

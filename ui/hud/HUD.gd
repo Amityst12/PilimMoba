@@ -12,13 +12,18 @@ const MAP_Z: float = Arena.BASE_HALF_Z + 1.5
 ## The arena from above (tools/make_map_art.py), and how many metres of it the picture shows.
 const MAP_ART: Texture2D = preload("res://assets/ui/minimap.webp")
 const MAP_ART_SPAN := Vector2(144.0, 81.0)
+const HOTBAR := Vector2(808.0, 134.0)
+const GEMS_Y: float = -19.0  ## Where the augments stand, over the numbers and the portrait.
 const KEYS: Array[String] = ["ability_q", "ability_w", "ability_e", "ability_r"]
 const SLOW_LINE: int = 220  ## Milliseconds from which on a player is told that the connection is slow.
 const SPELL_KEYS: Array[String] = ["spell_1", "spell_2"]
+## Picture, name, colour, place in Champion.stat_block, how it is written.
 const STATS: Array = [
-	["ad", "Attack Damage", Color(1.0, 0.62, 0.45)], ["ap", "Ability Power", Color(0.66, 0.72, 1.0)],
-	["armor", "Armor", Color(1.0, 0.84, 0.45)], ["mr", "Magic Resist", Color(0.50, 0.92, 0.90)],
-	["as", "Attack Speed", Color(0.96, 0.92, 0.52)], ["ms", "Move Speed", Color(0.62, 0.92, 0.62)],
+	["ad", "Attack Damage", Color(1.0, 0.62, 0.45), 0, "%d"], ["ap", "Ability Power", Color(0.66, 0.72, 1.0), 1, "%d"],
+	["armor", "Armor", Color(1.0, 0.84, 0.45), 2, "%d"], ["mr", "Magic Resist", Color(0.50, 0.92, 0.90), 3, "%d"],
+	["as", "Attack Speed", Color(0.96, 0.92, 0.52), 4, "%.2f"], ["ms", "Move Speed", Color(0.62, 0.92, 0.62), 5, "%d"],
+	["haste", "Ability Haste: your abilities are ready sooner", Color(0.72, 0.80, 1.0), 11, "%d"],
+	["heal_power", "Heal and Shield Power: your heals and shields are stronger, those for yourself too", Color(0.60, 0.96, 0.72), 12, "%d%%"],
 ]
 
 static var _empty: ImageTexture
@@ -44,6 +49,7 @@ var _kda_label: Label
 var _cs_label: Label
 
 # Hotbar
+var _dock: Control
 var _portrait: HeroBadge
 var _plate: ForgedPanel
 var _level_seen: int = 0
@@ -61,6 +67,7 @@ var _badges_seen: PackedInt32Array = []
 var _augments: AugmentPanel
 var _item_slots: Array[AbilitySlot] = []
 var _items_seen: PackedStringArray = []
+var _items_level: int = 0
 var _gold_label: Label
 var _gold_shown: float = 0.0
 var _shop_button: Button
@@ -127,6 +134,8 @@ func _ready() -> void:
 		_circle.append(Vector2.from_angle(TAU * float(i) / 24.0))
 	_build_ui()
 	Settings.keys_changed.connect(_name_keys)
+	Settings.hotbar_changed.connect(_fit_hotbar)
+	_fit_hotbar()
 	_radial.setup(_game, _controller)
 	_build_damage_vignette()
 
@@ -139,6 +148,17 @@ func _name_keys() -> void:
 		_spell_slots[i].corner.text = Keys.label(SPELL_KEYS[i])
 	_shop_button.text = "SHOP  " + Keys.label("shop")
 	_items_seen = []
+
+
+## The bar shrinks towards the edge of the screen, and what stands above it comes down with it.
+func _fit_hotbar() -> void:
+	var share: float = Settings.HOTBAR_SIZES[Settings.hotbar_size]
+	_dock.pivot_offset = Vector2(HOTBAR.x * 0.5, HOTBAR.y)
+	_dock.scale = Vector2.ONE * share
+	for above: Array in [[_recall_container, -196.0, -172.0], [_notice_label, -228.0, -202.0]]:
+		var lower: float = (HOTBAR.y + 34.0) * (1.0 - share)
+		(above[0] as Control).offset_top = float(above[1]) + lower
+		(above[0] as Control).offset_bottom = float(above[2]) + lower
 
 
 ## Dark square for slots without an item.
@@ -437,20 +457,21 @@ func _open_settings() -> void:
 func _build_hotbar(parent: Control) -> void:
 	var dock := Control.new()
 	dock.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	dock.offset_left = -404.0
-	dock.offset_right = 404.0
-	dock.offset_top = -138.0
+	dock.offset_left = HOTBAR.x * -0.5
+	dock.offset_right = HOTBAR.x * 0.5
+	dock.offset_top = -HOTBAR.y - 4.0
 	dock.offset_bottom = -4.0
 	dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dock = dock
 	parent.add_child(dock)
 	_chrome.append(dock)
 
 	var stats := ForgedPanel.make(0, 10.0, 0.0)
-	_place(dock, stats, Rect2(0, 48, 134, 86))
+	_place(dock, stats, Rect2(0, 18, 134, 116))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 5)
+	grid.add_theme_constant_override("v_separation", 7)
 	var inset := UI.margin(10)
 	inset.add_theme_constant_override("margin_right", 34)
 	inset.add_child(grid)
@@ -474,10 +495,10 @@ func _build_hotbar(parent: Control) -> void:
 		gem.cost.position = Vector2(-4.0, 11.0)
 		gem.cost.size = Vector2(34.0, 14.0)
 		gem.cost.add_theme_color_override("font_color", Color(1.0, 0.93, 0.72))
-		_place(dock, gem, Rect2(3.0 + 33.0 * i, 12, 30, 30))
+		_place(dock, gem, Rect2(3.0 + 33.0 * i, GEMS_Y, 30, 30))  # Above the round portrait: beside it the last one got under it.
 		_augment_slots.append(gem)
 	_effect_bar = EffectBar.new()
-	_place(dock, _effect_bar, Rect2(6.0, -26.0, 30, 30))
+	_place(dock, _effect_bar, Rect2(6.0, GEMS_Y, 30, 30))
 
 	var bag := ForgedPanel.make(0, 10.0, 0.5)
 	_place(dock, bag, Rect2(658, 14, 150, 120))
@@ -512,6 +533,10 @@ func _build_hotbar(parent: Control) -> void:
 	for i: int in range(6):
 		var slot := AbilitySlot.make(36.0)
 		slot.show_icon(empty_slot(), UITheme.ACCENT, "")
+		slot.place = i
+		slot.swapped.connect(func(from: int) -> void:
+			if _game:
+				_game.cmd_move_item.rpc_id(1, from, i))
 		_place(dock, slot, Rect2(672.0 + float(i % 3) * 42.0, 23.0 + float(i / 3) * 41.0, 36, 36))
 		_item_slots.append(slot)
 	var purse := UI.hbox(4)
@@ -867,10 +892,10 @@ func _update_hero(delta: float) -> void:
 	_gold_label.modulate = Color(1.5, 1.4, 1.1) if absf(_champion.gold - _gold_shown) > 1.0 else Color.WHITE
 	_shop_button.modulate = Color.WHITE.lerp(Color(1.7, 1.45, 0.9), (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)) if _champion.can_shop() else 0.0)
 	var block: PackedFloat32Array = _champion.stat_block
-	if block.size() >= 6:
+	if block.size() >= 13:
 		for i: int in range(_stat_labels.size()):
-			var value: float = block[i] * (10.0 if i == 5 else 1.0)
-			_stat_labels[i].text = "%.2f" % value if i == 4 else str(int(value))
+			var value: float = block[STATS[i][3]] * float({"ms": 10.0, "heal_power": 100.0}.get(STATS[i][0], 1.0))
+			_stat_labels[i].text = String(STATS[i][4]) % (roundf(value) if STATS[i][0] == "heal_power" else value)
 
 
 func _update_abilities(delta: float) -> void:
@@ -913,6 +938,7 @@ func _update_abilities(delta: float) -> void:
 func _update_augments(delta: float) -> void:
 	var waiting: bool = _augments.waiting() and not _augments.is_open()
 	var changed: bool = _augments_seen != _champion.augments or _badges_seen != _champion.badges
+	_effect_bar.position.y = GEMS_Y - (35.0 if waiting or not _champion.augments.is_empty() else 0.0)
 	_augments_seen = _champion.augments.duplicate()
 	_badges_seen = _champion.badges.duplicate()
 	for i: int in range(_augment_slots.size()):
@@ -968,15 +994,31 @@ func _show_badge(slot: AbilitySlot, badge: int, delta: float) -> void:
 
 
 func _update_inventory(delta: float) -> void:
-	var changed: bool = _items_seen != _champion.items
+	var moved: bool = _items_seen != _champion.items
+	var changed: bool = moved or _items_level != _champion.level  # Many numbers grow with the hero.
+	_items_level = _champion.level
+	if moved:
+		_hand_over_cooldowns()
 	for i: int in range(_item_slots.size()):
+		var slot: AbilitySlot = _item_slots[i]
 		if changed:
 			var id: String = _champion.items[i] if i < _champion.items.size() else ""
-			_item_slots[i].show_icon(empty_slot() if id.is_empty() else ItemDB.icon(id), UITheme.ACCENT, "" if id.is_empty() else ItemDB.stats_bbcode(id))
-			_item_slots[i].corner.text = Keys.label("item_%d" % (i + 1)) if ItemDB.is_active(id) else ""
+			slot.filled = not id.is_empty()
+			slot.show_icon(empty_slot() if id.is_empty() else ItemDB.icon(id), UITheme.ACCENT, "" if id.is_empty() else ItemDB.stats_bbcode(id, _champion.level))
+			slot.corner.text = Keys.label("item_%d" % (i + 1)) if ItemDB.is_active(id) else ""
 		var at: int = _champion.augments.size() + i
-		_show_badge(_item_slots[i], _champion.badges[at] if at < _champion.badges.size() else 0, delta)
+		_show_badge(slot, _champion.badges[at] if at < _champion.badges.size() else 0, delta)
 	_items_seen = _champion.items.duplicate()
+
+
+## An item that was moved takes the state of its cooldown along, and the place it came from does not flash.
+func _hand_over_cooldowns() -> void:
+	var known: Dictionary = {}
+	for i: int in range(_items_seen.size()):
+		if _items_seen[i] != "" and not known.has(_items_seen[i]):
+			known[_items_seen[i]] = _item_slots[i].memory()
+	for i: int in range(_item_slots.size()):
+		_item_slots[i].remember(known.get(_champion.items[i] if i < _champion.items.size() else "", [0.0, false]))
 
 
 func _update_recall(delta: float) -> void:
@@ -1136,6 +1178,7 @@ func _on_command_failed(slot: int, reason: String) -> void:
 		"inventory_full": text = "Your bag is full"
 		"already_owned": text = "You already have one"
 		"one_pair": text = "One pair of boots is enough"
+		"nothing_to_undo": text = "There is nothing to take back"
 		"invalid": return
 	if slot >= Champion.ITEM_SLOT:
 		_item_slots[clampi(slot - Champion.ITEM_SLOT, 0, 5)].refuse()

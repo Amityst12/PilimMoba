@@ -597,6 +597,8 @@ func _run() -> void:
 				await _own_cards(game, rig, hud)
 			"augments":
 				await _augments(game, hud)
+			"bar":
+				await _bar(game, hud)
 			"spells":
 				await _spells(game, rig, hud)
 			"flash":
@@ -948,6 +950,116 @@ func _augments(game: Game, hud: CanvasLayer) -> void:
 	await _wait(0.3)
 	await _save("augments_scores")
 	(hud as HUD)._scoreboard_modal.visible = false
+
+
+## The skill bar with all its augments, in every size; items that are dragged; and the table that explains what lies under the mouse.
+func _bar(game: Game, hud: HUD) -> void:
+	hud.visible = true
+	var hero: Champion = game.local_champion
+	for other: Champion in game.champions:
+		other.brain = null
+		other.order_stop()
+	game.champions[1].items = PackedStringArray(["guardian_bell", "moon_harp", "echo_bell", "clear_spring", "tea_censer", "mage_boots"])
+	game.champions[1].augments = PackedStringArray(["duck_parade", "echo", "colossus"])
+	game.champions[-1].items = PackedStringArray(["shadow_fang", "feast_fang", "dusk_cloak", "dawn_spear", "storm_charm", "raven_quill"])
+	game.champions[-1].augments = PackedStringArray(["meteor", "echo", "glass_tusks", "war_drum"])
+	for id: String in ["brave_heart", "honey_pot", "echo"]:
+		hero.gain_augment(id)
+	hero.augment_offer = PackedStringArray(["echo", "meteor", "colossus"])
+	hero.items = PackedStringArray(["village_drum", "", "clear_spring", "iron_boots", "", "river_shell"])
+	hero.rebuild_perks()
+	hero.blink_to(Vector3(0.0, 0.0, 0.0))
+	hero.apply_status(GameConst.Status.HASTE, 0.3, 30.0, hero)
+	hero.apply_status(GameConst.Status.SHIELD, 100.0, 30.0, hero)
+	await _wait(1.0)
+	hud._augments.visible = false
+	await _save("bar_three_and_waiting")
+	hero.augment_offer = PackedStringArray()
+	hero.gain_augment("war_drum")
+	await _wait(0.4)
+	get_viewport().notification(Node.NOTIFICATION_VP_MOUSE_ENTER)  # The real mouse is elsewhere.
+	hero.try_cast(Champion.ITEM_SLOT, Vector3.ZERO, -1)
+	await _wait(1.0)
+	for i: int in range(Settings.HOTBAR_SIZES.size()):
+		Settings.hotbar_size = i
+		Settings.hotbar_changed.emit()
+		await _wait(0.2)
+		var from: int = 0 if i % 2 == 0 else 4
+		var bag: PackedStringArray = hero.items
+		await _drag(hud._item_slots[from], hud._item_slots[4 - from], "bar_drag_%d" % i)
+		print("BAR %d: %s becomes %s, wait %s" % [i, bag, hero.items, hud._item_slots.map(func(slot: AbilitySlot) -> String: return "%.0f/%.0f" % [slot.memory()[0], hero.castable_wait(Champion.ITEM_SLOT + slot.place)])])
+		await _save("bar_size_%d" % i)
+	Settings.hotbar_size = 0
+	Settings.hotbar_changed.emit()
+	# The table, with the key held.
+	await _press("scoreboard", true)
+	await _wait(0.3)
+	var table: ScoreTable = hud._score_table
+	for what: Array in [[game.champions[-1], "items", 0], [game.champions[1], "items", 3], [game.champions[-1], "gems", 3], [hero, "gems", 1]]:
+		var cells: Array = (table._rows[what[0]]["row"] as Control).find_children("*", "PanelContainer", true, false).filter(func(cell: Control) -> bool: return cell.has_meta(&"tip"))
+		var items: Array = cells.filter(func(cell: Control) -> bool: return cell.custom_minimum_size.x > 22.0)
+		var cell: Control = (items[2 + int(what[2])] if what[1] == "items" else cells.filter(func(c: Control) -> bool: return not items.has(c))[what[2]]) as Control
+		table.look_at = cell.get_global_rect().get_center()  # The real mouse is elsewhere.
+		for turn: int in range(4):  # Longer than the table takes to look at the numbers again.
+			await _wait(0.35)
+			print("BAR tip %s %s: %s %s" % [what[1], what[2], table._tip.visible, table._tip_text.get_parsed_text().left(40).replace("\n", " | ")])
+		await _save("bar_tip_%s_%d_%d" % [what[1], what[2], game.champions.find(what[0])])
+	table.look_at = Vector2(4.0, 4.0)
+	await _wait(0.1)
+	print("BAR tip over nothing: %s" % table._tip.visible)
+	await _press("scoreboard", false)
+	# The shop, with a bag that has holes.
+	hero.blink_to(Arena.fountain_position(hero.team))
+	hero.gold = 9000
+	await _wait(0.3)
+	hud._toggle_shop()
+	await _wait(0.5)
+	hero.buy_item("echo_bell")
+	await _wait(0.5)
+	await _save("bar_shop_build")
+	await _drag(hud._shop_modal._bag[0], hud._shop_modal._bag[1], "bar_shop_drag")
+	print("BAR shop: %s, undo %d, button %s" % [hero.items, hero.undo_steps, hud._shop_modal._undo.disabled])
+	var key := InputEventKey.new()
+	key.keycode = KEY_Z
+	key.physical_keycode = KEY_Z
+	key.ctrl_pressed = true
+	key.pressed = true
+	Input.parse_input_event(key)
+	await _wait(0.4)
+	print("BAR after Ctrl+Z: %s, undo %d, %d gold" % [hero.items, hero.undo_steps, hero.gold])
+	hud._shop_modal._show_tab("all")
+	await _wait(0.4)
+	await _save("bar_shop_all")
+
+
+func _rest_mouse(at: Vector2, held: bool = false) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = get_viewport().get_screen_transform() * at
+	motion.global_position = motion.position
+	motion.relative = Vector2(12.0, 0.0)
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0 as MouseButtonMask
+	Input.parse_input_event(motion)
+	await _wait(0.06)
+
+
+func _drag(from: Control, to: Control, shot: String) -> void:
+	var start: Vector2 = from.get_global_rect().get_center()
+	var goal: Vector2 = to.get_global_rect().get_center()
+	await _rest_mouse(start)
+	for down: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = get_viewport().get_screen_transform() * (start if down else goal)
+		click.global_position = click.position
+		click.pressed = down
+		click.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0 as MouseButtonMask
+		Input.parse_input_event(click)
+		await _wait(0.06)
+		if down:
+			for part: float in [0.2, 0.6, 1.0]:
+				await _rest_mouse(start.lerp(goal, part), true)
+			await _save(shot)
+	await _wait(0.3)
 
 
 ## Every hero spell, shortly after the key.

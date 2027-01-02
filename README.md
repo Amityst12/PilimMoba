@@ -61,14 +61,14 @@ Every key can be changed: **CONTROLS** in the main menu, or the settings during 
 | **Abilities** | `Q` `W` `E` `R` | Hold to aim, let go to cast, `Right Click` cancels. With **quick cast** in the settings they fire at once, and `Shift` still aims |
 | **Learn an ability** | `Ctrl + Q/W/E/R` | Or the `+` above it |
 | **Hero spells** | `D` `F` | Flash, Snowball, Stampede, Warm Tea, Barrier, Ignite, Exhaust or Shake It Off: two of them are chosen in the lobby |
-| **Items** | `1` to `6` | Uses an item that has something to use |
-| **Shop** | `P` | Open in your own base and while you are down. Ready-made builds for every hero |
+| **Items** | `1` to `6` | Uses an item that has something to use. Drag an item onto another place to give it another key |
+| **Shop** | `P` | Open in your own base and while you are down. Ready-made builds for every hero. `Ctrl + Z` takes back what was bought or sold, until the hero leaves the base, uses an item or fights |
 | **Augments** | `1` `2` `3`, `C` | Chooses a card, `C` hides and shows them |
 | **Signals** | `G` | A tap calls the team, held it opens a wheel with six signals. `V` warns of danger |
 | **Dance and stickers** | `T` | A tap lets the hero dance, held it opens a wheel with eight stickers |
 | **Feed a pilon** | `H` | Throws a peanut to the nearest of the little mammoths |
 | **Chat** | `Enter` | |
-| **Score** | `Tab` | As long as it is held |
+| **Score** | `Tab` | As long as it is held. Rest the mouse on an item, augment or hero spell to read what it does |
 | **Camera** | `Y`, `Space` | `Y` locks it to the hero or sets it free. The free camera goes where the mouse pushes the edge of the window, and the middle button pulls it; `Space` goes back to the hero |
 | **Menu** | `Escape` | |
 

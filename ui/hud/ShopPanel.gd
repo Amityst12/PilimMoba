@@ -3,7 +3,7 @@ extends Control
 ## The shop. Left: the build for the own hero, or all items by kind. Right: what an item does, what it is made of and
 ## what it becomes. Below: the bag, and a button that buys the next things of the build.
 
-const COLUMNS: int = 12
+const COLUMNS: int = 14
 const TABS: Array = [["build", "For you"], ["all", "Everything"], ["attack", "Attack"], ["magic", "Magic"], ["tank", "Tank"], ["friends", "Friends"]]
 
 var selected: String = ""
@@ -14,6 +14,7 @@ var _bag_pick: int = -1
 var _wait: float = 0.0
 var _cards: Dictionary = {}      # Item id -> ShopCard on the shelf.
 var _rows: Array[Dictionary] = []
+var _others: Array[ShopCard] = []  # What is worth buying besides the build.
 var _build_of: String = ""
 
 var _tab_buttons: Dictionary = {}
@@ -24,6 +25,7 @@ var _shelf: VBoxContainer
 var _build: VBoxContainer
 var _bag: Array[ShopCard] = []
 var _sell: Button
+var _undo: Button
 var _quick: ForgedButton
 var _icon: ShopCard
 var _name: Label
@@ -119,7 +121,7 @@ func _fill_shelf() -> void:
 		for tier: int in tiers:
 			for id: String in ItemDB.ITEMS:
 				if ItemDB.tier(id) == tier:
-					grid.add_child(_card(id, 43.0))
+					grid.add_child(_card(id, 38.0))
 
 
 func _card(id: String, side: float) -> ShopCard:
@@ -146,7 +148,7 @@ func _fill_build() -> void:
 		_build.add_child(row)
 		var line := UI.hbox(10)
 		row.add_child(line)
-		var card := ShopCard.make(id, 40.0, false)
+		var card := ShopCard.make(id, 38.0, false)
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_child(card)
 		var texts := UI.vbox(0)
@@ -155,7 +157,7 @@ func _fill_build() -> void:
 		texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_child(texts)
 		texts.add_child(UI.label(ItemDB.display_name(id), 15, UITheme.TEXT, true))
-		var about := UI.label(_in_short(id), 12, UITheme.TEXT_DIM)
+		var about := UI.label(_in_short(id, _champion.level), 12, UITheme.TEXT_DIM)
 		about.clip_text = true
 		about.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		texts.add_child(about)
@@ -168,11 +170,27 @@ func _fill_build() -> void:
 				select(id)
 				if click.double_click or click.button_index == MOUSE_BUTTON_RIGHT:
 					_buy(id))
-		_rows.append({"id": id, "row": row, "card": card, "price": price})
+		_rows.append({"id": id, "row": row, "card": card, "price": price, "about": about, "level": _champion.level})
+	_others.clear()
+	var also := UI.hbox(5)
+	_build.add_child(also)
+	var heading := UI.label("ALSO GOOD", 9, Color(0.72, 0.62, 0.42), true)
+	heading.custom_minimum_size.x = 56.0
+	heading.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	also.add_child(heading)
+	for id: String in _champion.data.more_items:
+		var card := ShopCard.make(id, 38.0)
+		card.picked.connect(func() -> void: select(id))
+		card.bought.connect(func() -> void: _buy(id))
+		card.pointed.connect(func(inside: bool) -> void:
+			_pointed = id if inside else ""
+			_show_details())
+		also.add_child(card)
+		_others.append(card)
 
 
-static func _in_short(id: String) -> String:
-	var rule: String = Wording.plain(ItemDB.text(id))
+static func _in_short(id: String, level: int) -> String:
+	var rule: String = Wording.plain(ItemDB.text(id, level))
 	if rule != "":
 		return rule
 	var numbers: PackedStringArray = []
@@ -194,6 +212,12 @@ func _bag_row() -> Control:
 	var row := UI.hbox(5)
 	for i: int in range(GameConst.INVENTORY_SIZE):
 		var slot := ShopCard.make("", 42.0, false)
+		slot.place = i
+		slot.swapped.connect(func(from: int) -> void:
+			_bag_pick = -1
+			if Game.current:
+				Game.current.cmd_move_item.rpc_id(1, from, i)
+				_wait = 0.12)
 		slot.picked.connect(func() -> void: _pick_from_bag(i))
 		slot.pointed.connect(func(inside: bool) -> void:
 			_pointed = slot.item if inside else ""
@@ -204,6 +228,11 @@ func _bag_row() -> Control:
 	_sell.add_theme_font_size_override("font_size", 14)
 	_sell.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(_sell)
+	_undo = UI.button("Undo", undo, 74.0)
+	_undo.tooltip_text = "Takes back the last thing you bought or sold, for the whole price (Ctrl+Z).\nUntil you leave the base, use an item or fight."
+	_undo.add_theme_font_size_override("font_size", 14)
+	_undo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_undo)
 	row.add_child(UI.spacer())
 	_quick = ForgedButton.make("BUY FOR ME", _buy_for_me, Vector2(206.0, 44.0), 15, true, "the next things of your build")
 	row.add_child(_quick)
@@ -284,7 +313,7 @@ func _show_tab(tab: String) -> void:
 
 
 func _pick_from_bag(index: int) -> void:
-	if _champion != null and index < _champion.items.size():
+	if _champion != null and index < _champion.items.size() and _champion.items[index] != "":
 		selected = _champion.items[index]
 		_bag_pick = index
 		refresh()
@@ -293,6 +322,13 @@ func _pick_from_bag(index: int) -> void:
 func _sell_picked() -> void:
 	if Game.current and _bag_pick >= 0:
 		Game.current.cmd_sell.rpc_id(1, _bag_pick)
+		_bag_pick = -1
+		_wait = 0.12
+
+
+func undo() -> void:
+	if Game.current:
+		Game.current.cmd_undo.rpc_id(1)
 		_bag_pick = -1
 		_wait = 0.12
 
@@ -316,8 +352,13 @@ func _buy_for_me() -> void:
 
 func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if is_visible_in_tree() and key and key.pressed and key.keycode == KEY_ESCAPE and _search.has_focus():
+	if key == null or not key.pressed or not is_visible_in_tree():
+		return
+	if key.keycode == KEY_ESCAPE and _search.has_focus():
 		_search.release_focus()
+		get_viewport().set_input_as_handled()
+	elif key.physical_keycode == KEY_Z and key.ctrl_pressed and not key.echo and get_viewport().gui_get_focus_owner() == null:
+		undo()
 		get_viewport().set_input_as_handled()
 
 
@@ -352,16 +393,23 @@ func refresh() -> void:
 		var price: int = ItemDB.price(id, bag)
 		var has: bool = bag.has(id)
 		(row["card"] as ShopCard).show_state(price, gold >= price, has, false, false)
+		if row["level"] != _champion.level:  # Many numbers grow with the hero.
+			row["level"] = _champion.level
+			(row["about"] as Label).text = _in_short(id, _champion.level)
 		(row["price"] as Label).text = "" if has else str(price)
 		(row["price"] as Label).add_theme_color_override("font_color", GameConst.COLOR_GOLD if gold >= price else Color(0.66, 0.58, 0.48))
 		(row["row"] as PanelContainer).add_theme_stylebox_override("panel", _row_style(id == selected and _bag_pick < 0))
 		(row["row"] as PanelContainer).modulate.a = 0.62 if has else 1.0
+	for card: ShopCard in _others:
+		var price: int = ItemDB.price(card.item, bag)
+		card.show_state(price, gold >= price and ItemDB.refusal(card.item, bag) == "", bag.has(card.item), card.item == selected and _bag_pick < 0, false)
 	for i: int in range(_bag.size()):
 		var id: String = bag[i] if i < bag.size() else ""
 		if _bag[i].item != id:
 			_bag[i].show_item(id)
 		_bag[i].show_state(0, false, false, i == _bag_pick, false)
-	_sell.text = "Sell  +%d" % int(float(ItemDB.cost(selected)) * GameConst.SELL_RATIO) if _bag_pick >= 0 else "Sell"
+	_undo.disabled = _champion.undo_steps == 0 or not may_shop
+	_sell.text = "Sell  +%d" % ItemDB.sale_price(selected) if _bag_pick >= 0 else "Sell"
 	_sell.disabled = _bag_pick < 0 or not may_shop
 	_quick.disabled = not may_shop or ItemDB.plan(_champion.data.bot_item_build, bag, gold).is_empty()
 	var reason: String = ItemDB.refusal(selected, bag) if selected != "" else ""
@@ -440,7 +488,7 @@ func _fill_uses(id: String) -> void:
 func _small(id: String, side: float) -> ShopCard:
 	var card := ShopCard.make(id, side, false)
 	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	card.tooltip_text = ItemDB.stats_bbcode(id)
+	card.tooltip_text = ItemDB.stats_bbcode(id, _champion.level)
 	card.picked.connect(func() -> void: select(id))
 	card.bought.connect(func() -> void: _buy(id))
 	return card

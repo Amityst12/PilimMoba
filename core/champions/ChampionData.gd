@@ -53,6 +53,8 @@ extends Resource
 @export var bot_skill_priority: PackedInt32Array = PackedInt32Array([0, 2, 1])
 ## Item ids the bot buys in order.
 @export var bot_item_build: PackedStringArray = PackedStringArray()
+## Other items that suit the hero, for the shop.
+@export var more_items: PackedStringArray = PackedStringArray()
 ## Preferred distance a bot keeps from enemies (ranged champions kite).
 @export var bot_preferred_range: float = 5.0
 

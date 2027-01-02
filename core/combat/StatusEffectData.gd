@@ -16,6 +16,12 @@ func get_value(rank: int) -> float:
 	return value_per_rank[clampi(rank - 1, 0, value_per_rank.size() - 1)]
 
 
+## Shields grow with the heal and shield power of whoever gives them.
+func value_from(source: Champion, rank: int) -> float:
+	var amount: float = get_value(rank)
+	return source.mending(amount) if source and kind == GameConst.Status.SHIELD else amount
+
+
 static func make(p_kind: GameConst.Status, p_value: float, p_duration: float) -> StatusEffectData:
 	var effect := StatusEffectData.new()
 	effect.kind = p_kind
@@ -24,8 +30,8 @@ static func make(p_kind: GameConst.Status, p_value: float, p_duration: float) ->
 	return effect
 
 
-func describe(rank: int) -> String:
-	var v: float = get_value(rank)
+func describe(rank: int, source: Champion = null) -> String:
+	var v: float = value_from(source, rank)
 	match kind:
 		GameConst.Status.SLOW:
 			return "slows by %d%% for %.1fs" % [roundi(v * 100.0), duration]

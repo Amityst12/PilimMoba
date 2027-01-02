@@ -38,7 +38,7 @@ func on_basic_attack(caster: Champion, target: Entity) -> float:
 	caster.passive_stacks = 0
 	caster.passive_timer = 0.0
 	var amount: float = health + health_per_level * float(caster.level) + (caster.max_health - caster.health) * missing_ratio
-	caster.heal(amount * (1.0 + caster.heal_power), caster)
+	caster.heal(caster.mending(amount), caster)
 	if Game.current:
 		Game.current.play_fx("aid", caster.global_position, {"color": color, "from": caster.global_position})
 	return bonus_damage + bonus_per_level * float(caster.level) + _share_of(target, strong_health_ratio)

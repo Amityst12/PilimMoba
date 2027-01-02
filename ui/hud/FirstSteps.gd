@@ -34,7 +34,7 @@ func setup(game: Game) -> void:
 		["Minions go first", "Towers shoot at whoever comes near without minions. The big [b]elephants[/b] break them: walk with those.",
 			func() -> bool: return _shown_for > 14.0],
 		["Spend your gold", "After a fall the shop is open: [b]%s[/b]. What it recommends suits your hero." % _key("shop"),
-			func() -> bool: return _game.local_champion.items.size() > _bag],
+			func() -> bool: return ItemDB.count(_game.local_champion.items) > _bag],
 		["Talk to friends", "Hold [b]%s[/b] for signals, [b]%s[/b] for stickers. [b]%s[/b] writes." % [_key("ping"), _key("taunt"), _key("chat")],
 			func() -> bool: return _shown_for > 14.0],
 	]
@@ -122,7 +122,7 @@ func _next() -> void:
 		_finish()
 		return
 	_shown_for = 0.0
-	_bag = _game.local_champion.items.size()
+	_bag = ItemDB.count(_game.local_champion.items)
 	_title.text = String(_steps[_step][0])
 	_text.text = String(_steps[_step][1])
 	_count.text = "First steps  %d / %d" % [_step + 1, _steps.size()]

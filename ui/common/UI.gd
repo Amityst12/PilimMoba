@@ -41,6 +41,18 @@ static func tip(bbcode: String) -> RichTextLabel:
 	return r
 
 
+## What hangs on the mouse while an item is dragged.
+static func drag_picture(picture: Texture2D, side: float) -> Control:
+	var holder := Control.new()
+	holder.z_index = 100
+	var image := texture_rect(picture, Vector2(side, side))
+	image.size = Vector2(side, side)
+	image.position = Vector2(side, side) * -0.5
+	image.modulate.a = 0.85
+	holder.add_child(image)
+	return holder
+
+
 static func outlined(l: Label, outline: int = 4) -> Label:
 	l.add_theme_constant_override("outline_size", outline)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))

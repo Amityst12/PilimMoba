@@ -24,7 +24,8 @@ func on_tick(caster: Champion, delta: float) -> void:
 	caster.passive_stacks = 0
 	caster.passive_timer = 0.0
 	var amount: float = health + health_per_level * float(caster.level) + caster.ability_power * ap_ratio + (friend.max_health - friend.health) * missing_ratio
-	friend.heal(amount * (1.0 + caster.heal_power), caster)
+	friend.heal(caster.mending(amount), caster)
+	caster.aided(friend, caster.mending(amount))
 	Game.current.play_fx("aid", friend.global_position, {"color": color, "from": caster.global_position})
 
 

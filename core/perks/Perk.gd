@@ -115,6 +115,11 @@ func on_healed(_c: Champion, _amount: float, _over: float) -> void:
 	pass
 
 
+## The owner has healed or shielded a friend with an ability or a hero spell, never with another perk.
+func on_aid(_c: Champion, _friend: Champion, _amount: float) -> void:
+	pass
+
+
 ## Return true to keep the owner alive.
 func before_death(_c: Champion, _killer: Entity) -> bool:
 	return false

@@ -3,6 +3,8 @@ extends Control
 ## One square of the hotbar: painted icon, radial cooldown, ready flash, aiming glow, rank gems and a "+" to learn.
 
 signal learn_pressed
+## Another slot of the same bag was dropped on this one.
+signal swapped(from: int)
 
 const SHADER: Shader = preload("res://assets/shaders/ui_slot.gdshader")
 const PAD: float = 10.0
@@ -25,6 +27,8 @@ var _press: float = 0.0
 var _shake: float = 0.0
 var _inside: bool = false
 var _mark: Control  # Lies over the picture.
+var place: int = -1  ## In the bag. Slots with a place can be dragged onto each other.
+var filled: bool = false
 ## A quest: how far it is, from 0 to 1 (done). Below 0 there is no quest.
 var way: float = -1.0:
 	set(value):
@@ -134,6 +138,31 @@ func show_state(waiting: float, learned: bool, mana_ok: bool, aiming: bool, can_
 	if plus:
 		plus.visible = can_learn
 		plus.position.y = -46.0 + 3.0 * sin(Time.get_ticks_msec() * 0.006)
+
+
+## How far the cooldown is, to hand it over when the item moves to another slot.
+func memory() -> Array:
+	return [_total, _was_waiting]
+
+
+func remember(state: Array) -> void:
+	_total = state[0]
+	_was_waiting = state[1]
+
+
+func _get_drag_data(_at: Vector2) -> Variant:
+	if place < 0 or not filled:
+		return null
+	set_drag_preview(UI.drag_picture(icon.texture, _side))
+	return {"bag_place": place}
+
+
+func _can_drop_data(_at: Vector2, what: Variant) -> bool:
+	return place >= 0 and what is Dictionary and int((what as Dictionary).get("bag_place", place)) != place
+
+
+func _drop_data(_at: Vector2, what: Variant) -> void:
+	swapped.emit(int(what["bag_place"]))
 
 
 ## Short shake when the cast was refused.

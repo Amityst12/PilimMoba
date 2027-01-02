@@ -3,6 +3,7 @@ extends Node
 
 signal quality_changed
 signal keys_changed
+signal hotbar_changed
 
 ## Graphics presets. AUTO picks HIGH on a dedicated graphics card and LOW on an integrated one.
 enum Quality { AUTO, LOW, MEDIUM, HIGH }
@@ -31,6 +32,9 @@ const WINDOW_MODES: Array[String] = [
 	"Fullscreen (מסך מלא)",
 	"Borderless (חלון מלא ללא מסגרת)",
 ]
+
+const HOTBAR_SIZES: Array[float] = [1.0, 0.9, 0.8, 0.7]
+const HOTBAR_LABELS: Array[String] = ["Usual size", "90 %", "80 %", "70 %"]
 
 var player_name: String = ""
 ## A secret number of this copy of the game. The host remembers it, so a player whose connection broke gets the same hero back.
@@ -62,6 +66,7 @@ var first_steps: bool = true
 var quick_cast: bool = false  ## Abilities go off when the key goes down, without aiming first.
 var keep_mouse: bool = true  ## In a match on the full screen the mouse does not wander to a second screen.
 var pointer_size: int = 1  ## Mouse pointer: usual, large, huge (UICursor.SIZES).
+var hotbar_size: int = 0  ## Skill bar in a match: usual and smaller ones (HOTBAR_SIZES).
 var hero_line: int = 1  ## The line around the heroes: none, thin, strong (ModelLib.LINE_WIDTHS).
 var own_team_blue: bool = true  ## The own team is blue on this screen, whichever side it plays on.
 var look_for_updates: bool = true  ## The main menu asks GitHub which version is the newest.
@@ -121,6 +126,7 @@ func load_settings() -> void:
 	pointer_size = config.get_value("game", "pointer_size", pointer_size)
 	keep_mouse = config.get_value("game", "keep_mouse", keep_mouse)
 	hero_line = config.get_value("video", "hero_line", hero_line)
+	hotbar_size = clampi(int(config.get_value("game", "hotbar_size", hotbar_size)), 0, HOTBAR_SIZES.size() - 1)
 	own_team_blue = config.get_value("game", "own_team_blue", own_team_blue)
 	look_for_updates = config.get_value("game", "look_for_updates", look_for_updates)
 	first_steps = config.get_value("game", "first_steps", first_steps)
@@ -168,6 +174,7 @@ func save_settings() -> void:
 	config.set_value("game", "pointer_size", pointer_size)
 	config.set_value("game", "keep_mouse", keep_mouse)
 	config.set_value("video", "hero_line", hero_line)
+	config.set_value("game", "hotbar_size", hotbar_size)
 	config.set_value("game", "own_team_blue", own_team_blue)
 	config.set_value("game", "look_for_updates", look_for_updates)
 	config.set_value("game", "first_steps", first_steps)

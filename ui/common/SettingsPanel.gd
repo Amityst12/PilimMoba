@@ -72,6 +72,14 @@ func _ready() -> void:
 		Settings.announcer_volume = v))
 	box.add_child(_slider_row("Friends' Voices", Settings.voice_volume, func(v: float) -> void:
 		Settings.voice_volume = v))
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 6.0
+	box.add_child(gap)
+	box.add_child(UI.label("IN THE MATCH", 13, UITheme.ACCENT, true))
+	box.add_child(_dropdown_row("Skill Bar", Settings.HOTBAR_LABELS, Settings.hotbar_size, func(idx: int) -> void:
+		Settings.hotbar_size = idx
+		Settings.hotbar_changed.emit()
+		Settings.save_settings()))
 
 	# --- Gameplay ---
 	page.add_child(HSeparator.new())

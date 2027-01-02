@@ -91,7 +91,7 @@ const AUGMENTS: Dictionary = {
 	"small_but_mighty": {"name": "Small but Mighty", "tier": Tier.GOLD, "stats": {"size": -0.28, "ms_pct": 0.12, "haste": 25, "force": 25},
 		"text": "You shrink: harder to hit, 12% faster, +25 ability power or +15 attack damage, and +25 ability haste."},
 	"honey_pot": {"name": "Honey Pot", "tier": Tier.GOLD, "most": 120.0, "most_grow": 20.0, "stats": {"heal_power": 0.25, "omnivamp": 0.06},
-		"text": "Your heals and shields for friends are 25% stronger, damage to heroes heals you for 6%, and healing above full health becomes a shield."},
+		"text": "Your heals and shields are 25% stronger, damage to heroes heals you for 6%, and healing above full health becomes a shield."},
 	"eagle_eye": {"name": "Eagle Eye", "tier": Tier.GOLD, "needs": "ranged", "more": 0.22, "near": 3.0, "far": 10.0,
 		"text": "The further away the enemy, the harder you hit: up to {more%}."},
 	"war_drum": {"name": "War Drum", "tier": Tier.GOLD, "haste": 0.10, "speed": 0.22, "reach": 9.0,

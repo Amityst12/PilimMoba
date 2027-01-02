@@ -25,6 +25,8 @@ const ITEMS: Dictionary = {
 		"stats": {"hp": 300, "hp_regen": 4.0},
 		"less": 11.0, "part": 0.4,
 		"text": "Every blow you take is up to {less} weaker."},
+	"guardian_bell": {"name": "Guardian's Bell", "tier": Tier.START, "cost": 950, "for": "friends",
+		"stats": {"hp": 150, "haste": 10, "heal_power": 0.1, "mana_regen": 3.0}},
 
 	# --- Basic ---
 	"long_sword": {"name": "Long Sword", "tier": Tier.BASIC, "cost": 350, "for": "attack", "stats": {"ad": 11}},
@@ -60,6 +62,10 @@ const ITEMS: Dictionary = {
 		"text": "Embers burn everybody around you a little."},
 	"mercy_charm": {"name": "Mercy Charm", "tier": Tier.EPIC, "cost": 800, "for": "friends", "from": ["sapphire_crystal", "sapphire_crystal"],
 		"stats": {"haste": 10, "mana_regen": 2.5, "heal_power": 0.08}},
+	"herb_pouch": {"name": "Herb Pouch", "tier": Tier.EPIC, "cost": 900, "for": "friends magic", "from": ["amp_tome", "sapphire_crystal"],
+		"stats": {"ap": 25, "heal_power": 0.08, "mana_regen": 2.0}},
+	"river_stone": {"name": "River Stone", "tier": Tier.EPIC, "cost": 900, "for": "tank", "from": ["ruby_crystal", "sapphire_crystal"],
+		"stats": {"hp": 200, "mana": 300, "haste": 10}},
 
 	# --- Legendary: attack ---
 	"blade_of_ruin": {"name": "Blade of Ruin", "tier": Tier.LEGENDARY, "cost": 2700, "for": "attack",
@@ -107,6 +113,26 @@ const ITEMS: Dictionary = {
 		"stats": {"ad": 40, "armor": 40},
 		"part": 0.4, "time": 3.0, "every": 240.0,
 		"text": "When you would fall, you turn into an egg for {time} seconds and hatch with {part%} health. Once every {every} seconds."},
+	"shadow_fang": {"name": "Shadow Fang", "tier": Tier.LEGENDARY, "cost": 2600, "for": "attack", "from": ["serrated_tooth", "war_hammer"],
+		"stats": {"ad": 52, "lethality": 14},
+		"calm": 4.0, "damage": 50.0, "damage_grow": 6.0, "part": 0.3, "slow": 0.35, "time": 1.0,
+		"text": "Once you have kept out of fights for {calm} seconds, your next basic attack on a hero deals {damage} and {part%} of your attack damage more, and slows by {slow%}."},
+	"feast_fang": {"name": "Feast Fang", "tier": Tier.LEGENDARY, "cost": 2600, "for": "attack", "from": ["serrated_tooth", "vampire_fang", "long_sword"],
+		"stats": {"ad": 48, "lethality": 10, "omnivamp": 0.05},
+		"share": 0.14, "haste": 0.3, "time": 3.0,
+		"text": "Whenever a hero falls and you had a part in it, you get {share%} of your health back and run {haste%} faster for {time} seconds."},
+	"dusk_cloak": {"name": "Dusk Cloak", "tier": Tier.LEGENDARY, "cost": 2600, "for": "attack", "from": ["serrated_tooth", "ruby_crystal", "long_sword"],
+		"stats": {"ad": 44, "hp": 220, "lethality": 10},
+		"less": 0.5, "from_damage": 40.0, "every": 18.0,
+		"text": "The first ability that hits you hurts {less%} less. The cloak is whole again after {every} seconds."},
+	"dawn_spear": {"name": "Dawn Spear", "tier": Tier.LEGENDARY, "cost": 2700, "for": "attack tank", "from": ["war_hammer", "ruby_crystal", "long_sword"],
+		"stats": {"ad": 42, "hp": 250, "haste": 20},
+		"each": 0.04, "steps": 4, "time": 6.0,
+		"text": "Every ability that hits a hero makes your abilities {each%} stronger for {time} seconds, up to {steps} times."},
+	"storm_charm": {"name": "Storm Charm", "tier": Tier.LEGENDARY, "cost": 2600, "for": "attack tank", "from": ["spectral_shawl", "dagger", "dagger"],
+		"stats": {"as": 0.4, "hp": 200, "mr": 40, "tenacity": 0.15},
+		"damage": 18.0, "damage_grow": 2.5,
+		"text": "Basic attacks deal {damage} magic damage on top."},
 
 	# --- Legendary: magic ---
 	"archmage_staff": {"name": "Archmage Staff", "tier": Tier.LEGENDARY, "cost": 3100, "for": "magic", "from": ["blast_stone", "blast_stone"],
@@ -137,6 +163,14 @@ const ITEMS: Dictionary = {
 		"stats": {"ap": 75, "armor": 45},
 		"active": "Stop time", "when": "danger", "time": 2.5, "every": 90.0,
 		"text": "Nothing can touch you for {time} seconds, but you cannot do anything either."},
+	"raven_quill": {"name": "Raven Quill", "tier": Tier.LEGENDARY, "cost": 2800, "for": "magic", "from": ["blast_stone", "amp_tome", "amp_tome"],
+		"stats": {"ap": 85, "magic_pen": 12},
+		"below": 0.4, "more": 0.15,
+		"text": "Your abilities hurt enemies below {below%} health {more%} more."},
+	"deep_well": {"name": "Deep Well", "tier": Tier.LEGENDARY, "cost": 2600, "for": "magic", "from": ["frost_orb", "amp_tome", "sapphire_crystal"],
+		"stats": {"ap": 65, "mana": 600, "haste": 20, "mana_regen": 2.0},
+		"back": 0.1, "every": 3.0, "more": 0.08, "above": 0.5,
+		"text": "An ability that hits a hero gives back {back%} of the mana you lack, once every {every} seconds. Above {above%} mana your abilities hurt {more%} more."},
 
 	# --- Legendary: tank ---
 	"titan_plate": {"name": "Titan Plate", "tier": Tier.LEGENDARY, "cost": 2700, "for": "tank", "from": ["ember_cinder", "chain_mail"],
@@ -161,6 +195,14 @@ const ITEMS: Dictionary = {
 		"stats": {"hp": 750, "hp_regen": 4.0},
 		"share": 0.045, "hp": 14, "every": 5.0,
 		"text": "Every {every} seconds your basic attack on a hero hits {share%} of your health harder and gives you {hp} health for good."},
+	"river_shell": {"name": "River Shell", "tier": Tier.LEGENDARY, "cost": 2500, "for": "tank", "from": ["river_stone", "chain_mail"],
+		"stats": {"hp": 250, "armor": 40, "mana": 450, "haste": 15, "mana_regen": 1.5},
+		"shield": 40.0, "shield_grow": 6.0, "part": 0.05, "time": 3.0, "every": 8.0,
+		"text": "Slowing or holding an enemy hero gives you a shield of {shield} and {part%} of your largest mana. Once every {every} seconds."},
+	"old_oak": {"name": "Old Oak", "tier": Tier.LEGENDARY, "cost": 2800, "for": "tank", "from": ["chain_mail", "spectral_shawl"],
+		"stats": {"hp": 300, "armor": 35, "mr": 35},
+		"each": 0.05, "steps": 5,
+		"text": "In a fight the bark grows thicker every second: {each%} more armor and magic resist, up to {steps} times."},
 
 	# --- Legendary: friends ---
 	"village_drum": {"name": "Village Drum", "tier": Tier.LEGENDARY, "cost": 2300, "for": "friends tank", "from": ["mercy_charm", "spectral_shawl"],
@@ -176,6 +218,23 @@ const ITEMS: Dictionary = {
 		"stats": {"ap": 45, "haste": 10, "heal_power": 0.12, "mana_regen": 3.0},
 		"heal": 25.0, "heal_grow": 5.0, "speed": 0.25, "time": 4.0, "reach": 8.0, "every": 3.0,
 		"text": "Your abilities serve tea to the most wounded of you nearby: {heal} health, and {speed%} attack speed for {time} seconds. Once every {every} seconds."},
+	"moon_harp": {"name": "Moon Harp", "tier": Tier.LEGENDARY, "cost": 2300, "for": "friends magic", "from": ["mercy_charm", "herb_pouch"],
+		"stats": {"ap": 45, "haste": 15, "heal_power": 0.12, "mana_regen": 3.0},
+		"strength": 0.1, "time": 4.0,
+		"text": "Healing or shielding a friend with an ability lets the two of you deal {strength%} more damage for {time} seconds."},
+	"echo_bell": {"name": "Echo Bell", "tier": Tier.LEGENDARY, "cost": 2400, "for": "friends", "from": ["mercy_charm", "herb_pouch"],
+		"stats": {"ap": 30, "hp": 200, "haste": 10, "heal_power": 0.14, "mana_regen": 3.0},
+		"part": 0.4, "reach": 9.0, "every": 2.0,
+		"text": "When you heal or shield a friend, {part%} of it also heals the most wounded of the others nearby, or you. Once every {every} seconds."},
+	"herd_banner": {"name": "Herd Banner", "tier": Tier.LEGENDARY, "cost": 2400, "for": "friends tank", "from": ["mercy_charm", "chain_mail"],
+		"stats": {"hp": 300, "armor": 30, "mr": 20, "haste": 10, "heal_power": 0.08},
+		"below": 0.35, "shield": 110.0, "shield_grow": 14.0, "time": 3.0, "reach": 9.0, "every": 35.0,
+		"text": "When you or a friend nearby is beaten below {below%} health, a shield of {shield} takes the next blows for {time} seconds. Once every {every} seconds."},
+	"clear_spring": {"name": "Clear Spring", "tier": Tier.LEGENDARY, "cost": 2300, "for": "friends", "from": ["mercy_charm", "null_mantle", "ruby_crystal"],
+		"stats": {"hp": 200, "mr": 35, "haste": 10, "heal_power": 0.12, "mana_regen": 2.0},
+		"active": "Clear water", "aim": POINT, "when": "heal", "range": 9.0,
+		"heal": 90.0, "heal_grow": 12.0, "near": 3.5, "every": 60.0,
+		"text": "The friend closest to the pointer, or you, shakes off everything that holds, slows or burns and is healed by {heal}."},
 
 	# --- Boots ---
 	"boots": {"name": "Boots of Speed", "tier": Tier.BOOTS, "cost": 350, "for": "attack magic tank friends", "stats": {"ms": 0.5}},
@@ -233,6 +292,11 @@ static func cost(item_id: String) -> int:
 	return int(get_item(item_id).get("cost", 0))
 
 
+## What the shop pays for it.
+static func sale_price(item_id: String) -> int:
+	return int(float(cost(item_id)) * GameConst.SELL_RATIO)
+
+
 static func parts(item_id: String) -> Array:
 	return get_item(item_id).get("from", [])
 
@@ -286,24 +350,55 @@ static func price(item_id: String, bag: PackedStringArray) -> int:
 	return left
 
 
-## The bag after buying it. The new item takes the place of the first part, so that it keeps its key.
+## The bag after buying it. The new item takes the place of the first part, or else the first free one. Nothing else moves:
+## every item keeps its key, and "" stands for a free place between others.
 static func bag_after(item_id: String, bag: PackedStringArray) -> PackedStringArray:
 	var used: PackedInt32Array = used_from(item_id, bag)
-	var after: PackedStringArray = []
-	for i: int in range(bag.size()):
-		if not used.has(i):
-			after.append(bag[i])
-		elif i == used[0]:
-			after.append(item_id)
-	if used.is_empty():
+	var after: PackedStringArray = bag.duplicate()
+	for i: int in used:
+		after[i] = ""
+	var place: int = used[0] if not used.is_empty() else after.find("")
+	if place < 0:
 		after.append(item_id)
-	return after
+	else:
+		after[place] = item_id
+	return tidy(after)
+
+
+## The bag without the item at `index`.
+static func bag_without(index: int, bag: PackedStringArray) -> PackedStringArray:
+	var after: PackedStringArray = bag.duplicate()
+	after[index] = ""
+	return tidy(after)
+
+
+## The bag after two places were swapped.
+static func bag_swapped(from: int, to: int, bag: PackedStringArray) -> PackedStringArray:
+	var after: PackedStringArray = bag.duplicate()
+	while after.size() <= maxi(from, to):
+		after.append("")
+	var moved: String = after[from]
+	after[from] = after[to]
+	after[to] = moved
+	return tidy(after)
+
+
+## Free places at the end are not kept.
+static func tidy(bag: PackedStringArray) -> PackedStringArray:
+	while not bag.is_empty() and bag[-1] == "":
+		bag.resize(bag.size() - 1)
+	return bag
+
+
+## How many items are in the bag.
+static func count(bag: PackedStringArray) -> int:
+	return bag.size() - bag.count("")
 
 
 ## The first item of a build that is not in the bag. What one starts with is not bought again later.
 static func next_goal(build: PackedStringArray, bag: PackedStringArray) -> String:
 	for item_id: String in build:
-		if not bag.has(item_id) and (tier(item_id) != Tier.START or bag.is_empty()) and refusal(item_id, bag) != "one_pair":
+		if not bag.has(item_id) and (tier(item_id) != Tier.START or count(bag) == 0) and refusal(item_id, bag) != "one_pair":
 			return item_id
 	return ""
 
@@ -323,11 +418,13 @@ static func plan(build: PackedStringArray, bag: PackedStringArray, gold: int) ->
 		if step == "":
 			break
 		var no: String = refusal(step, bag)
-		if no == "inventory_full" and tier(bag[0]) == Tier.START:
-			gold += int(float(cost(bag[0])) * GameConst.SELL_RATIO)
-			bag = bag.slice(1)
-			steps.append(0)
-			continue
+		if no == "inventory_full":
+			var old: int = Array(bag).find_custom(func(id: String) -> bool: return exists(id) and tier(id) == Tier.START)
+			if old >= 0:
+				gold += sale_price(bag[old])
+				bag = bag_without(old, bag)
+				steps.append(old)
+				continue
 		if no != "":
 			break
 		gold -= price(step, bag)
@@ -341,13 +438,13 @@ static func refusal(item_id: String, bag: PackedStringArray) -> String:
 	var used: PackedInt32Array = used_from(item_id, bag)
 	var kind: Tier = tier(item_id)
 	for i: int in range(bag.size()):
-		if used.has(i):
+		if used.has(i) or bag[i] == "":
 			continue
 		if kind == Tier.BOOTS and tier(bag[i]) == Tier.BOOTS:
 			return "one_pair"
 		if bag[i] == item_id and kind in [Tier.START, Tier.LEGENDARY]:
 			return "already_owned"
-	return "inventory_full" if bag.size() - used.size() >= GameConst.INVENTORY_SIZE else ""
+	return "inventory_full" if count(bag) - used.size() >= GameConst.INVENTORY_SIZE else ""
 
 
 static func display_name(item_id: String) -> String:

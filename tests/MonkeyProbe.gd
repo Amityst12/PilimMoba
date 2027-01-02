@@ -119,7 +119,7 @@ func _in_match() -> void:
 
 func _command(game: Game) -> void:
 	var id: int = _one_of(game.entities.keys()) if _dice.randf() < 0.8 and not game.entities.is_empty() else _number(-3, 50)
-	match _dice.randi() % 19:
+	match _dice.randi() % 22:
 		0, 1: game.cmd_move.rpc_id(1, _point())
 		2, 3: game.cmd_attack.rpc_id(1, id)
 		4: game.cmd_attack_move.rpc_id(1, _point())
@@ -135,6 +135,8 @@ func _command(game: Game) -> void:
 		16: game.pilons.cmd_feed.rpc_id(1, _number(-1, 9))
 		17: game.give_up.cmd_vote.rpc_id(1, _dice.randf() < 0.3)
 		18: game.cmd_peanut.rpc_id(1, id)
+		19: game.cmd_undo.rpc_id(1)
+		20, 21: game.cmd_move_item.rpc_id(1, _number(-1, 7), _number(-1, 7))
 
 
 ## Keys and mouse, wherever they land: abilities, shop, cards, settings, chat, the wheels, leaving the match.

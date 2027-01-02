@@ -74,7 +74,7 @@ func _ready() -> void:
 		turn[0] += 1
 		return (turn[0] - 1) % parts == part if only.is_empty() else only.has(id)
 	var chapters: Dictionary = {"cards": _cards, "gold": _gold, "rogo": _rogo, "abilities": _abilities, "rain": _rain, "pilons": _pilons, "oran": _oran, "rotem": _rotem, "luria": _luria, "vote": _vote,
-			"effects": _effects_shown, "sight": _sight, "shop": _shop, "profile": _profile, "updates": _updates, "colours": _colours, "strikes": _strikes, "talk": _talk, "hunting": _hunting, "camera": _camera}
+			"effects": _effects_shown, "sight": _sight, "shop": _shop, "undo": _undo, "bag": _bag, "mending": _mending, "profile": _profile, "updates": _updates, "colours": _colours, "strikes": _strikes, "talk": _talk, "hunting": _hunting, "camera": _camera}
 	for id: String in chapters:
 		if mine.call(id):
 			@warning_ignore("redundant_await")
@@ -2240,13 +2240,13 @@ func _shop() -> void:
 	_check(hero.buy_item("triple_tusk") == "" and hero.items == PackedStringArray(["triple_tusk"]) and hero.gold == 5000 - left, "parts are used up: %s" % [hero.items])
 	_check(hero.buy_item("triple_tusk") == "already_owned", "no second one")
 	hero.gold = 90000
-	_check(hero.buy_item("boots") == "" and hero.buy_item("iron_boots") == "" and hero.items.size() == 2, "boots become better boots")
+	_check(hero.buy_item("boots") == "" and hero.buy_item("iron_boots") == "" and ItemDB.count(hero.items) == 2, "boots become better boots")
 	_check(hero.buy_item("boots") == "one_pair" and hero.buy_item("mage_boots") == "one_pair", "one pair of boots")
 	for id: String in ["long_sword", "long_sword", "vampire_fang", "dagger"]:
 		_check(hero.buy_item(id) == "", "room for " + id)
 	_check(hero.buy_item("ruby_crystal") == "inventory_full", "six places")
-	_check(hero.buy_item("war_hammer") == "" and hero.items.size() == 5, "but room for what is made of the bag")
-	_check(hero.buy_item("blood_tusk") == "" and hero.items.size() == 4, "a hammer and a fang go into the tusk: %s" % [hero.items])
+	_check(hero.buy_item("war_hammer") == "" and ItemDB.count(hero.items) == 5, "but room for what is made of the bag")
+	_check(hero.buy_item("blood_tusk") == "" and ItemDB.count(hero.items) == 4, "a hammer and a fang go into the tusk: %s" % [hero.items])
 	hero.gold = 0
 	_check(hero.sell_item(hero.items.find("blood_tusk")) == "" and hero.gold == int(2800 * GameConst.SELL_RATIO), "sells for %d" % hero.gold)
 	hero.blink_to(Vector3.ZERO)
@@ -2259,13 +2259,279 @@ func _shop() -> void:
 		for i: int in range(40):
 			c.gold += 700
 			brain._shop()
-			_check(c.gold < 7000 or c.items.size() == 6, "%s sits on %d gold with %s" % [c.champion_id, c.gold, c.items])
+			_check(c.gold < 7000 or ItemDB.count(c.items) == 6, "%s sits on %d gold with %s" % [c.champion_id, c.gold, c.items])
 		var build: PackedStringArray = c.data.bot_item_build
 		for id: String in build:
 			_check(ItemDB.tier(id) == ItemDB.Tier.START or c.items.has(id), "%s never gets %s: %s" % [c.champion_id, id, c.items])
 
 
+## What was bought or sold can be taken back until the hero leaves the base.
+func _undo() -> void:
+	await _reset("undo")
+	hero.blink_to(game.fountain_position(hero.team))
+	hero.gold = 2000
+	_check(hero.undo_trade() == "nothing_to_undo", "nothing was bought yet")
+	hero.buy_item("long_sword")
+	hero.buy_item("ruby_crystal")
+	_check(hero.undo_steps == 2 and hero.undo_trade() == "" and hero.items == PackedStringArray(["long_sword"]) and hero.gold == 2000 - ItemDB.cost("long_sword"), "the crystal goes back: %s, %d gold" % [hero.items, hero.gold])
+	hero.buy_item("war_hammer")
+	_check(hero.items == PackedStringArray(["war_hammer"]), "the sword goes into the hammer")
+	_check(hero.undo_trade() == "" and hero.items == PackedStringArray(["long_sword"]), "the parts come back: %s" % [hero.items])
+	_check(hero.undo_trade() == "" and hero.items.is_empty() and hero.gold == 2000 and hero.undo_steps == 0, "all the gold is back: %d" % hero.gold)
+	# Something sold.
+	hero.buy_item("long_sword")
+	hero.sell_item(0)
+	_check(hero.gold == 2000 - ItemDB.cost("long_sword") + ItemDB.sale_price("long_sword"), "sold for a part")
+	_check(hero.undo_trade() == "" and hero.items == PackedStringArray(["long_sword"]) and hero.gold == 2000 - ItemDB.cost("long_sword"), "sold by mistake: %s, %d gold" % [hero.items, hero.gold])
+	hero.sell_item(0)
+	hero.gold = 0
+	_check(hero.undo_trade() == "not_enough_gold" and hero.undo_steps == 2, "the money of the sale is spent")
+	# Nobody gets healthy that way.
+	hero.settle_trades()
+	hero.gold = 5000
+	hero.health = 300.0
+	for i: int in range(3):
+		hero.buy_item("ruby_crystal")
+		hero.undo_trade()
+	_is(hero.health, 300.0, "health after buying and giving back")
+	# Until he leaves, fights or uses something.
+	hero.buy_item("long_sword")
+	hero.blink_to(Vector3.ZERO)
+	_check(hero.undo_trade() == "not_in_base", "not on the bridge")
+	await _seconds(0.1)
+	hero.blink_to(game.fountain_position(hero.team))
+	_check(hero.undo_steps == 0 and hero.undo_trade() == "nothing_to_undo" and hero.items == PackedStringArray(["long_sword"]), "it was carried out of the base")
+	hero.buy_item("dagger")
+	_hit(rival, hero, 10.0)
+	_check(hero.undo_steps == 0, "a blow in the base")
+	hero.buy_item("ruby_crystal")
+	_hit(hero, rival, 10.0)
+	_check(hero.undo_steps == 0, "a shot out of the base")
+	hero.items = PackedStringArray()
+	hero.buy_item("village_drum")
+	_check(hero.undo_steps == 1 and _press(hero) == "" and hero.undo_steps == 0, "the drum was beaten")
+
+
+## Items change their places, and places may be empty.
+func _bag() -> void:
+	await _reset("bag")
+	hero.blink_to(game.fountain_position(hero.team))
+	hero.gold = 90000
+	for id: String in ["long_sword", "village_drum", "boots"]:
+		hero.buy_item(id)
+	_check(hero.move_item(0, 5) == "" and hero.items == PackedStringArray(["", "village_drum", "boots", "", "", "long_sword"]), "to an empty place: %s" % [hero.items])
+	_check(hero.move_item(5, 1) == "" and hero.items == PackedStringArray(["", "long_sword", "boots", "", "", "village_drum"]), "two change places: %s" % [hero.items])
+	for wrong: Array in [[-1, 2], [2, -1], [2, 6], [6, 2], [0, 3], [1, 1], [99, 99]]:
+		_check(hero.move_item(wrong[0], wrong[1]) == "invalid", "%s is no move" % [wrong])
+	_check(ItemDB.count(hero.items) == 3 and hero.get_castable(Champion.ITEM_SLOT) == null and hero.get_castable(Champion.ITEM_SLOT + 5) != null, "the drum lies under the last key")
+	_check(hero.try_cast(Champion.ITEM_SLOT, Vector3.ZERO, -1) != "" and hero.try_cast(Champion.ITEM_SLOT + 5, Vector3.ZERO, -1) == "", "and is beaten there")
+	await _seconds(0.1)
+	hero.blink_to(game.fountain_position(hero.team))
+	var wait: float = hero.castable_wait(Champion.ITEM_SLOT + 5)
+	_check(wait > 30.0, "it rests: %.1f" % wait)
+	hero.move_item(5, 0)
+	_is(hero.castable_wait(Champion.ITEM_SLOT), wait, "the cooldown moves along")
+	hero.buy_item("dagger")
+	_check(hero.items == PackedStringArray(["village_drum", "long_sword", "boots", "dagger"]), "the first empty place is taken: %s" % [hero.items])
+	hero.move_item(1, 4)
+	hero.buy_item("war_hammer")
+	_check(hero.items == PackedStringArray(["village_drum", "", "boots", "dagger", "war_hammer"]), "a better item comes where its part was: %s" % [hero.items])
+	hero.undo_trade()
+	_check(hero.items == PackedStringArray(["village_drum", "", "boots", "dagger", "long_sword"]), "undo keeps the places: %s" % [hero.items])
+	hero.move_item(3, 1)
+	hero.undo_trade()
+	_check(hero.items == PackedStringArray(["village_drum", "", "boots", "", "long_sword"]), "undo takes the right thing after moving: %s" % [hero.items])
+	_check(hero.sell_item(1) == "invalid" and hero.sell_item(4) == "" and hero.items == PackedStringArray(["village_drum", "", "boots"]), "selling: %s" % [hero.items])
+	for id: String in ["long_sword", "ruby_crystal", "dagger", "vampire_fang"]:
+		_check(hero.buy_item(id) == "", "room for " + id)
+	_check(hero.buy_item("amp_tome") == "inventory_full" and ItemDB.count(hero.items) == 6, "six places")
+
+
+## Heal and shield power counts for everything a hero gives, himself too.
+func _mending() -> void:
+	var seen: PackedStringArray = []
+	for id: StringName in ChampionDB.IDS:
+		for slot: int in range(4):
+			var given: Array[Vector2] = []
+			for power: float in [0.0, 0.5]:
+				await _reset("mending of %s %d" % [id, slot])
+				_play_as(String(id))
+				_put(rival, Vector3(60.0, 0.0, 0.0))  # Nobody disturbs.
+				_put(second, Vector3(60.0, 0.0, 3.0))
+				_put(mage, Vector3(0.0, 0.0, 1.0))
+				hero.health = 200.0
+				mage.health = 200.0
+				hero.heal_power = power
+				hero.try_cast(slot, Vector3(0.5, 0.0, 1.0), mage.net_id)
+				var most := Vector2.ZERO
+				for frame: int in range(50):
+					await get_tree().process_frame
+					hero.heal_power = power
+					most = most.max(Vector2(hero.statuses.shield + hero.health - 200.0, mage.statuses.shield + mage.health - 200.0))
+				given.append(most)
+			for who: int in range(2):
+				if given[0][who] > 25.0:
+					seen.append("%s %s %s" % [id, "QWER"[slot], ["self", "friend"][who]])
+					_check(given[1][who] > given[0][who] * 1.3, "%.0f grows to %.0f only for %s" % [given[0][who], given[1][who], ["himself", "a friend"][who]])
+	_subject = "mending"
+	print("MENDING ", ", ".join(seen))
+	_check(seen.size() >= 8, "only %d heals and shields were found" % seen.size())
+
+
 # --- Items ----------------------------------------------------------------------------------------------
+
+func _item_shadow_fang() -> void:
+	var perk: Perk = _give(hero, "shadow_fang")
+	hero.last_combat_time = game.game_time
+	await _seconds(0.2)
+	_is(perk.on_attack(hero, rival), 0.0, "bite in the middle of a fight")
+	hero.last_combat_time = game.game_time - 5.0
+	await _seconds(0.2)
+	_is(perk.on_attack(hero, rival), 110.0 + hero.attack_damage * 0.3, "bite out of the calm")
+	_is(rival.statuses.slow_amount, 0.35, "slow")
+	_is(perk.on_attack(hero, rival), 0.0, "second bite")
+
+
+func _item_feast_fang() -> void:
+	_give(hero, "feast_fang")
+	hero.health = 200.0
+	_kill(hero, rival)
+	_check(hero.health >= 200.0 + hero.max_health * 0.14 and hero.health < 260.0 + hero.max_health * 0.14, "health after the meal: %.0f of %.0f" % [hero.health, hero.max_health])
+	_is(hero.statuses.haste_amount, 0.3, "speed")
+
+
+func _item_dusk_cloak() -> void:
+	_give(hero, "dusk_cloak")
+	_is(_hit(rival, hero, 200.0, false), 200.0, "basic attack")
+	_is(_hit(rival, hero, 30.0, true), 30.0, "small ability")
+	_is(_hit(rival, hero, 200.0, true), 100.0, "first ability")
+	_is(_hit(rival, hero, 200.0, true), 200.0, "second ability")
+
+
+func _item_dawn_spear() -> void:
+	_give(hero, "dawn_spear")
+	_is(_hit(hero, rival), 100.0, "first ability")
+	_is(_hit(hero, second), 104.0, "the same ability hits somebody else")
+	for i: int in range(4):
+		await _seconds(0.45)
+		_hit(hero, rival, 10.0)
+	_is(_hit(hero, rival), 116.0, "after many")
+	_is(_hit(hero, rival, 100.0, false), 100.0, "basic attack")
+	await _seconds(6.2)
+	_is(_hit(hero, rival), 100.0, "after a break")
+
+
+func _item_storm_charm() -> void:
+	_give(hero, "storm_charm")
+	hero.deliver_attack(rival)
+	_is(_by_cause(rival, "storm_charm"), GameConst.mitigate(43.0, rival.magic_resist), "spark")
+
+
+func _item_raven_quill() -> void:
+	_give(hero, "raven_quill")
+	_is(_hit(hero, rival), 100.0, "healthy")
+	rival.health = rival.max_health * 0.39
+	_is(_hit(hero, rival), 115.0, "wounded")
+	_is(_hit(hero, rival, 50.0, false), 50.0, "basic attack")
+
+
+func _item_deep_well() -> void:
+	_give(hero, "deep_well")
+	hero.mana = hero.max_mana * 0.2
+	_is(_hit(hero, rival), 100.0, "with little mana")
+	_is(hero.mana, hero.max_mana * 0.28, "mana that comes back", 0.03)
+	_hit(hero, rival, 10.0)
+	_is(hero.mana, hero.max_mana * 0.28, "not twice", 0.03)
+	hero.mana = hero.max_mana
+	_is(_hit(hero, rival), 108.0, "with much mana")
+
+
+func _item_river_shell() -> void:
+	_give(hero, "river_shell")
+	rival.apply_status(GameConst.Status.SLOW, 0.3, 1.0, hero)
+	_is(hero.statuses.shield, 100.0 + hero.max_mana * 0.05, "shield")
+	hero.statuses.clear()
+	rival.apply_status(GameConst.Status.STUN, 0.0, 1.0, hero)
+	_is(hero.statuses.shield, 0.0, "not every time")
+
+
+func _item_old_oak() -> void:
+	_give(hero, "old_oak")
+	hero.last_combat_time = -100.0
+	await _seconds(0.3)
+	var bare := Vector2(hero.armor, hero.magic_resist)
+	for i: int in range(13):
+		hero.last_combat_time = game.game_time
+		await _seconds(0.5)
+	_is(hero.armor, bare.x * 1.25, "armor after a long fight")
+	_is(hero.magic_resist, bare.y * 1.25, "magic resist after a long fight")
+	hero.last_combat_time = game.game_time - 5.0
+	await _seconds(0.3)
+	_is(hero.armor, bare.x, "armor after a rest")
+
+
+func _item_moon_harp() -> void:
+	_give(hero, "moon_harp")
+	hero.aided(mage, 100.0)
+	_is(hero.statuses.strength, 0.1, "own strength")
+	_is(mage.statuses.strength, 0.1, "strength of the friend")
+	_is(_hit(mage, rival), 110.0, "what the friend does")
+	# With a real ability.
+	await _reset(_subject)
+	_play_as("stephen")
+	_give(hero, "moon_harp")
+	_put(mage, Vector3(-2.0, 0.0, 1.5))
+	_check(hero.try_cast(1, mage.global_position, mage.net_id) == "", "casts")
+	_check(await _until(func() -> bool: return mage.statuses.strength > 0.09, 1.0), "an ability for a friend does not reach the harp")
+
+
+func _item_echo_bell() -> void:
+	_give(hero, "echo_bell")
+	_put(mage, Vector3(-3.0, 0.0, 2.0))
+	_put(shooter, Vector3(-4.0, 0.0, -2.0))
+	shooter.health = 200.0
+	hero.aided(mage, 200.0)
+	_is(shooter.health, 280.0, "the second friend", 0.03)
+	hero.aided(mage, 200.0)
+	_is(shooter.health, 280.0, "not again at once", 0.03)
+	await _seconds(2.1)
+	shooter.health = shooter.max_health
+	hero.health = 300.0
+	hero.aided(mage, 200.0)
+	_is(hero.health, 380.0, "himself", 0.03)
+
+
+func _item_herd_banner() -> void:
+	_give(hero, "herd_banner")
+	_put(mage, Vector3(-3.0, 0.0, 2.0))
+	mage.health = mage.max_health * 0.3
+	await _seconds(0.1)
+	_is(mage.statuses.shield, 0.0, "without a blow")
+	_hit(rival, mage, 10.0)
+	await _seconds(0.1)
+	_is(mage.statuses.shield, 250.0 * 1.08, "shield of the friend")
+	mage.statuses.clear()
+	_hit(rival, mage, 10.0)
+	await _seconds(0.1)
+	_is(mage.statuses.shield, 0.0, "only once")
+
+
+func _item_clear_spring() -> void:
+	_give(hero, "clear_spring")
+	_put(mage, Vector3(2.0, 0.0, -2.0))
+	mage.health = 200.0
+	mage.apply_status(GameConst.Status.STUN, 0.0, 3.0, rival)
+	_check(mage.statuses.stunned and _press(hero, Vector3(2.5, 0.0, -2.0)) == "", "works")
+	await _seconds(0.1)
+	_check(not mage.statuses.stunned, "the friend is free")
+	_is(mage.health, 200.0 + 210.0 * 1.12, "health of the friend", 0.03)
+	_is(hero.castable_wait(Champion.ITEM_SLOT), 60.0, "cooldown", 0.02)
+	await _reset(_subject)
+	_give(hero, "clear_spring")
+	hero.health = 200.0
+	_press(hero, Vector3(6.0, 0.0, 0.0))
+	_is(hero.health, 200.0 + 210.0 * 1.12, "nobody there: himself", 0.03)
+
 
 func _item_guardian_horn() -> void:
 	_give(hero, "guardian_horn")

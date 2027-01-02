@@ -8,7 +8,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-SIDE = 96
+SIDE = 192
 
 
 def runs(lit, count):

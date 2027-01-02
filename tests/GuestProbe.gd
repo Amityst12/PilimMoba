@@ -203,6 +203,15 @@ func _guest() -> void:
 	var gold: int = hero.gold
 	game.cmd_buy.rpc_id(1, "war_hammer")
 	_check(await _until(func() -> bool: return not hero.items.is_empty() and hero.gold < gold, 3.0), "nothing bought with %d gold" % gold)
+	# It moves to another place, goes back to the shop and is bought again.
+	_check(await _until(func() -> bool: return hero.undo_steps == 1, 2.0), "a guest does not know that he can take it back: %d" % hero.undo_steps)
+	game.cmd_move_item.rpc_id(1, 0, 4)
+	_check(await _until(func() -> bool: return hero.items.size() == 5 and hero.items[4] == "war_hammer" and hero.items[0] == "", 3.0), "the item stays where it was: %s" % [hero.items])
+	game.cmd_undo.rpc_id(1)
+	_check(await _until(func() -> bool: return hero.items.is_empty() and hero.gold >= gold and hero.undo_steps == 0, 3.0), "undo: %s, %d gold" % [hero.items, hero.gold])
+	gold = hero.gold
+	game.cmd_buy.rpc_id(1, "war_hammer")
+	_check(await _until(func() -> bool: return not hero.items.is_empty() and hero.gold < gold and hero.undo_steps == 1, 3.0), "not bought a second time")
 	game.cmd_level_ability.rpc_id(1, 0)
 	await _until(func() -> bool: return hero.ability_ranks[0] > 0, 3.0)
 	game.cmd_cast.rpc_id(1, Champion.SPELL_SLOT, hero.global_position, -1)
@@ -259,6 +268,11 @@ func _guest() -> void:
 	Sfx.played.connect(func(sound: String) -> void: sounds.append(sound))
 	_check(await _until(func() -> bool: return game.pilons.nearest(hero.global_position, 5.0) == 0, 6.0), "no pilon: %s" % game.pilons.places)
 	_check(not hero.can_shop(), "the shop and the cards look open on the bridge")
+	_check(hero.undo_steps == 0, "undo looks open on the bridge")
+	var refused: Array = []
+	game.command_failed.connect(func(_slot: int, reason: String) -> void: refused.append(reason))
+	game.cmd_undo.rpc_id(1)
+	_check(await _until(func() -> bool: return refused.has("nothing_to_undo"), 3.0) and hero.items.has("war_hammer"), "undo on the bridge: %s, %s" % [refused, hero.items])
 	game.pilons.ask()
 	_check(await _until(func() -> bool: return game.pilons.meals[0] >= 1 and game.pilons.snacks == Pilons.SNACKS - 1, 3.0), "it is not fed: %s, %d left" % [game.pilons.meals, game.pilons.snacks])
 	print("GUESTPROBE PILONS guest ", Array(game.pilons.places).map(func(at: Vector3) -> String: return "%.1f/%.1f" % [at.x, at.z]))

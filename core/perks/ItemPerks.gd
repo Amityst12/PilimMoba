@@ -125,6 +125,65 @@ class GoldenEgg extends Perk:
 		return true
 
 
+class ShadowFang extends Perk:
+	var primed: bool = false
+
+	func on_tick(c: Champion, _delta: float) -> void:
+		if now() - c.last_combat_time > n("calm"):
+			primed = true
+
+	func on_attack(c: Champion, target: Entity) -> float:
+		if not primed or not target is Champion:
+			return 0.0
+		primed = false
+		target.apply_status(GameConst.Status.SLOW, n("slow"), n("time"), c, id)
+		Game.current.play_fx("tusk", target.global_position, {"color": Color(0.66, 0.36, 1.0)})
+		return grown(c, "damage") + c.attack_damage * n("part")
+
+
+class FeastFang extends Perk:
+	func on_takedown(c: Champion, _victim: Champion, _is_kill: bool) -> void:
+		c.heal(c.max_health * n("share"))
+		c.apply_status(GameConst.Status.HASTE, n("haste"), n("time"), c, id)
+		Game.current.play_fx("used", c.global_position, {"item": id, "color": Color(1.0, 0.24, 0.22), "who_id": c.net_id})
+
+
+class DuskCloak extends Perk:
+	func soften(c: Champion, _source: Entity, amount: float, _type: int) -> float:
+		if not c.hit_by_ability or c.hit_by_proc or amount < n("from_damage") or not is_ready():
+			return amount
+		rest(n("every"))
+		Game.current.play_fx("mirror", c.global_position, {"color": Color(0.45, 0.55, 0.95), "who_id": c.net_id})
+		return amount * (1.0 - n("less"))
+
+
+class DawnSpear extends Perk:
+	var _until: float = 0.0
+	var _next: float = 0.0
+
+	func on_dealt(_c: Champion, target: Entity, _amount: float, _type: int, is_ability: bool) -> void:
+		if not is_ability or not target is Champion:
+			return
+		_until = now() + n("time")
+		if now() >= _next:  # One ability that hits four heroes is one step.
+			_next = now() + 0.4
+			stacks = mini(stacks + 1, int(n("steps")))
+
+	func on_tick(_c: Champion, _delta: float) -> void:
+		if now() > _until:
+			stacks = 0
+
+	func boost(_c: Champion, _target: Entity, amount: float, _type: int, is_ability: bool) -> float:
+		return amount * (1.0 + n("each") * stacks) if is_ability else amount
+
+
+class StormCharm extends Perk:
+	func on_attack(c: Champion, target: Entity) -> float:
+		if not target.is_structure():
+			hurt(c, target, grown(c, "damage"))
+		return 0.0
+
+
 # --- Magic -------------------------------------------------------------------------------------------
 
 class ThunderEcho extends Perk:
@@ -185,6 +244,24 @@ class FrozenHourglass extends Perk:
 		c.freeze(n("time"))
 		Game.current.play_fx("used", c.global_position, {"item": id, "color": Color(1.0, 0.80, 0.35), "who_id": c.net_id})
 		return ""
+
+
+class RavenQuill extends Perk:
+	func boost(_c: Champion, target: Entity, amount: float, _type: int, is_ability: bool) -> float:
+		return amount * (1.0 + n("more")) if is_ability and not target.is_structure() and target.health_fraction() < n("below") else amount
+
+
+class DeepWell extends Perk:
+	func on_dealt(c: Champion, target: Entity, _amount: float, _type: int, is_ability: bool) -> void:
+		if is_ability and target is Champion and is_ready():
+			rest(n("every"))
+			c.mana += (c.max_mana - c.mana) * n("back")
+
+	func boost(c: Champion, _target: Entity, amount: float, _type: int, is_ability: bool) -> float:
+		return amount * (1.0 + n("more")) if is_ability and c.mana > c.max_mana * n("above") else amount
+
+	func badge() -> int:
+		return 0
 
 
 # --- Tank ----------------------------------------------------------------------------------------------
@@ -262,6 +339,34 @@ class MammothHeart extends Perk:
 		return stacks
 
 
+class RiverShell extends Perk:
+	func on_control(c: Champion, _target: Entity, _kind: int) -> void:
+		if not is_ready():
+			return
+		rest(n("every"))
+		c.shield_look("augment", Color(0.30, 0.85, 0.90))
+		c.apply_status(GameConst.Status.SHIELD, c.mending(grown(c, "shield") + c.max_mana * n("part")), n("time"), c, id)
+
+
+class OldOak extends Perk:
+	var _next: float = 0.0
+
+	func add_stats(_c: Champion, total: Dictionary) -> void:
+		plus(total, "armor_pct", n("each") * stacks)
+		plus(total, "mr_pct", n("each") * stacks)
+
+	func on_tick(c: Champion, _delta: float) -> void:
+		var before: int = stacks
+		if now() - c.last_combat_time > 4.0:
+			stacks = 0
+			_next = now() + 1.0
+		elif now() >= _next:
+			_next = now() + 1.0
+			stacks = mini(stacks + 1, int(n("steps")))
+		if stacks != before:
+			c.recalc_stats()
+
+
 ## Shoes made of iron.
 class IronBoots extends Perk:
 	func soften(c: Champion, _source: Entity, amount: float, _type: int) -> float:
@@ -273,7 +378,7 @@ class IronBoots extends Perk:
 class VillageDrum extends Perk:
 	func use(c: Champion, _point: Vector3) -> String:
 		rest(n("every"))
-		var strength: float = grown(c, "shield") * (1.0 + c.heal_power)
+		var strength: float = c.mending(grown(c, "shield"))
 		for friend: Champion in Game.current.champions:
 			if friend.team == c.team and not friend.dead and c.planar_distance_to_point(friend.global_position) <= n("reach"):
 				friend.shield_look("augment", Color(1.0, 0.78, 0.36))
@@ -292,7 +397,7 @@ class MercyLantern extends Perk:
 				return
 			for friend: Champion in Game.current.champions:
 				if friend.team == c.team and not friend.dead and friend.planar_distance_to_point(at) <= n("radius") + friend.radius:
-					friend.heal(grown(c, "heal") * (1.0 + c.heal_power), c)
+					friend.heal(c.mending(grown(c, "heal")), c)
 			for enemy: Entity in Game.current.find_enemies_in_radius(c.team, at, n("radius")):
 				hurt(c, enemy, grown(c, "damage")))
 		return ""
@@ -308,12 +413,73 @@ class TeaCenser extends Perk:
 			if friend.team == c.team and not friend.dead and c.planar_distance_to_point(friend.global_position) <= n("reach") \
 					and friend.health_fraction() < guest.health_fraction():
 				guest = friend
-		guest.heal(grown(c, "heal") * (1.0 + c.heal_power), c)
+		guest.heal(c.mending(grown(c, "heal")), c)
 		guest.apply_status(GameConst.Status.ATTACK_SPEED, n("speed"), n("time"), c, id)
 		Game.current.play_fx("tea", guest.global_position, {"color": Color(0.75, 1.0, 0.60), "from": c.global_position})
 
 	func badge() -> int:
 		return 0
+
+
+class MoonHarp extends Perk:
+	func on_aid(c: Champion, friend: Champion, _amount: float) -> void:
+		for player: Champion in [c, friend]:
+			player.apply_status(GameConst.Status.STRENGTH, n("strength"), n("time"), c, id)
+		if is_ready():
+			ready_at = now() + 1.0
+			Game.current.play_fx("aid", friend.global_position, {"color": Color(0.66, 0.84, 1.0), "from": c.global_position})
+
+	func badge() -> int:
+		return 0
+
+
+class EchoBell extends Perk:
+	func on_aid(c: Champion, friend: Champion, amount: float) -> void:
+		if not is_ready():
+			return
+		var other: Champion = null
+		for player: Champion in Game.current.champions:
+			if player.team == c.team and player != friend and not player.dead and player.health_fraction() < (other.health_fraction() if other else 0.98) \
+					and friend.planar_distance_to_point(player.global_position) <= n("reach"):
+				other = player
+		if other == null:
+			return
+		ready_at = now() + n("every")
+		other.heal(amount * n("part"), c)
+		Game.current.play_fx("aid", other.global_position, {"color": Color(0.45, 1.0, 0.62), "from": friend.global_position})
+
+	func badge() -> int:
+		return 0
+
+
+class HerdBanner extends Perk:
+	func on_tick(c: Champion, _delta: float) -> void:
+		if not is_ready():
+			return
+		for friend: Champion in Game.current.champions:
+			if friend.team == c.team and not friend.dead and friend.health_fraction() < n("below") and now() - friend.last_damaged_time < 0.5 \
+					and c.planar_distance_to_point(friend.global_position) <= n("reach"):
+				rest(n("every"))
+				friend.shield_look("augment", Color(1.0, 0.62, 0.28))
+				friend.apply_status(GameConst.Status.SHIELD, c.mending(grown(c, "shield")), n("time"), c, id)
+				Game.current.play_fx("aid", friend.global_position, {"color": Color(1.0, 0.62, 0.28), "from": c.global_position})
+				return
+
+
+class ClearSpring extends Perk:
+	func use(c: Champion, point: Vector3) -> String:
+		var lucky: Champion = c
+		var nearest: float = n("near")
+		for friend: Champion in Game.current.champions:
+			var gap: float = friend.planar_distance_to_point(point)
+			if friend.team == c.team and friend != c and not friend.dead and gap < nearest and c.planar_distance_to_point(friend.global_position) <= n("range") + 1.0:
+				lucky = friend
+				nearest = gap
+		rest(n("every"))
+		lucky.shake_off()
+		lucky.heal(c.mending(grown(c, "heal")), c)
+		Game.current.play_fx("heal", lucky.global_position, {"color": Color(0.45, 0.95, 0.95)})
+		return ""
 
 
 # --- Boots ---------------------------------------------------------------------------------------------
